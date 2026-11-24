@@ -108,6 +108,15 @@ final class Prefs {
         return out;
     }
 
+    // ---------- estilo do widget do YouTube (Cockpit e Faixa; o Palco usa o bloco vertical) ----------
+    static final String YT_CINEMA = "cinema", YT_VIDRO = "vidro", YT_PAINEL = "painel", YT_MODERNO = "moderno";
+    static String estiloYt(Context c) { return p(c).getString("estiloYt", YT_CINEMA); }
+    static void estiloYt(Context c, String e) { p(c).edit().putString("estiloYt", e).apply(); }
+
+    // ---------- monitores (HDMI) ----------
+    static boolean espelho(Context c) { return p(c).getBoolean("espelho", true); }
+    static void espelho(Context c, boolean v) { p(c).edit().putBoolean("espelho", v).apply(); }
+
     // ---------- papel de parede ----------
     static final String FUNDO_TUDO = "tudo", FUNDO_ANIMADOS = "animados", FUNDO_FOTOS = "fotos", FUNDO_SISTEMA = "sistema";
     static String fundo(Context c) { return p(c).getString("fundo", FUNDO_TUDO); }

@@ -83,6 +83,8 @@ public class Inicio extends Activity {
     private int segundos;
     private final List<ObjectAnimator> eq = new ArrayList<>();
     private String ultimoTituloGuardado;
+    private String estiloYt = "";
+    private boolean arrastandoBarra;
 
     private final Runnable tique = new Runnable() {
         @Override public void run() {
@@ -149,6 +151,7 @@ public class Inicio extends Activity {
         raiz.addView(fundo, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         getLayoutInflater().inflate(layout, raiz, true);
         setContentView(raiz);
+        trocarEstiloYt();
         ligarBotoes();
         grupos();
         apps();
@@ -159,11 +162,32 @@ public class Inicio extends Activity {
         midia();
     }
 
+    /** Põe o widget do YouTube no estilo escolhido nos Ajustes (no lugar do bloco que veio no desenho). */
+    private void trocarEstiloYt() {
+        if (Prefs.PALCO.equals(desenho)) return;
+        estiloYt = Prefs.estiloYt(this);
+        int lay = Prefs.YT_VIDRO.equals(estiloYt) ? R.layout.yt_vidro : Prefs.YT_PAINEL.equals(estiloYt) ? R.layout.yt_painel
+                : Prefs.YT_MODERNO.equals(estiloYt) ? 0 : R.layout.yt_cinema;
+        if (lay == 0) return;
+        View velho = findViewById(R.id.yt_bloco);
+        if (velho == null || !(velho.getParent() instanceof ViewGroup)) return;
+        ViewGroup pai = (ViewGroup) velho.getParent();
+        int i = pai.indexOfChild(velho);
+        ViewGroup.LayoutParams lp = velho.getLayoutParams();
+        pai.removeView(velho);
+        View novo = getLayoutInflater().inflate(lay, pai, false);
+        pai.addView(novo, i, lp);
+    }
+
+    /** A tela inicial está na frente (o espelho não recorta o widget do YouTube). */
+    static volatile boolean naFrente;
+
     @Override
     protected void onResume() {
         super.onResume();
+        naFrente = true;
         visivel = true;
-        if (!Prefs.desenho(this).equals(desenho)) montar(); else { grupos(); apps(); }
+        if (!Prefs.desenho(this).equals(desenho) || (!Prefs.PALCO.equals(desenho) && !Prefs.estiloYt(this).equals(estiloYt))) montar(); else { grupos(); apps(); }
         fundo.retomar();
         fundo.atualizar(false);
         sessoes(null);
@@ -171,11 +195,35 @@ public class Inicio extends Activity {
         h.removeCallbacks(tique);
         h.post(tique);
         Depuracao.ligar(this);
+        ligarEspelho(this);
+    }
+
+    /** Monitores ligados no HDMI e espelho ativado nos Ajustes: liga o espelho do vídeo (se ainda não estiver). */
+    private static boolean ouvindoTelas;
+
+    /** Liga o espelho também quando os monitores são conectados com a tela inicial já aberta. */
+    private static void ouvirTelas(Context c) {
+        if (ouvindoTelas) return;
+        ouvindoTelas = true;
+        final Context app = c.getApplicationContext();
+        app.getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) { if (naFrente) ligarEspelho(app); }
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) {}
+        }, new android.os.Handler(android.os.Looper.getMainLooper()));
+    }
+
+    static void ligarEspelho(Context c) {
+        ouvirTelas(c);
+        if (!Prefs.espelho(c) || Espelho.rodando || Espelho.acharHdmi(c) == null) return;
+        try { c.startActivity(new Intent(c, EspelhoAtivar.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+        catch (Exception e) { Log.w(TAG, "espelho", e); }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        naFrente = false;
         visivel = false;
         h.removeCallbacks(tique);
         gps(false);
@@ -205,7 +253,7 @@ public class Inicio extends Activity {
             case MotionEvent.ACTION_DOWN:
                 x0 = e.getRawX(); y0 = e.getRawY();
                 arrastando = false;
-                podeArrastar = !dentro(R.id.grupos_rolagem, e);
+                podeArrastar = !dentro(R.id.grupos_rolagem, e) && !(findViewById(R.id.yt_progresso) instanceof android.widget.SeekBar && dentro(R.id.yt_progresso, e));
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (podeArrastar && !arrastando) {
@@ -283,6 +331,19 @@ public class Inicio extends Activity {
             if (ult != null && getPackageManager().getLaunchIntentForPackage(ult) != null) abrirApp(ult);
             else abrirPrimeiroInstalado("com.spotify.music", "com.apple.android.music", "com.google.android.apps.youtube.music", "deezer.android.app");
         });
+        clique(R.id.yt_pesquisar, v -> pesquisarYt(false));
+        clique(R.id.yt_falar, v -> pesquisarYt(true));
+        View barra = findViewById(R.id.yt_progresso);
+        if (barra instanceof android.widget.SeekBar) ((android.widget.SeekBar) barra).setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean doUsuario) {
+                if (doUsuario && yt != null) { TextView a = findViewById(R.id.yt_tempo_atual); if (a != null) a.setText(tempo(duracao(yt) * p / 1000)); }
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) { arrastandoBarra = true; }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {
+                arrastandoBarra = false;
+                if (yt != null && duracao(yt) > 0) yt.getTransportControls().seekTo(duracao(yt) * s.getProgress() / 1000);
+            }
+        });
         clique(R.id.vpn, v -> abrirApp(TAILSCALE));
         clique(R.id.rede, v -> abrir(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)));
         View rel = findViewById(R.id.relogio_card);
@@ -295,7 +356,7 @@ public class Inicio extends Activity {
     /** Na Faixa o bloco do YouTube é mais estreito: miniatura menor, sem ±10 s, sem "Ver depois" e sem "Continuar". */
     private void apertarYtParaFaixa() {
         View mini = findViewById(R.id.yt_miniatura_caixa);
-        if (mini != null) { ViewGroup.LayoutParams p = mini.getLayoutParams(); p.width = 320; p.height = 180; mini.setLayoutParams(p); }
+        if (mini != null && mini.getLayoutParams().width > 320) { ViewGroup.LayoutParams p = mini.getLayoutParams(); p.width = 320; p.height = 180; mini.setLayoutParams(p); }
         for (int id : new int[] { R.id.yt_menos10, R.id.yt_mais10, R.id.yt_depois }) { View v = findViewById(id); if (v != null) v.setVisibility(View.GONE); }
         View play = findViewById(R.id.yt_play);
         if (play != null) ((ViewGroup.MarginLayoutParams) play.getLayoutParams()).setMarginStart(0);
@@ -333,6 +394,49 @@ public class Inicio extends Activity {
 
     private void voltarAoVideo() {
         if (yt != null) abrirSessao(yt); else abrirApp(Prefs.YOUTUBE);
+    }
+
+    private static final int FALAR = 7;
+
+    /** Pesquisa no YouTube: digitando (janela com teclado) ou falando (reconhecimento de voz do Android). */
+    private void pesquisarYt(boolean falar) {
+        if (falar) {
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "O que você quer ver no YouTube?");
+            try { startActivityForResult(i, FALAR); return; }
+            catch (Exception e) { Toast.makeText(this, "Sem reconhecimento de voz nesta box: digite", Toast.LENGTH_SHORT).show(); }
+        }
+        android.widget.EditText campo = new android.widget.EditText(this);
+        campo.setSingleLine(true);
+        campo.setHint("Pesquisar no YouTube");
+        campo.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setView(campo)
+                .setPositiveButton("Pesquisar", (x, y) -> buscarYt(campo.getText().toString()))
+                .setNegativeButton("Cancelar", null)
+                .create();
+        campo.setOnEditorActionListener((v, acao, ev) -> { buscarYt(campo.getText().toString()); d.dismiss(); return true; });
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        campo.requestFocus();
+    }
+
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent dados) {
+        super.onActivityResult(pedido, resultado, dados);
+        if (pedido != FALAR || resultado != RESULT_OK || dados == null) return;
+        java.util.ArrayList<String> r = dados.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r != null && !r.isEmpty()) buscarYt(r.get(0));
+    }
+
+    private void buscarYt(String q) {
+        q = q == null ? "" : q.trim();
+        if (q.isEmpty()) return;
+        Intent i = new Intent(Intent.ACTION_SEARCH).setPackage(Prefs.YOUTUBE).putExtra(android.app.SearchManager.QUERY, q);
+        if (i.resolveActivity(getPackageManager()) != null) { abrir(i); return; }
+        abrirYt("https://www.youtube.com/results?search_query=" + Uri.encode(q));
     }
 
     private void continuarUltimo() {
@@ -592,6 +696,8 @@ public class Inicio extends Activity {
             Bitmap b = imagem(m);
             ImageView mini = findViewById(R.id.yt_miniatura);
             if (mini != null) { if (b != null) mini.setImageBitmap(b); else mini.setImageResource(R.drawable.ic_yt); }
+            ImageView capaYt = findViewById(R.id.yt_capa);
+            if (capaYt != null) capaYt.setImageBitmap(b);
             if (fundoYt != null) {
                 fundoYt.setVisibility(b != null ? View.VISIBLE : View.GONE);
                 if (b != null) {
@@ -602,8 +708,12 @@ public class Inicio extends Activity {
             }
             if (scrim != null) scrim.setVisibility(b != null ? View.VISIBLE : View.GONE);
             boolean toca = tocando(yt);
-            ImageButton play = findViewById(R.id.yt_play);
-            if (play != null) play.setImageResource(toca ? R.drawable.ic_pause_vermelho : R.drawable.ic_play_vermelho);
+            View play = findViewById(R.id.yt_play);
+            if (play instanceof ImageView) ((ImageView) play).setImageResource(toca ? R.drawable.ic_pause_vermelho : R.drawable.ic_play_vermelho);
+            ImageView playIcone = findViewById(R.id.yt_play_icone);
+            if (playIcone != null) playIcone.setImageResource(toca ? R.drawable.ic_pause_branco : R.drawable.ic_play_branco);
+            TextView playTexto = findViewById(R.id.yt_play_texto);
+            if (playTexto != null) playTexto.setText(toca ? "Pausar" : "Tocar");
             TextView estado = findViewById(R.id.yt_estado);
             if (estado != null) estado.setText(toca ? "TOCANDO AGORA" : "PAUSADO");
             if (toca && visivel) iniciarEq(); else pararEq();
@@ -723,13 +833,16 @@ public class Inicio extends Activity {
         if (yt == null) return;
         long dur = duracao(yt), pos = posicao(yt);
         if (dur > 0) pos = Math.min(pos, dur);
+        int prog = dur > 0 ? (int) (pos * 1000 / dur) : 0;
         ProgressBar pb = findViewById(R.id.yt_progresso);
-        if (pb != null) pb.setProgress(dur > 0 ? (int) (pos * 1000 / dur) : 0);
+        if (pb != null && !arrastandoBarra) pb.setProgress(prog);
+        ProgressBar anel = findViewById(R.id.yt_anel);
+        if (anel != null) anel.setProgress(prog);
         TextView d = findViewById(R.id.yt_duracao);
         if (d != null) { d.setVisibility(dur > 0 ? View.VISIBLE : View.GONE); d.setText(tempo(dur)); }
         TextView a = findViewById(R.id.yt_tempo_atual), tt = findViewById(R.id.yt_tempo_total);
-        if (a != null) a.setText(dur > 0 ? tempo(pos) : "");
-        if (tt != null) tt.setText(dur > 0 ? "-" + tempo(dur - pos) : "");
+        if (a != null && !arrastandoBarra) a.setText(dur > 0 ? tempo(pos) : "");
+        if (tt != null) tt.setText(dur <= 0 ? "" : "total".equals(tt.getTag()) ? " / " + tempo(dur) : "-" + tempo(dur - pos));
     }
 
     private String rotulo(String pkg) {

@@ -5,13 +5,6 @@
 <LinearLayout android:layout_width="1792px" android:layout_height="700px" android:orientation="horizontal" android:padding="28px">
 
     <LinearLayout android:layout_width="0px" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="bottom">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="14px">
-            <TextView android:id="@+id/rede" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_chip_azul" android:textColor="#CFE0FF" />
-            <TextView android:id="@+id/vpn" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10px" android:background="@drawable/bg_chip_verde" android:textColor="#9FF0C4" />
-            <HorizontalScrollView android:id="@+id/grupos_rolagem" android:layout_width="0px" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10px" android:scrollbars="none" android:overScrollMode="never" android:fadingEdgeLength="40px" android:requiresFadingEdge="horizontal">
-                <LinearLayout android:id="@+id/grupos" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" />
-            </HorizontalScrollView>
-        </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="180px" android:orientation="horizontal">
             <LinearLayout android:id="@+id/relogio_card" android:layout_width="300px" android:layout_height="match_parent" android:background="@drawable/bg_card"
                 android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="26px" android:paddingEnd="20px">
@@ -25,6 +18,13 @@
             <FrameLayout android:layout_width="0px" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="16px">
                 <include layout="@layout/musica" />
             </FrameLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="16px">
+            <TextView android:id="@+id/rede" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_chip_azul" android:textColor="#CFE0FF" />
+            <TextView android:id="@+id/vpn" style="@style/Chip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10px" android:background="@drawable/bg_chip_verde" android:textColor="#9FF0C4" />
+            <HorizontalScrollView android:id="@+id/grupos_rolagem" android:layout_width="0px" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10px" android:scrollbars="none" android:overScrollMode="never" android:fadingEdgeLength="40px" android:requiresFadingEdge="horizontal">
+                <LinearLayout android:id="@+id/grupos" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" />
+            </HorizontalScrollView>
         </LinearLayout>
     </LinearLayout>
 

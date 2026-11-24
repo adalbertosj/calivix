@@ -447,7 +447,7 @@ export async function atualizarLauncher(adb, apk, log) {
 export const CARRO = 'com.calivix.carro';
 export const PASTA_PAPEIS_CARRO = '/sdcard/Calivix/papeis';
 const PERMISSOES_CARRO = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.WRITE_SECURE_SETTINGS',
-  'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_EXTERNAL_STORAGE'];
+  'android.permission.READ_MEDIA_IMAGES', 'android.permission.POST_NOTIFICATIONS', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_EXTERNAL_STORAGE'];
 
 // Instala/atualiza o Calivix Carro e concede o que ele precisa (GPS, mídia tocando, manter a depuração por Wi-Fi,
 // ler os papéis de /sdcard/Calivix/papeis). inicio: true o põe como tela inicial (a de fábrica continua instalada).
@@ -458,7 +458,7 @@ export async function instalarCarro(adb, apk, log, { inicio = false } = {}) {
   log('✓ Calivix Carro instalado');
   const anterior = await homeAtual(adb);
   await adb.shell(PERMISSOES_CARRO.map((x) => `pm grant ${CARRO} ${x} 2>/dev/null`).join('; ')
-    + `; cmd notification allow_listener ${CARRO}/${CARRO}.Ouvinte; appops set ${CARRO} RUN_ANY_IN_BACKGROUND allow; appops set ${CARRO} MANAGE_EXTERNAL_STORAGE allow`
+    + `; cmd notification allow_listener ${CARRO}/${CARRO}.Ouvinte; appops set ${CARRO} RUN_ANY_IN_BACKGROUND allow; appops set ${CARRO} MANAGE_EXTERNAL_STORAGE allow; appops set ${CARRO} PROJECT_MEDIA allow; appops set ${CARRO} SYSTEM_ALERT_WINDOW allow`
     + `; appops set com.google.android.youtube PICTURE_IN_PICTURE allow; mkdir -p ${PASTA_PAPEIS_CARRO}`
     + `; am broadcast -n ${CARRO}/.Depuracao -f 0x01000020 >/dev/null`);
   log('✓ permissões: GPS, mídia tocando, depuração por Wi-Fi sempre ligada, papéis próprios e janela flutuante do YouTube');

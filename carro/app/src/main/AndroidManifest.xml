@@ -15,6 +15,12 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ScopedStorage" />
 
+    <!-- espelho do vídeo nos monitores (HDMI): o Calivix libera a captura e a janela por cima sem perguntar -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:label="Calivix Carro"
         android:icon="@mipmap/ic_launcher"
@@ -46,6 +52,10 @@
             android:screenOrientation="sensorLandscape" android:excludeFromRecents="true" />
         <activity android:name=".Ajustes" android:exported="false" android:theme="@style/Tema.Escuro"
             android:screenOrientation="sensorLandscape" android:excludeFromRecents="true" />
+
+        <activity android:name=".EspelhoAtivar" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity="" />
+        <service android:name=".Espelho" android:exported="false" android:foregroundServiceType="mediaProjection" />
 
         <receiver android:name=".Depuracao" android:exported="true">
             <intent-filter>

@@ -17,7 +17,7 @@ import java.util.List;
 
 /** Ajustes (segurar o relógio): desenho, papel de parede, grupos de apps, acesso às mídias e a volta à tela de fábrica. */
 public class Ajustes extends Activity {
-    private LinearLayout desenhos, modos, tempos, grupos;
+    private LinearLayout desenhos, estilos, monitores, modos, tempos, grupos;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -39,6 +39,15 @@ public class Ajustes extends Activity {
 
         tela.addView(secao("Desenho"));
         desenhos = linha(tela);
+
+        tela.addView(secao("Widget do YouTube (Cockpit e Faixa)"));
+        estilos = linha(tela);
+
+        tela.addView(secao("Monitores (saída HDMI)"));
+        monitores = linha(tela);
+        TextView dicaMon = texto("Com os monitores ligados, o vídeo que toca na tela do Haval aparece neles em tela cheia (1920x1080), sem faixas pretas. Netflix, Prime Video e outros apps com proteção contra cópia ficam pretos no espelho: use o espelho comum, desligando este.", 18, 0xFFA9B4CC);
+        dicaMon.setPadding(0, 10, 0, 0);
+        tela.addView(dicaMon);
 
         tela.addView(secao("Papel de parede (troca sozinho)"));
         modos = linha(tela);
@@ -79,6 +88,20 @@ public class Ajustes extends Activity {
         String d = Prefs.desenho(this);
         String[][] op = { { Prefs.COCKPIT, "Cockpit" }, { Prefs.PALCO, "Palco do YouTube" }, { Prefs.FAIXA, "Faixa de bordo" } };
         for (String[] o : op) desenhos.addView(botao(o[1], v -> { Prefs.desenho(this, o[0]); mostrar(); }, o[0].equals(d)), peso());
+
+        estilos.removeAllViews();
+        String e = Prefs.estiloYt(this);
+        String[][] es = { { Prefs.YT_CINEMA, "Cinema" }, { Prefs.YT_VIDRO, "Vidro" }, { Prefs.YT_PAINEL, "Painel de bordo" }, { Prefs.YT_MODERNO, "Clássico vermelho" } };
+        for (String[] o : es) estilos.addView(botao(o[1], v -> { Prefs.estiloYt(this, o[0]); mostrar(); }, o[0].equals(e)), peso());
+
+        monitores.removeAllViews();
+        boolean esp = Prefs.espelho(this);
+        monitores.addView(botao("Vídeo em tela cheia", v -> { Prefs.espelho(this, true); Inicio.ligarEspelho(this); mostrar(); }, esp), peso());
+        monitores.addView(botao("Espelho comum (com faixas)", v -> {
+            Prefs.espelho(this, false);
+            if (Espelho.rodando) startService(new Intent(this, Espelho.class).setAction(Espelho.PARAR));
+            mostrar();
+        }, !esp), peso());
 
         modos.removeAllViews();
         String f = Prefs.fundo(this);
