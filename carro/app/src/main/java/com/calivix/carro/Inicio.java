@@ -201,13 +201,13 @@ public class Inicio extends Activity {
     /** Monitores ligados no HDMI e espelho ativado nos Ajustes: liga o espelho do vídeo (se ainda não estiver). */
     private static boolean ouvindoTelas;
 
-    /** Liga o espelho também quando os monitores são conectados com a tela inicial já aberta. */
+    /** Liga o espelho também quando os monitores são conectados com outro app na frente. */
     private static void ouvirTelas(Context c) {
         if (ouvindoTelas) return;
         ouvindoTelas = true;
         final Context app = c.getApplicationContext();
         app.getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
-            @Override public void onDisplayAdded(int id) { if (naFrente) ligarEspelho(app); }
+            @Override public void onDisplayAdded(int id) { ligarEspelho(app); } // reserva, se o serviço tiver parado
             @Override public void onDisplayRemoved(int id) {}
             @Override public void onDisplayChanged(int id) {}
         }, new android.os.Handler(android.os.Looper.getMainLooper()));
@@ -215,7 +215,9 @@ public class Inicio extends Activity {
 
     static void ligarEspelho(Context c) {
         ouvirTelas(c);
-        if (!Prefs.espelho(c) || Espelho.rodando || Espelho.acharHdmi(c) == null) return;
+        // liga já na partida, mesmo sem os monitores: o serviço espera a saída HDMI aparecer
+        // (o sistema abre o YouTube logo depois da tela inicial, antes de os monitores serem reconhecidos)
+        if (!Prefs.espelho(c) || Espelho.rodando) return;
         try { c.startActivity(new Intent(c, EspelhoAtivar.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
         catch (Exception e) { Log.w(TAG, "espelho", e); }
     }

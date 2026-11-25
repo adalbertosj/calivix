@@ -67,7 +67,7 @@ public class Espelho extends Service implements TextureView.SurfaceTextureListen
     private TextureView tela;
     private Surface superficie;
     private int bw, bh, dpi;
-    private final Rect recorte = new Rect(), candidato = new Rect();
+    private final Rect recorte = new Rect();
     private int confirmacoes;
     private MediaSessionManager msm;
     private ComponentName ouvinte;
@@ -287,39 +287,31 @@ public class Espelho extends Service implements TextureView.SurfaceTextureListen
         boolean protegido = toca && (PROTEGIDOS.contains(pkg) || escuros >= 6);
         modoDoSistema(protegido);
         if (protegido) return;
-        Rect novo = new Rect(0, 0, bw, bh); // padrão: tela inteira
-        boolean temVideo = false;
-        if (esq >= 0 && cima >= 0 && toca && !Inicio.naFrente) {
-            Rect r = new Rect(esq * bw / w, cima * bh / hh, Math.min(bw, (dir + 1) * bw / w), Math.min(bh, (baixo + 1) * bh / hh));
-            // vídeo em tela cheia fica centrado: numa cena escura uma borda some na faixa, então vale o lado que mostra mais
-            float meio = (r.left + r.right) / 2f, c = bw / 2f;
-            int meia = Math.round(Math.max(c - r.left, r.right - c));
-            float asp0 = (2f * meia) / Math.max(1, r.height());
-            if (r.height() > bh * 0.9f || asp0 > 1.6f) r.set(r.left, 0, r.right, bh); // vídeo largo ocupa a altura toda
-            r.set(Math.max(0, Math.round(c) - meia), r.top, Math.min(bw, Math.round(c) + meia), r.bottom);
-            float asp = r.width() / (float) Math.max(1, r.height());
-            // vídeo de verdade: formato de tela (4:3 a 2,4:1), mais estreito que a tela do Haval, quase toda a altura e centrado
-            if (asp > 1.3f && asp < 2.4f && r.width() < bw * 0.86f && r.height() > bh * 0.5f && Math.abs(meio - c) < bw * 0.12f) {
-                // a amostra é de 8 em 8 pixels: num vídeo 16:9 usa a largura exata pela altura, para não perder nada das laterais
-                if (Math.abs(asp - 16f / 9f) < 0.1f) {
-                    int lw = Math.min(bw, Math.round(r.height() * 16f / 9f));
-                    r.set(Math.max(0, Math.round(c) - lw / 2), r.top, Math.min(bw, Math.round(c) - lw / 2 + lw), r.bottom);
-                }
-                novo = r; temVideo = true; }
-        } else if (esq < 0 && toca && recorte.width() < bw) {
-            return; // cena toda escura: mantém o recorte atual
+        // Área FIXA do vídeo em tela cheia: 16:9 pela altura da tela, centrada (no Haval: 326–1570 x 0–700).
+        // A análise só decide se há vídeo em tela cheia; o tamanho nunca varia com a cena.
+        int lw = Math.min(bw, Math.round(bh * 16f / 9f));
+        Rect fixo = new Rect((bw - lw) / 2, 0, (bw - lw) / 2 + lw, bh);
+        int ce = fixo.left / ESCALA, cd = (fixo.right + ESCALA - 1) / ESCALA; // colunas da amostra de cada lado
+        int lados = 0, ladosFaixa = 0, meio = 0;
+        for (int x = x0; x < w; x++) {
+            if (x < ce - 1 || x > cd + 1) { lados++; if (!cc[x]) ladosFaixa++; }
+            else if (x > ce + 1 && x < cd - 1 && cc[x]) meio++;
         }
-        // estabiliza: só troca depois de ver o mesmo resultado duas vezes seguidas
-        if (perto(novo, candidato)) confirmacoes++; else { candidato.set(novo); confirmacoes = 1; }
-        // saindo do vídeo com ele ainda tocando (cena escura, legenda...): pede mais confirmações
-        // e diminuir o recorte de um vídeo que continua tocando (cena escura) só se durar ~12 s: aumentar é rápido
+        boolean ladosEscuros = lados > 0 && ladosFaixa >= lados * 0.85f;
+        boolean querVideo;
+        if (!toca || Inicio.naFrente || bmp == null) querVideo = false;
+        else if (ladosEscuros && meio > 0) querVideo = true;
+        else if (ladosEscuros) return;   // cena toda escura: fica como está
+        else querVideo = false;          // conteúdo nas laterais: saiu da tela cheia
         boolean emVideo = recorte.width() < bw;
-        boolean diminui = temVideo && emVideo && novo.width() < recorte.width() - bw / 40;
-        int precisa = (!temVideo && toca && emVideo) ? 8 : diminui ? 15 : 2;
-        if (confirmacoes >= precisa && !perto(novo, recorte)) {
-            final Rect fim = new Rect(novo);
-            final boolean v = temVideo;
-            h.post(() -> { recorte.set(fim); aplicarRecorte(); Log.i(TAG, (v ? "vídeo " : "tela inteira ") + fim); });
+        if (querVideo == emVideo) { confirmacoes = 0; return; }
+        confirmacoes++;
+        // entrar no vídeo: ~1,6 s; sair com o vídeo ainda tocando: ~3 s (evita sair por um instante de menu ou legenda)
+        int precisa = querVideo ? 2 : (toca && !Inicio.naFrente ? 4 : 1);
+        if (confirmacoes >= precisa) {
+            confirmacoes = 0;
+            final Rect fim = querVideo ? fixo : new Rect(0, 0, bw, bh);
+            h.post(() -> { recorte.set(fim); aplicarRecorte(); Log.i(TAG, (querVideo ? "vídeo " : "tela inteira ") + fim); });
         }
     }
 
@@ -332,11 +324,6 @@ public class Espelho extends Service implements TextureView.SurfaceTextureListen
         int fora = 0;
         for (int x : v) if (Math.abs(x - med) > 22) fora++;
         return fora * 4 < v.length;
-    }
-
-    private boolean perto(Rect a, Rect b) {
-        int tol = bw / 40;
-        return Math.abs(a.left - b.left) <= tol && Math.abs(a.right - b.right) <= tol && Math.abs(a.top - b.top) <= tol && Math.abs(a.bottom - b.bottom) <= tol;
     }
 
     // ---------- fim ----------

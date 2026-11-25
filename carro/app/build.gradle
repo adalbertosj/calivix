@@ -10,8 +10,8 @@ android {
         applicationId 'com.calivix.carro'
         minSdk 29
         targetSdk 34
-        versionCode 15
-        versionName '1.8.6'
+        versionCode 17
+        versionName '1.8.8'
     }
 
     buildTypes {
