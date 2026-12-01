@@ -4,7 +4,8 @@
     android:layout_width="match_parent" android:layout_height="match_parent">
 <LinearLayout android:layout_width="1792px" android:layout_height="700px" android:orientation="vertical" android:padding="28px">
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0px" android:layout_weight="1" android:orientation="horizontal">
+    <!-- pesos 344:300 = as alturas na tela do Haval; na box em 16:9 a faixa de baixo cresce junto -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0px" android:layout_weight="344" android:orientation="horizontal">
         <LinearLayout android:id="@+id/relogio_card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_card"
             android:orientation="vertical" android:paddingStart="28px" android:paddingEnd="28px" android:paddingTop="18px" android:paddingBottom="18px">
             <TextView android:id="@+id/relogio" style="@style/Texto.Numero" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="120px" />
@@ -27,7 +28,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="300px" android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0px" android:layout_weight="300" android:orientation="horizontal">
         <FrameLayout android:layout_width="712px" android:layout_height="match_parent">
             <include layout="@layout/yt_largo" />
         </FrameLayout>

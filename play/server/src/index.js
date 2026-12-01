@@ -1,0 +1,288 @@
+// Servidor do Calivix Play: catálogo dos seus vídeos (pastas do Umbrel e discos), categorias, progresso entre
+// aparelhos e entrega por streaming (arquivo original com Range ou HLS mais leve). Node puro, sem dependências.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { abrirBanco } from './banco.js';
+import { listarPastas, dentroDasRaizes, varrer, legendaVtt } from './midia.js';
+import { playlist, segmento, faxina, situacao, QUALIDADES } from './hls.js';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+const PUBLICO = path.resolve(AQUI, '../public');
+const VERSAO = JSON.parse(fs.readFileSync(path.resolve(AQUI, '../package.json'), 'utf8')).version;
+const PORTA = Number(process.env.PORT || 8798);
+const DADOS = process.env.DATA_DIR || path.resolve(AQUI, '../dados');
+const CACHE_HLS = process.env.HLS_DIR || path.join(DADOS, 'hls');
+
+const banco = abrirBanco(DADOS);
+const db = banco.dados;
+const novoId = () => crypto.randomBytes(8).toString('hex');
+const agora = () => new Date().toISOString();
+faxina(CACHE_HLS);
+
+// ---------- senha e sessões ----------
+const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha256').toString('hex');
+const tentativas = new Map();
+function sessaoDe(req, url) {
+  const h = req.headers.authorization || '';
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('t') || '');
+  const s = tok && db.sessoes[tok];
+  if (!s) return null;
+  if (Date.now() - Date.parse(s.visto || 0) > 60000) { s.visto = agora(); banco.gravar(); }
+  return { token: tok, ...s };
+}
+
+// ---------- respostas ----------
+const json = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+const erro = (res, status, msg) => json(res, status, { erro: msg });
+async function corpo(req) {
+  let t = '';
+  for await (const c of req) { t += c; if (t.length > 1e6) throw Object.assign(new Error('Corpo grande demais'), { status: 413 }); }
+  return t ? JSON.parse(t) : {};
+}
+const TIPOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.mov': 'video/quicktime', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+// Arquivo com suporte a Range (pular para qualquer ponto do vídeo sem baixar tudo)
+function enviarArquivo(req, res, arq, tipo, extra = {}) {
+  let st;
+  try { st = fs.statSync(arq); } catch { return erro(res, 404, 'Arquivo não encontrado (o disco está ligado?)'); }
+  const cab = { 'content-type': tipo, 'accept-ranges': 'bytes', ...extra };
+  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (r && (r[1] || r[2])) {
+    let ini = r[1] ? Number(r[1]) : st.size - Number(r[2]);
+    let fim = r[1] && r[2] ? Number(r[2]) : st.size - 1;
+    if (ini >= st.size || ini > fim) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); return res.end(); }
+    fim = Math.min(fim, st.size - 1);
+    res.writeHead(206, { ...cab, 'content-range': `bytes ${ini}-${fim}/${st.size}`, 'content-length': fim - ini + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(arq, { start: ini, end: fim, highWaterMark: 1 << 20 }).pipe(res);
+  }
+  res.writeHead(200, { ...cab, 'content-length': st.size });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(arq, { highWaterMark: 1 << 20 }).pipe(res);
+}
+
+// ---------- catálogo ----------
+const bibDe = (id) => db.bibliotecas.find((b) => b.id === id);
+const caminhoDo = (v) => { const b = bibDe(v.bib); return b ? path.join(b.caminho, v.rel) : null; };
+function resumo(v) {
+  return { id: v.id, bib: v.bib, titulo: v.titulo, pasta: v.pasta, duracao: v.duracao, largura: v.largura, altura: v.altura,
+    vcodec: v.vcodec, acodec: v.acodec, tamanho: v.tamanho, legendas: (v.legendas || []).map((l, i) => ({ i, idioma: l.idioma, nome: l.nome, tipo: l.tipo })),
+    categorias: v.categorias || [], adicionado: v.adicionado };
+}
+function catalogo() {
+  return {
+    versao: VERSAO,
+    bibliotecas: db.bibliotecas.map((b) => ({ id: b.id, nome: b.nome, origem: b.origem, varrida: b.varrida, disponivel: fs.existsSync(b.caminho) })),
+    categorias: [...db.categorias].sort((a, b) => a.ordem - b.ordem),
+    videos: Object.values(db.videos).filter((v) => !v.ausente && bibDe(v.bib)).map(resumo),
+    progresso: db.progresso,
+    qualidades: Object.keys(QUALIDADES),
+  };
+}
+
+// Varreduras: uma por vez por biblioteca; atualização automática a cada 20 min.
+const varrendo = new Map();
+function pedirVarredura(bib) {
+  if (varrendo.has(bib.id)) return varrendo.get(bib.id);
+  const p = varrer(bib, db, { dirDados: DADOS, gravar: banco.gravar })
+    .then((r) => { console.log(`Biblioteca ${bib.nome}: ${r.total} vídeos (${r.novos} novos)`); return r; })
+    .catch((e) => { console.log(`Biblioteca ${bib.nome}: ${e.message}`); bib.erro = e.message; throw e; })
+    .finally(() => varrendo.delete(bib.id));
+  varrendo.set(bib.id, p);
+  p.catch(() => {});
+  return p;
+}
+setInterval(() => { for (const b of db.bibliotecas) pedirVarredura(b); }, 20 * 60000).unref();
+setTimeout(() => { for (const b of db.bibliotecas) pedirVarredura(b); }, 5000).unref();
+
+function validarPasta(c) {
+  const abs = path.resolve(String(c || ''));
+  if (!c || !dentroDasRaizes(abs)) throw Object.assign(new Error('Escolha uma pasta dentro das pastas do Umbrel ou de um disco'), { status: 400 });
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw Object.assign(new Error('Pasta não encontrada'), { status: 400 });
+  return abs;
+}
+
+// ---------- rotas ----------
+async function api(req, res, url) {
+  const p = url.pathname, m = req.method;
+  if (p === '/api/situacao') return json(res, 200, { versao: VERSAO, configurado: !!db.senha, nome: 'Calivix Play' });
+
+  if (p === '/api/configurar' && m === 'POST') {
+    if (db.senha) return erro(res, 409, 'A senha já foi criada');
+    const b = await corpo(req);
+    if (!b.senha || String(b.senha).length < 6) return erro(res, 400, 'A senha precisa ter pelo menos 6 caracteres');
+    const sal = crypto.randomBytes(16).toString('hex');
+    db.senha = { sal, hash: hashSenha(String(b.senha), sal) };
+    banco.gravarJa();
+    return entrar(res, b);
+  }
+  if (p === '/api/entrar' && m === 'POST') {
+    const ip = req.socket.remoteAddress;
+    const t = tentativas.get(ip) || { n: 0, ate: 0 };
+    if (t.ate > Date.now()) return erro(res, 429, 'Muitas tentativas. Espere um minuto.');
+    const b = await corpo(req);
+    if (!db.senha || hashSenha(String(b.senha || ''), db.senha.sal) !== db.senha.hash) {
+      t.n++; if (t.n >= 5) { t.n = 0; t.ate = Date.now() + 60000; } tentativas.set(ip, t);
+      return erro(res, 401, 'Senha incorreta');
+    }
+    tentativas.delete(ip);
+    return entrar(res, b);
+  }
+
+  const s = sessaoDe(req, url);
+  if (!s) return erro(res, 401, 'Entre com a senha do Calivix Play');
+
+  if (p === '/api/sair' && m === 'POST') { delete db.sessoes[s.token]; banco.gravar(); return json(res, 200, { ok: true }); }
+  if (p === '/api/catalogo' && m === 'GET') return json(res, 200, catalogo());
+  if (p === '/api/pastas' && m === 'GET') return json(res, 200, await listarPastas(url.searchParams.get('caminho') || ''));
+  if (p === '/api/servidor' && m === 'GET') return json(res, 200, { versao: VERSAO, conversoes: situacao(), varrendo: [...varrendo.keys()] });
+
+  // bibliotecas
+  if (p === '/api/bibliotecas' && m === 'GET') return json(res, 200, db.bibliotecas.map((b) => ({ ...b, disponivel: fs.existsSync(b.caminho), videos: Object.values(db.videos).filter((v) => v.bib === b.id && !v.ausente).length, varrendo: varrendo.has(b.id) })));
+  if (p === '/api/bibliotecas' && m === 'POST') {
+    const b = await corpo(req);
+    const caminho = validarPasta(b.caminho);
+    const bib = { id: novoId(), nome: String(b.nome || path.basename(caminho)).slice(0, 80), origem: 'servidor', caminho, criada: agora(), varrida: null };
+    db.bibliotecas.push(bib); banco.gravar();
+    pedirVarredura(bib);
+    return json(res, 201, bib);
+  }
+  let r;
+  if ((r = /^\/api\/bibliotecas\/([\w-]+)$/.exec(p))) {
+    const bib = bibDe(r[1]);
+    if (!bib) return erro(res, 404, 'Biblioteca não encontrada');
+    if (m === 'PATCH') {
+      const b = await corpo(req);
+      if (b.nome) bib.nome = String(b.nome).slice(0, 80);
+      // trocar a pasta (outro disco, outra pasta): os vídeos com o mesmo caminho relativo mantêm categorias e progresso
+      if (b.caminho && path.resolve(b.caminho) !== bib.caminho) { bib.caminho = validarPasta(b.caminho); pedirVarredura(bib); }
+      banco.gravar();
+      return json(res, 200, bib);
+    }
+    if (m === 'DELETE') {
+      db.bibliotecas = db.bibliotecas.filter((x) => x !== bib);
+      for (const v of Object.values(db.videos)) if (v.bib === bib.id) { delete db.videos[v.id]; delete db.progresso[v.id]; fs.rm(path.join(DADOS, 'miniaturas', v.id + '.jpg'), { force: true }, () => {}); }
+      banco.gravar();
+      return json(res, 200, { ok: true });
+    }
+  }
+  if ((r = /^\/api\/bibliotecas\/([\w-]+)\/atualizar$/.exec(p)) && m === 'POST') {
+    const bib = bibDe(r[1]);
+    if (!bib) return erro(res, 404, 'Biblioteca não encontrada');
+    const espera = url.searchParams.get('esperar') === '1';
+    const pr = pedirVarredura(bib);
+    if (espera) return json(res, 200, await pr);
+    return json(res, 202, { ok: true });
+  }
+
+  // categorias
+  if (p === '/api/categorias' && m === 'POST') {
+    const b = await corpo(req);
+    const nome = String(b.nome || '').trim().slice(0, 60);
+    if (!nome) return erro(res, 400, 'Dê um nome à categoria');
+    const c = { id: novoId(), nome, ordem: db.categorias.length };
+    db.categorias.push(c); banco.gravar();
+    return json(res, 201, c);
+  }
+  if ((r = /^\/api\/categorias\/([\w-]+)$/.exec(p))) {
+    const c = db.categorias.find((x) => x.id === r[1]);
+    if (!c) return erro(res, 404, 'Categoria não encontrada');
+    if (m === 'PATCH') {
+      const b = await corpo(req);
+      if (b.nome) c.nome = String(b.nome).trim().slice(0, 60);
+      if (Number.isFinite(b.ordem)) c.ordem = b.ordem;
+      banco.gravar(); return json(res, 200, c);
+    }
+    if (m === 'DELETE') {
+      db.categorias = db.categorias.filter((x) => x !== c);
+      for (const v of Object.values(db.videos)) if (v.categorias?.includes(c.id)) v.categorias = v.categorias.filter((x) => x !== c.id);
+      banco.gravar(); return json(res, 200, { ok: true });
+    }
+  }
+
+  // vídeos
+  if ((r = /^\/api\/videos\/(\w+)(\/.*)?$/.exec(p))) {
+    const v = db.videos[r[1]];
+    if (!v) return erro(res, 404, 'Vídeo não encontrado');
+    const resto = r[2] || '';
+    if (!resto && m === 'GET') return json(res, 200, { ...resumo(v), progresso: db.progresso[v.id] || null });
+    if (!resto && m === 'PATCH') {
+      const b = await corpo(req);
+      if (typeof b.titulo === 'string' && b.titulo.trim()) v.titulo = b.titulo.trim().slice(0, 200);
+      if (Array.isArray(b.categorias)) v.categorias = b.categorias.filter((id) => db.categorias.some((c) => c.id === id));
+      banco.gravar(); return json(res, 200, resumo(v));
+    }
+    if (resto === '/miniatura') {
+      const arq = path.join(DADOS, 'miniaturas', v.id + '.jpg');
+      if (!fs.existsSync(arq)) return erro(res, 404, 'Sem miniatura');
+      return enviarArquivo(req, res, arq, 'image/jpeg', { 'cache-control': 'private, max-age=86400' });
+    }
+    const arquivo = caminhoDo(v);
+    if (resto === '/arquivo') return enviarArquivo(req, res, arquivo, TIPOS[path.extname(arquivo).toLowerCase()] || 'application/octet-stream');
+    let h;
+    if ((h = /^\/hls\/(\d+)\/index\.m3u8$/.exec(resto))) {
+      if (!QUALIDADES[h[1]]) return erro(res, 404, 'Qualidade desconhecida');
+      res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store' });
+      return res.end(playlist(v.duracao));
+    }
+    if ((h = /^\/hls\/(\d+)\/(\d+)\.ts$/.exec(resto))) {
+      if (!fs.existsSync(arquivo)) return erro(res, 404, 'Arquivo não encontrado (o disco está ligado?)');
+      const seg = await segmento(v, arquivo, h[1], Number(h[2]), CACHE_HLS);
+      return enviarArquivo(req, res, seg, 'video/mp2t', { 'cache-control': 'no-store' });
+    }
+    if ((h = /^\/legendas\/(\d+)\.vtt$/.exec(resto))) {
+      const l = v.legendas?.[Number(h[1])];
+      if (!l) return erro(res, 404, 'Legenda não encontrada');
+      const destino = path.join(DADOS, 'legendas', `${v.id}-${h[1]}-${v.mtime}.vtt`);
+      if (!fs.existsSync(destino)) {
+        if (l.tipo === 'arquivo') await legendaVtt(path.join(path.dirname(arquivo), l.arquivo), destino);
+        else await legendaVtt(arquivo, destino, l.indice);
+      }
+      return enviarArquivo(req, res, destino, 'text/vtt; charset=utf-8', { 'cache-control': 'private, max-age=3600' });
+    }
+  }
+
+  // progresso (continuar em outro aparelho)
+  if ((r = /^\/api\/progresso\/(\w+)$/.exec(p))) {
+    const v = db.videos[r[1]];
+    if (!v) return erro(res, 404, 'Vídeo não encontrado');
+    if (m === 'PUT') {
+      const b = await corpo(req);
+      const posicao = Math.max(0, Number(b.posicao) || 0), duracao = Number(b.duracao) || v.duracao || 0;
+      db.progresso[v.id] = { posicao, duracao, aparelho: s.nome || 'aparelho', em: agora(), concluido: duracao > 0 && posicao > duracao * 0.93 };
+      banco.gravar(); return json(res, 200, db.progresso[v.id]);
+    }
+    if (m === 'DELETE') { delete db.progresso[v.id]; banco.gravar(); return json(res, 200, { ok: true }); }
+  }
+  return erro(res, 404, 'Rota desconhecida');
+}
+
+function entrar(res, b) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  db.sessoes[token] = { nome: String(b.aparelho || 'Navegador').slice(0, 60), criada: agora(), visto: agora() };
+  banco.gravar();
+  return json(res, 200, { token });
+}
+
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    // interface web (gestão das bibliotecas e categorias)
+    let rel = decodeURIComponent(url.pathname);
+    if (rel === '/' || !path.extname(rel)) rel = '/index.html';
+    const arq = path.join(PUBLICO, path.normalize(rel));
+    if (!arq.startsWith(PUBLICO) || !fs.existsSync(arq)) return erro(res, 404, 'Não encontrado');
+    res.writeHead(200, { 'content-type': TIPOS[path.extname(arq)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    fs.createReadStream(arq).pipe(res);
+  } catch (e) {
+    if (!res.headersSent) erro(res, e.status || 500, e.message);
+    else res.destroy();
+    if (!e.status) console.error(e);
+  }
+});
+servidor.listen(PORTA, () => console.log(`Calivix Play ${VERSAO} na porta ${PORTA}`));

@@ -45,7 +45,7 @@ public class Ajustes extends Activity {
 
         tela.addView(secao("Monitores (saída HDMI)"));
         monitores = linha(tela);
-        TextView dicaMon = texto("Com os monitores ligados, o vídeo que toca na tela do Haval aparece neles em tela cheia (1920x1080), sem faixas pretas. Netflix, Prime Video e outros apps com proteção contra cópia ficam pretos no espelho: use o espelho comum, desligando este.", 18, 0xFFA9B4CC);
+        TextView dicaMon = texto("Vídeo ampliado: o vídeo que toca no Haval aparece ampliado nos monitores (Netflix e outros apps protegidos passam sozinhos ao espelho comum).\nEspelho comum: a imagem do Haval, como é, com faixas.", 18, 0xFFA9B4CC);
         dicaMon.setPadding(0, 10, 0, 0);
         tela.addView(dicaMon);
 
@@ -75,12 +75,33 @@ public class Ajustes extends Activity {
         nota.setLineSpacing(6, 1);
         tela.addView(nota);
         setContentView(raiz);
+        // só no pedido novo: ao mudar o tamanho da tela a atividade é recriada com o mesmo intent
+        if (b == null && pedido(getIntent())) finish();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         mostrar();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (pedido(i)) finish();
+    }
+
+    /**
+     * O Calivix troca o modo dos monitores pelo ADB e a tela se fecha em seguida:
+     * am start -f 0x18000000 -n com.calivix.carro/.Ajustes --es monitores nativo|ampliado|comum
+     */
+    static final String MONITORES = "monitores";
+    private boolean pedido(Intent i) {
+        String m = i == null ? null : i.getStringExtra(MONITORES);
+        if (m == null) return false;
+        i.removeExtra(MONITORES);
+        if (Prefs.AMPLIADO.equals(m) || Prefs.NATIVO.equals(m) || Prefs.COMUM.equals(m)) modoMonitores(m);
+        return true;
     }
 
     private void mostrar() {
@@ -95,13 +116,9 @@ public class Ajustes extends Activity {
         for (String[] o : es) estilos.addView(botao(o[1], v -> { Prefs.estiloYt(this, o[0]); mostrar(); }, o[0].equals(e)), peso());
 
         monitores.removeAllViews();
-        boolean esp = Prefs.espelho(this);
-        monitores.addView(botao("Vídeo em tela cheia", v -> { Prefs.espelho(this, true); Inicio.ligarEspelho(this); mostrar(); }, esp), peso());
-        monitores.addView(botao("Espelho comum (com faixas)", v -> {
-            Prefs.espelho(this, false);
-            if (Espelho.rodando) startService(new Intent(this, Espelho.class).setAction(Espelho.PARAR));
-            mostrar();
-        }, !esp), peso());
+        String mon = Prefs.monitores(this);
+        String[][] ms = { { Prefs.AMPLIADO, "Vídeo ampliado" }, { Prefs.COMUM, "Espelho comum" } };
+        for (String[] o : ms) monitores.addView(botao(o[1], v -> modoMonitores(o[0]), o[0].equals(mon)), peso());
 
         modos.removeAllViews();
         String f = Prefs.fundo(this);
@@ -125,6 +142,13 @@ public class Ajustes extends Activity {
         TextView novo = botao("+ Novo grupo", v -> editar(-1), true);
         novo.setPadding(30, 0, 30, 0);
         grupos.addView(novo, fixo());
+    }
+
+    private void modoMonitores(String m) {
+        Prefs.monitores(this, m);
+        if (!Prefs.AMPLIADO.equals(m) && Espelho.rodando) startService(new Intent(this, Espelho.class).setAction(Espelho.PARAR));
+        mostrar();
+        Inicio.ligarEspelho(this); // liga o espelho ampliado ou ajusta a tela para 16:9 (ou de volta)
     }
 
     private void editar(int i) {

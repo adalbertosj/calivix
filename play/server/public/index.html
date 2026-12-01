@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calivix Play</title>
+<link rel="icon" href="icone.png">
+<style>
+:root{--fundo:#0b1022;--cartao:#141a33;--linha:#26304f;--texto:#e2e8f0;--fraco:#94a3b8;--acento:#f59e0b;--perigo:#f43f5e;--ok:#22d3ee}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--linha);position:sticky;top:0;background:var(--fundo);z-index:2}
+header img{width:34px;height:34px;border-radius:8px}header h1{font-size:18px;margin:0;font-weight:600}
+nav{display:flex;gap:4px;margin-left:auto}nav button{background:none;border:0;color:var(--fraco);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.ativo{color:var(--texto);background:var(--cartao)}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:16px;margin-bottom:12px}
+button.b{background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+button.b:hover{border-color:var(--fraco)}button.p{background:var(--acento);color:#1a1205;border-color:var(--acento);font-weight:600}
+button.x{color:var(--perigo)}input{background:#0f1530;color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:8px 10px;font:inherit;width:100%}
+.linha{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fraco{color:var(--fraco);font-size:13px}.cresce{flex:1;min-width:0}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.video{background:var(--cartao);border:1px solid var(--linha);border-radius:10px;overflow:hidden}
+.video img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#05081a;display:block}
+.video .i{padding:8px 10px}.video .t{font-weight:600;font-size:14px;cursor:text}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;border:1px solid var(--linha);font-size:12px;margin:3px 3px 0 0;cursor:pointer;color:var(--fraco)}
+.chip.on{background:var(--acento);border-color:var(--acento);color:#1a1205}
+.modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.modal .cartao{width:min(560px,100%);max-height:85vh;overflow:auto}
+.pasta{padding:8px 10px;border-radius:8px;cursor:pointer}.pasta:hover{background:#0f1530}
+.erro{color:var(--perigo);font-size:13px;min-height:18px}
+.centro{max-width:380px;margin:12vh auto}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+let token = localStorage.getItem('play.token') || '';
+let aba = 'videos', cat = null, busca = '', dados = null;
+
+async function api(caminho, metodo = 'GET', corpo) {
+  const r = await fetch(caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && token) { token = ''; localStorage.removeItem('play.token'); iniciar(); throw new Error('Entre de novo'); }
+  if (!r.ok) throw new Error(j.erro || 'Falhou');
+  return j;
+}
+const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dur = (s) => { s = Math.round(s); const hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60); return hh ? `${hh}h${String(mm).padStart(2, '0')}` : `${mm} min`; };
+
+async function iniciar() {
+  const s = await api('/api/situacao');
+  if (!token) return telaSenha(!s.configurado);
+  await carregar();
+}
+
+function telaSenha(criar) {
+  $('#app').innerHTML = `<div class="centro cartao"><div class="linha" style="margin-bottom:12px"><img src="icone.png" width="40" style="border-radius:9px"><h2 style="margin:0">Calivix Play</h2></div>
+    <p class="fraco">${criar ? 'Crie a senha que os seus aparelhos vão usar para entrar.' : 'Entre com a senha do Calivix Play.'}</p>
+    <input id="senha" type="password" placeholder="Senha" autofocus><p class="erro" id="e"></p>
+    <button class="b p" id="ok" style="width:100%">${criar ? 'Criar senha' : 'Entrar'}</button></div>`;
+  const ir = async () => {
+    try { const r = await api(criar ? '/api/configurar' : '/api/entrar', 'POST', { senha: $('#senha').value, aparelho: 'Navegador' }); token = r.token; localStorage.setItem('play.token', token); carregar(); }
+    catch (e) { $('#e').textContent = e.message; }
+  };
+  $('#ok').onclick = ir; $('#senha').onkeydown = (e) => e.key === 'Enter' && ir();
+}
+
+async function carregar() {
+  dados = await api('/api/catalogo');
+  dados.bibs = await api('/api/bibliotecas');
+  desenhar();
+}
+
+function desenhar() {
+  $('#app').innerHTML = `<header><img src="icone.png"><h1>Calivix Play</h1><nav>
+    ${[['videos', 'Vídeos'], ['bibliotecas', 'Pastas'], ['categorias', 'Categorias']].map(([k, n]) => `<button class="${aba === k ? 'ativo' : ''}" data-aba="${k}">${n}</button>`).join('')}
+    </nav></header><main id="m"></main>`;
+  document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; desenhar(); });
+  ({ videos, bibliotecas, categorias })[aba]();
+}
+
+function videos() {
+  const m = $('#m');
+  if (!dados.videos.length) { m.innerHTML = `<div class="cartao">Nenhum vídeo ainda. Em <b>Pastas</b>, escolha a pasta (ou as pastas) onde ficam os seus vídeos.</div>`; return; }
+  const lista = dados.videos.filter((v) => (!cat || v.categorias.includes(cat)) && (!busca || v.titulo.toLowerCase().includes(busca.toLowerCase())))
+    .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR', { numeric: true }));
+  m.innerHTML = `<div class="linha" style="margin-bottom:12px"><input id="busca" class="cresce" placeholder="Buscar" value="${h(busca)}" style="max-width:320px">
+    <span class="chip ${!cat ? 'on' : ''}" data-c="">Todos</span>${dados.categorias.map((c) => `<span class="chip ${cat === c.id ? 'on' : ''}" data-c="${c.id}">${h(c.nome)}</span>`).join('')}</div>
+    <p class="fraco">${lista.length} vídeo(s). Clique no título para renomear e nas categorias para marcar ou desmarcar.</p>
+    <div class="grade">${lista.map((v) => `<div class="video"><img loading="lazy" src="/api/videos/${v.id}/miniatura?t=${token}" onerror="this.style.visibility='hidden'">
+      <div class="i"><div class="t" data-ren="${v.id}">${h(v.titulo)}</div><div class="fraco">${dur(v.duracao)} · ${v.altura}p${v.legendas.length ? ' · legendas' : ''}${v.pasta ? ' · ' + h(v.pasta) : ''}</div>
+      <div>${dados.categorias.map((c) => `<span class="chip ${v.categorias.includes(c.id) ? 'on' : ''}" data-v="${v.id}" data-vc="${c.id}">${h(c.nome)}</span>`).join('')}</div></div></div>`).join('')}</div>`;
+  $('#busca').oninput = (e) => { busca = e.target.value; const pos = e.target.selectionStart; videos(); $('#busca').focus(); $('#busca').setSelectionRange(pos, pos); };
+  m.querySelectorAll('[data-c]').forEach((c) => c.onclick = () => { cat = c.dataset.c || null; videos(); });
+  m.querySelectorAll('[data-vc]').forEach((c) => c.onclick = async () => {
+    const v = dados.videos.find((x) => x.id === c.dataset.v);
+    const cats = v.categorias.includes(c.dataset.vc) ? v.categorias.filter((x) => x !== c.dataset.vc) : [...v.categorias, c.dataset.vc];
+    Object.assign(v, await api('/api/videos/' + v.id, 'PATCH', { categorias: cats })); videos();
+  });
+  m.querySelectorAll('[data-ren]').forEach((t) => t.onclick = async () => {
+    const v = dados.videos.find((x) => x.id === t.dataset.ren);
+    const novo = prompt('Título do vídeo', v.titulo);
+    if (novo && novo.trim()) { Object.assign(v, await api('/api/videos/' + v.id, 'PATCH', { titulo: novo })); videos(); }
+  });
+}
+
+function bibliotecas() {
+  const m = $('#m');
+  m.innerHTML = `<p class="fraco">As pastas onde ficam os seus vídeos (no Umbrel ou em um disco externo). Você pode trocar a pasta ou o disco de uma
+    biblioteca quando quiser: os vídeos que estiverem no mesmo lugar dentro da pasta nova mantêm categorias e o ponto onde você parou.</p>
+    ${dados.bibs.map((b) => `<div class="cartao"><div class="linha"><div class="cresce"><b>${h(b.nome)}</b><div class="fraco">${h(b.caminho)}</div>
+      <div class="fraco">${b.disponivel ? `${b.videos} vídeo(s)` : '<span style="color:var(--perigo)">Pasta indisponível (disco desligado?)</span>'}${b.varrendo ? ' · atualizando…' : b.varrida ? ' · atualizada ' + new Date(b.varrida).toLocaleString('pt-BR') : ''}</div></div>
+      <button class="b" data-at="${b.id}">Atualizar</button><button class="b" data-tr="${b.id}">Trocar pasta</button><button class="b" data-rn="${b.id}">Renomear</button><button class="b x" data-rm="${b.id}">Remover</button></div></div>`).join('')}
+    <button class="b p" id="nova">Adicionar pasta</button>`;
+  $('#nova').onclick = () => escolherPasta(async (caminho, rotulo) => { await api('/api/bibliotecas', 'POST', { caminho, nome: rotulo.split('/').pop() }); carregar(); setTimeout(carregar, 4000); });
+  m.querySelectorAll('[data-at]').forEach((b) => b.onclick = async () => { await api(`/api/bibliotecas/${b.dataset.at}/atualizar`, 'POST'); carregar(); setTimeout(carregar, 4000); });
+  m.querySelectorAll('[data-tr]').forEach((b) => b.onclick = () => escolherPasta(async (caminho) => { await api('/api/bibliotecas/' + b.dataset.tr, 'PATCH', { caminho }); carregar(); setTimeout(carregar, 4000); }));
+  m.querySelectorAll('[data-rn]').forEach((b) => b.onclick = async () => { const bib = dados.bibs.find((x) => x.id === b.dataset.rn); const n = prompt('Nome da biblioteca', bib.nome); if (n) { await api('/api/bibliotecas/' + bib.id, 'PATCH', { nome: n }); carregar(); } });
+  m.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (confirm('Remover esta biblioteca do Calivix Play? Os arquivos de vídeo não são apagados.')) { await api('/api/bibliotecas/' + b.dataset.rm, 'DELETE'); carregar(); } });
+}
+
+function escolherPasta(feito) {
+  const fundo = document.createElement('div'); fundo.className = 'modal';
+  fundo.innerHTML = `<div class="cartao"><b>Escolha a pasta dos vídeos</b><div class="fraco" id="onde"></div><div id="lista" style="margin:10px 0"></div>
+    <p class="erro" id="e"></p><div class="linha"><button class="b" id="cancelar">Cancelar</button><span class="cresce"></span><button class="b p" id="usar" disabled>Usar esta pasta</button></div></div>`;
+  document.body.append(fundo);
+  let atual = null;
+  const abrir = async (c) => {
+    try {
+      const r = await api('/api/pastas?caminho=' + encodeURIComponent(c || ''));
+      atual = r.caminho ? r : null;
+      $('#onde', fundo).textContent = r.rotulo ? `${r.rotulo} — ${r.videos} vídeo(s) aqui` : 'Onde estão os vídeos?';
+      $('#usar', fundo).disabled = !atual;
+      $('#lista', fundo).innerHTML = (r.caminho ? `<div class="pasta" data-p="${h(r.acima)}">↩ Voltar</div>` : '') +
+        r.pastas.map((p) => `<div class="pasta" data-p="${h(p.caminho)}">📁 ${h(p.nome)}</div>`).join('') || '<div class="fraco">Sem subpastas</div>';
+      fundo.querySelectorAll('[data-p]').forEach((d) => d.onclick = () => abrir(d.dataset.p));
+    } catch (e) { $('#e', fundo).textContent = e.message; }
+  };
+  $('#cancelar', fundo).onclick = () => fundo.remove();
+  $('#usar', fundo).onclick = async () => { try { await feito(atual.caminho, atual.rotulo); fundo.remove(); } catch (e) { $('#e', fundo).textContent = e.message; } };
+  abrir('');
+}
+
+function categorias() {
+  const m = $('#m');
+  m.innerHTML = `<p class="fraco">Categorias organizam os vídeos nos apps. Um vídeo pode estar em várias. Marque os vídeos de cada categoria na aba Vídeos ou no app.</p>
+    ${dados.categorias.map((c) => `<div class="cartao linha"><b class="cresce">${h(c.nome)}</b><span class="fraco">${dados.videos.filter((v) => v.categorias.includes(c.id)).length} vídeo(s)</span>
+      <button class="b" data-rn="${c.id}">Renomear</button><button class="b x" data-rm="${c.id}">Apagar</button></div>`).join('')}
+    <div class="linha"><input id="nome" placeholder="Nova categoria (ex.: Viagens)" style="max-width:320px"><button class="b p" id="criar">Criar</button></div>`;
+  const criar = async () => { const n = $('#nome').value.trim(); if (n) { await api('/api/categorias', 'POST', { nome: n }); carregar(); } };
+  $('#criar').onclick = criar; $('#nome').onkeydown = (e) => e.key === 'Enter' && criar();
+  m.querySelectorAll('[data-rn]').forEach((b) => b.onclick = async () => { const c = dados.categorias.find((x) => x.id === b.dataset.rn); const n = prompt('Nome da categoria', c.nome); if (n) { await api('/api/categorias/' + c.id, 'PATCH', { nome: n }); carregar(); } });
+  m.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (confirm('Apagar esta categoria? Os vídeos continuam no catálogo.')) { await api('/api/categorias/' + b.dataset.rm, 'DELETE'); carregar(); } });
+}
+
+iniciar();
+</script>
+</body>
+</html>

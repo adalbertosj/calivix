@@ -52,6 +52,8 @@ public class Espelho extends Service implements TextureView.SurfaceTextureListen
             "com.disney.disneyplus", "br.com.netcombo.now", "com.apple.atve.androidtv.appletv", "com.cbs.ca",
             "com.hbo.hbonow", "com.paramountplus.android", "com.star.plus", "com.mubi", "tv.pluto.android"));
     private volatile boolean modoSistema; // true: janela tirada, a box espelha sozinha
+    /** Até quando o Calivix Play está desenhando nos monitores (modo Moldura); ele renova a cada poucos segundos. */
+    static volatile long molduraPlayAte;
     private int escuros;
     private android.graphics.Bitmap amostra;
 
@@ -284,7 +286,9 @@ public class Espelho extends Service implements TextureView.SurfaceTextureListen
         // Outro app tocando com a cópia toda preta por ~4 s também é tratado como protegido (exceto o YouTube).
         if (toca && esq < 0 && !Prefs.YOUTUBE.equals(pkg)) escuros++; else if (esq >= 0) escuros = 0;
         if (!toca) escuros = 0;
-        boolean protegido = toca && (PROTEGIDOS.contains(pkg) || escuros >= 6);
+        // Calivix Play no modo Moldura: ele mesmo mostra o vídeo nos monitores, a janela do espelho sai da frente
+        boolean play = System.currentTimeMillis() < molduraPlayAte;
+        boolean protegido = play || toca && (PROTEGIDOS.contains(pkg) || escuros >= 6);
         modoDoSistema(protegido);
         if (protegido) return;
         // Área FIXA do vídeo em tela cheia: 16:9 pela altura da tela, centrada (no Haval: 326–1570 x 0–700).

@@ -207,14 +207,27 @@ public class Inicio extends Activity {
         ouvindoTelas = true;
         final Context app = c.getApplicationContext();
         app.getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
-            @Override public void onDisplayAdded(int id) { ligarEspelho(app); } // reserva, se o serviço tiver parado
-            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayAdded(int id) { ligarEspelho(app); conferir169(app); } // reserva, se o serviço tiver parado
+            @Override public void onDisplayRemoved(int id) { conferir169(app); }
             @Override public void onDisplayChanged(int id) {}
         }, new android.os.Handler(android.os.Looper.getMainLooper()));
     }
 
+    /** Modo "Box inteira em 16:9": entra quando os monitores aparecem e sai quando somem (depois de a lista de telas assentar). */
+    private static final android.os.Handler h169 = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static void conferir169(Context app) {
+        h169.removeCallbacksAndMessages(null);
+        h169.postDelayed(() -> Tela169.conferir(app), 1500);
+    }
+
     static void ligarEspelho(Context c) {
         ouvirTelas(c);
+        if (Tela169.conferir(c) && Prefs.espelho(c)) {
+            // a tela acabou de mudar de tamanho: liga o espelho depois que ela assentar (no meio da troca o pedido se perde)
+            final Context app = c.getApplicationContext();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> ligarEspelho(app), 2500);
+            return;
+        }
         // liga já na partida, mesmo sem os monitores: o serviço espera a saída HDMI aparecer
         // (o sistema abre o YouTube logo depois da tela inicial, antes de os monitores serem reconhecidos)
         if (!Prefs.espelho(c) || Espelho.rodando) return;
@@ -859,6 +872,10 @@ public class Inicio extends Activity {
         if (g == null) return;
         g.removeAllViews();
         boolean bloco = "bloco".equals(g.getTag());
+        // na box em 16:9 o desenho fica mais alto: uma linha a mais de apps (menos na Faixa, que tem uma só)
+        if (!(g.getTag(R.id.apps) instanceof Integer)) g.setTag(R.id.apps, g.getRowCount());
+        int base = (Integer) g.getTag(R.id.apps);
+        g.setRowCount(base > 1 && alto() ? base + 1 : base);
         int col = g.getColumnCount(), lin = g.getRowCount(), vagas = col * lin;
         List<Prefs.Grupo> gs = Prefs.grupos(this);
         int atual = Prefs.atual(this);
@@ -877,6 +894,18 @@ public class Inicio extends Activity {
         }
         // Sobrou vaga: um "+" discreto para pôr apps neste grupo.
         if (n < vagas) g.addView(celula("Adicionar", getDrawable(R.drawable.ic_mais), bloco, true, v -> editarGrupo(atual), null), parametros(n, col));
+    }
+
+    /** A janela é mais alta que a tela do Haval (box inteira em 16:9). */
+    private boolean alto() {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        return Escala.altura(m.widthPixels, m.heightPixels) > Escala.H;
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        apps(); // tamanho da tela mudou (entrou ou saiu do 16:9): refaz a grade com o número certo de linhas
     }
 
     private static GridLayout.LayoutParams parametros(int n, int col) {

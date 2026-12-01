@@ -26,6 +26,7 @@ public class Depuracao extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         ligar(c);
         agendar(c);
+        Tela169.conferir(c);
     }
 
     static boolean podeLigar(Context c) {

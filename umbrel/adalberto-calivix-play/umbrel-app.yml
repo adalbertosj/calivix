@@ -1,0 +1,42 @@
+manifestVersion: 1
+id: adalberto-calivix-play
+category: media
+name: Calivix Play
+version: "0.1.1"
+tagline: Seus vídeos, do seu servidor para todas as telas
+description: >-
+  Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
+  streaming aos seus aparelhos.
+
+
+  - Escolha as pastas dos vídeos pela página do app; troque de pasta ou de disco quando quiser, sem perder
+  categorias nem o ponto onde parou
+
+  - Categorias para organizar os vídeos, como em um app de vídeos
+
+  - Legendas ao lado do vídeo (.srt, .vtt, .ass) ou embutidas
+
+  - Qualidade original ou versões mais leves (1080p, 720p, 480p) feitas na hora pela placa de vídeo
+
+  - Comece em um aparelho e continue em outro
+
+  - Modo Moldura na box do carro: o vídeo na proporção certa na tela do carro e ocupando ao máximo os
+  monitores extras
+
+
+  Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
+releaseNotes: >-
+  Primeira versão: bibliotecas de pastas do servidor, categorias, legendas, qualidades e progresso entre aparelhos.
+developer: Adalberto
+website: https://github.com/adalbertosj/calivix
+submitter: Adalberto
+submission: https://github.com/adalbertosj/calivix
+repo: https://github.com/adalbertosj/calivix
+support: https://github.com/adalbertosj/calivix/issues
+icon: https://raw.githubusercontent.com/adalbertosj/benilab-umbrel-store/main/adalberto-calivix-play/icon.png
+port: 8799
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+dependencies: []

@@ -1,0 +1,217 @@
+package com.calivix.play;
+
+import android.graphics.SurfaceTexture;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.opengl.GLES11Ext;
+import android.opengl.GLES20;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+import android.view.Surface;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * O coração do modo Moldura: o vídeo é decodificado UMA vez (o player desenha numa textura) e esta classe
+ * copia cada quadro para várias telas ao mesmo tempo, cada uma com o vídeo inteiro, na proporção certa e
+ * do maior tamanho que couber: no Haval (faixas nas laterais) e nos monitores (faixas finas em cima e embaixo),
+ * sempre na resolução do próprio vídeo, sem ampliar uma cópia da tela.
+ */
+final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
+    private static final String TAG = "PlayProjetor";
+
+    interface Pronto { void entrada(Surface s); }
+
+    private static final class Saida { EGLSurface egl; int w, h; }
+
+    private final HandlerThread fio = new HandlerThread("projetor");
+    private final Handler h;
+    private final Map<Surface, Saida> saidas = new LinkedHashMap<>();
+    private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
+    private EGLContext ctx = EGL14.EGL_NO_CONTEXT;
+    private EGLConfig cfg;
+    private EGLSurface pb = EGL14.EGL_NO_SURFACE;
+    private int prog, tex, aPos, aTex, uMtx;
+    private SurfaceTexture st;
+    private Surface entrada;
+    private final float[] mtx = new float[16];
+    private volatile float aspecto = 16f / 9f;
+    private boolean temQuadro;
+    private FloatBuffer vert;
+
+    Projetor(Pronto pronto, Handler principal) {
+        fio.start();
+        h = new Handler(fio.getLooper());
+        h.post(() -> {
+            try {
+                iniciarEgl();
+                final Surface s = entrada;
+                principal.post(() -> pronto.entrada(s));
+            } catch (Exception e) { Log.e(TAG, "EGL", e); }
+        });
+    }
+
+    /** Proporção da imagem do vídeo (largura/altura já com o formato do pixel). */
+    void video(int w, int hh, float par) {
+        if (w <= 0 || hh <= 0) return;
+        aspecto = w * (par > 0 ? par : 1f) / hh;
+        h.post(this::redesenhar);
+    }
+
+    void adicionar(Surface s, int w, int hh) {
+        h.post(() -> {
+            Saida o = saidas.get(s);
+            if (o == null) {
+                o = new Saida();
+                try { o.egl = EGL14.eglCreateWindowSurface(dpy, cfg, s, new int[]{EGL14.EGL_NONE}, 0); }
+                catch (Exception e) { Log.w(TAG, "janela", e); return; }
+                if (o.egl == null || o.egl == EGL14.EGL_NO_SURFACE) return;
+                // sem esperar o "vsync" de cada tela: uma tela lenta não atrasa a outra
+                if (EGL14.eglMakeCurrent(dpy, o.egl, o.egl, ctx)) EGL14.eglSwapInterval(dpy, 0);
+                saidas.put(s, o);
+            }
+            o.w = w; o.h = hh;
+            redesenhar();
+        });
+    }
+
+    /** Tira uma tela e só volta quando ela não é mais usada (a janela vai ser destruída em seguida). */
+    void remover(Surface s) {
+        CountDownLatch fim = new CountDownLatch(1);
+        h.post(() -> {
+            Saida o = saidas.remove(s);
+            if (o != null) {
+                EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
+                EGL14.eglDestroySurface(dpy, o.egl);
+            }
+            fim.countDown();
+        });
+        try { fim.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+    }
+
+    void liberar() {
+        h.post(() -> {
+            for (Saida o : saidas.values()) EGL14.eglDestroySurface(dpy, o.egl);
+            saidas.clear();
+            if (st != null) st.release();
+            if (entrada != null) entrada.release();
+            if (dpy != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+                if (pb != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(dpy, pb);
+                EGL14.eglDestroyContext(dpy, ctx);
+                EGL14.eglTerminate(dpy);
+            }
+            fio.quitSafely();
+        });
+    }
+
+    @Override
+    public void onFrameAvailable(SurfaceTexture s) {
+        h.post(() -> {
+            if (st == null) return;
+            EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
+            st.updateTexImage();
+            st.getTransformMatrix(mtx);
+            temQuadro = true;
+            redesenhar();
+        });
+    }
+
+    private void redesenhar() {
+        for (Saida o : saidas.values()) {
+            if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, ctx)) continue;
+            GLES20.glViewport(0, 0, o.w, o.h);
+            GLES20.glClearColor(0, 0, 0, 1);
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+            if (temQuadro && o.w > 0 && o.h > 0) {
+                // o maior retângulo com a proporção do vídeo que cabe na tela, centralizado
+                int vw = o.w, vh = Math.round(o.w / aspecto);
+                if (vh > o.h) { vh = o.h; vw = Math.round(o.h * aspecto); }
+                GLES20.glViewport((o.w - vw) / 2, (o.h - vh) / 2, vw, vh);
+                desenharQuadro();
+            }
+            EGL14.eglSwapBuffers(dpy, o.egl);
+        }
+    }
+
+    private void desenharQuadro() {
+        GLES20.glUseProgram(prog);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        GLES20.glUniformMatrix4fv(uMtx, 1, false, mtx, 0);
+        vert.position(0);
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, vert);
+        GLES20.glEnableVertexAttribArray(aPos);
+        vert.position(2);
+        GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, vert);
+        GLES20.glEnableVertexAttribArray(aTex);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    private void iniciarEgl() {
+        dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] v = new int[2];
+        EGL14.eglInitialize(dpy, v, 0, v, 1);
+        int[] atr = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE};
+        EGLConfig[] cs = new EGLConfig[1]; int[] n = new int[1];
+        EGL14.eglChooseConfig(dpy, atr, 0, cs, 0, 1, n, 0);
+        cfg = cs[0];
+        ctx = EGL14.eglCreateContext(dpy, cfg, EGL14.EGL_NO_CONTEXT, new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+        pb = EGL14.eglCreatePbufferSurface(dpy, cfg, new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0);
+        EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
+
+        prog = programa(
+                "attribute vec4 aPos; attribute vec4 aTex; uniform mat4 uMtx; varying vec2 vTex;" +
+                "void main(){ gl_Position = aPos; vTex = (uMtx * aTex).xy; }",
+                "#extension GL_OES_EGL_image_external : require\n precision mediump float;" +
+                "varying vec2 vTex; uniform samplerExternalOES sTex; void main(){ gl_FragColor = texture2D(sTex, vTex); }");
+        aPos = GLES20.glGetAttribLocation(prog, "aPos");
+        aTex = GLES20.glGetAttribLocation(prog, "aTex");
+        uMtx = GLES20.glGetUniformLocation(prog, "uMtx");
+        float[] q = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};
+        vert = ByteBuffer.allocateDirect(q.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        vert.put(q).position(0);
+
+        int[] t = new int[1];
+        GLES20.glGenTextures(1, t, 0);
+        tex = t[0];
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        st = new SurfaceTexture(tex);
+        st.setOnFrameAvailableListener(this, h);
+        entrada = new Surface(st);
+    }
+
+    private static int programa(String vs, String fs) {
+        int p = GLES20.glCreateProgram();
+        GLES20.glAttachShader(p, shader(GLES20.GL_VERTEX_SHADER, vs));
+        GLES20.glAttachShader(p, shader(GLES20.GL_FRAGMENT_SHADER, fs));
+        GLES20.glLinkProgram(p);
+        return p;
+    }
+
+    private static int shader(int tipo, String src) {
+        int s = GLES20.glCreateShader(tipo);
+        GLES20.glShaderSource(s, src);
+        GLES20.glCompileShader(s);
+        int[] ok = new int[1];
+        GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0);
+        if (ok[0] == 0) Log.e(TAG, "shader: " + GLES20.glGetShaderInfoLog(s));
+        return s;
+    }
+}

@@ -114,8 +114,20 @@ final class Prefs {
     static void estiloYt(Context c, String e) { p(c).edit().putString("estiloYt", e).apply(); }
 
     // ---------- monitores (HDMI) ----------
-    static boolean espelho(Context c) { return p(c).getBoolean("espelho", true); }
-    static void espelho(Context c, boolean v) { p(c).edit().putBoolean("espelho", v).apply(); }
+    /** Ampliado: o vídeo ampliado pelo espelho do Calivix. Nativo: a box inteira em 16:9 (Tela169). Comum: o espelho do sistema. */
+    static final String AMPLIADO = "ampliado", NATIVO = "nativo", COMUM = "comum";
+    static String monitores(Context c) {
+        SharedPreferences sp = p(c);
+        String m = sp.getString("monitores", sp.getBoolean("espelho", true) ? AMPLIADO : COMUM);
+        // "Box inteira em 16:9" saiu dos Ajustes: o envio da imagem ao Haval (firmware Suding) recorta um quadro
+        // fixo de 1896x700 e não acompanha a mudança de tamanho; a imagem e o toque ficavam errados no carro
+        return NATIVO.equals(m) ? AMPLIADO : m;
+    }
+    static void monitores(Context c, String m) { p(c).edit().putString("monitores", m).apply(); }
+    /** O espelho do vídeo ampliado deve rodar. */
+    static boolean espelho(Context c) { return AMPLIADO.equals(monitores(c)); }
+    static boolean aplicouNativo(Context c) { return p(c).getBoolean("aplicouNativo", false); }
+    static void aplicouNativo(Context c, boolean v) { p(c).edit().putBoolean("aplicouNativo", v).commit(); }
 
     // ---------- papel de parede ----------
     static final String FUNDO_TUDO = "tudo", FUNDO_ANIMADOS = "animados", FUNDO_FOTOS = "fotos", FUNDO_SISTEMA = "sistema";

@@ -10,8 +10,8 @@ android {
         applicationId 'com.calivix.carro'
         minSdk 29
         targetSdk 34
-        versionCode 17
-        versionName '1.8.8'
+        versionCode 21
+        versionName '1.9.2'
     }
 
     buildTypes {
@@ -28,4 +28,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // acesso ao ajuste de tamanho da tela (o mesmo do "wm size"), que o Android esconde dos apps
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
 }

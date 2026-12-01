@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Avisos entre os apps do Calivix na box (mesma assinatura) -->
+    <permission android:name="com.calivix.permissao.TELAS" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -54,9 +56,22 @@
             android:screenOrientation="sensorLandscape" android:excludeFromRecents="true" />
 
         <activity android:name=".EspelhoAtivar" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
             android:excludeFromRecents="true" android:taskAffinity="" />
         <service android:name=".Espelho" android:exported="false" android:foregroundServiceType="mediaProjection" />
 
+        <!-- 1.9.1: o Benilab soltou a tela depois de um acesso remoto: o espelho volta -->
+        <receiver android:name=".TelaLivre" android:exported="true">
+            <intent-filter>
+                <action android:name="com.benilab.TELA_LIVRE" />
+            </intent-filter>
+        </receiver>
+        <!-- Calivix Play no modo Moldura: ele mesmo ocupa os monitores -->
+        <receiver android:name=".MolduraPlay" android:exported="true" android:permission="com.calivix.permissao.TELAS">
+            <intent-filter>
+                <action android:name="com.calivix.play.MOLDURA" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".Depuracao" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
