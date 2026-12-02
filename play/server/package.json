@@ -1,6 +1,6 @@
 {
   "name": "calivix-play-server",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Servidor do Calivix Play: catálogo dos seus vídeos, categorias, continuar em outro aparelho e streaming",
   "type": "module",

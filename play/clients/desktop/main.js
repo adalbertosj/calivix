@@ -1,7 +1,7 @@
 // Calivix Play para macOS e Windows. A interface vem do próprio servidor (endereço/app/), então ela
 // está sempre na versão mais nova; este app guarda o endereço do servidor, dá a janela, a tela cheia
 // e cuida da atualização automática de si mesmo (o instalador novo vem do servidor).
-const { app, BrowserWindow, ipcMain, shell, Menu, net, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, net, screen, session, systemPreferences } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -9,14 +9,27 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const NOME = 'Calivix Play';
-const PADRAO = 'http://100.67.135.90:8798';
+// endereço https da Tailnet (tailscale serve no Umbrel, como no Benilab)
+const PADRAO = 'https://umbrel-home.tail16dbfe.ts.net:8799';
+const ANTIGO = 'http://100.67.135.90:8798';
 const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
 let janela = null;
 let saindo = false;
+// testes: dados separados do app de uso (só quando a variável PLAY_DADOS é passada)
+if (process.env.PLAY_DADOS) app.setPath('userData', process.env.PLAY_DADOS);
 
 function lerConfig() { try { return JSON.parse(fs.readFileSync(CONFIG(), 'utf8')); } catch { return {}; } }
 function gravarConfig(c) { fs.mkdirSync(path.dirname(CONFIG()), { recursive: true }); fs.writeFileSync(CONFIG(), JSON.stringify(c, null, 2)); }
 const servidor = () => lerConfig().servidor || '';
+// quem usava o endereço http antigo passa para o https (a página segura libera a placa de captura)
+try { if (lerConfig().servidor === ANTIGO) gravarConfig({ ...lerConfig(), servidor: PADRAO }); } catch {}
+
+// A placa de captura (aba Ao vivo) só pode ser usada por páginas "seguras" (https). O servidor do
+// Calivix Play fica na Tailnet, em http: o endereço dele é tratado como seguro neste app. O Chromium
+// lê isso ao iniciar, então trocar de servidor reinicia o app.
+const ORIGEM_SEGURA = (() => { try { return new URL(servidor()).origin; } catch { return ''; } })();
+if (ORIGEM_SEGURA.startsWith('http:')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', ORIGEM_SEGURA);
+
 
 function normalizar(u) {
   u = String(u || '').trim();
@@ -120,7 +133,13 @@ ipcMain.handle('servidor:testar', async (_e, endereco) => {
   if (j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix Play`);
   return { origem, versao: j.versao };
 });
-ipcMain.handle('servidor:usar', async (_e, origem) => { gravarConfig({ ...lerConfig(), servidor: normalizar(origem) }); abrirServidor(); });
+ipcMain.handle('servidor:usar', async (_e, origem) => {
+  const nova = normalizar(origem);
+  gravarConfig({ ...lerConfig(), servidor: nova });
+  // o endereço "seguro" (para a placa de captura) só vale a partir da próxima abertura
+  if (nova !== ORIGEM_SEGURA && nova.startsWith('http:') && app.isPackaged) { saindo = true; app.relaunch(); return app.exit(0); }
+  abrirServidor();
+});
 ipcMain.handle('servidor:trocar', () => { rodada++; return telaLocal({ servidor: servidor(), trocar: '1' }); });
 ipcMain.handle('servidor:voltar', () => abrirServidor());
 
@@ -184,7 +203,26 @@ const maisNova = (a, b) => {
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
+function permissoes() {
+  const doServidor = (url) => { const sv = servidor(); return !!sv && String(url || '').startsWith(sv); };
+  session.defaultSession.setPermissionCheckHandler((_wc, perm, origem) => perm === 'media' ? doServidor(origem) : true);
+  session.defaultSession.setPermissionRequestHandler(async (wc, perm, responder, det) => {
+    if (perm !== 'media') return responder(true);
+    if (!doServidor(det.requestingUrl || wc.getURL())) return responder(false);
+    if (process.platform === 'darwin') {
+      const tipos = det.mediaTypes?.length ? det.mediaTypes : ['video', 'audio'];
+      for (const t of tipos) {
+        const k = t === 'video' ? 'camera' : 'microphone';
+        if (systemPreferences.getMediaAccessStatus(k) !== 'granted' && !(await systemPreferences.askForMediaAccess(k))) return responder(false);
+      }
+    }
+    responder(true);
+  });
+}
 function iniciar() {
+  permissoes();
+  // testes no computador de desenvolvimento: entra com uma sessão de teste
+  if (process.env.PLAY_SESSAO && process.env.PLAY_DADOS && servidor()) session.defaultSession.cookies.set({ url: servidor(), name: 'cpt', value: process.env.PLAY_SESSAO, httpOnly: true }).catch(() => {});
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: 'appMenu', label: NOME },

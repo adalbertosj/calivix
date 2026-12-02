@@ -135,6 +135,7 @@ function desenhar() {
   const abas = [];
   if (andamento.length) abas.push(['continuar', 'Continuar']);
   abas.push(['todos', 'Todos'], ['pastas', 'Pastas']);
+  if (AoVivo.disponivel()) abas.push(['aovivo', 'Ao vivo']);
   for (const c of cat.categorias) abas.push(['c:' + c.id, c.nome]);
   if (!abas.some(([k]) => k === aba)) aba = andamento.length ? 'continuar' : 'todos';
   $('#app').innerHTML = `<header>
@@ -160,6 +161,7 @@ function filtrar(lista) {
 function desenharLista() {
   const el = $('#lista');
   if (!el) return;
+  if (aba === 'aovivo' && !busca.trim()) return AoVivo.desenharAba(el);
   if (!cat.videos.length) {
     el.innerHTML = `<div class="vazio"><p>Nenhum vídeo ainda.</p><p class="fraco">Escolha as pastas dos seus vídeos na página de gestão do Calivix Play no Umbrel.</p><a class="b" href="/" style="text-decoration:none;display:inline-block">Abrir a gestão das pastas</a></div>`;
     return;
@@ -397,6 +399,7 @@ function escada(v, video) {
 
 async function abrirPlayer(v, inicio = 0) {
   pararPlayer();
+  AoVivo.fechar();
   const el = document.createElement('div');
   el.id = 'player';
   el.innerHTML = `<video playsinline controls autoplay preload="auto" ${'disableRemotePlayback' in HTMLMediaElement.prototype ? '' : ''}></video>

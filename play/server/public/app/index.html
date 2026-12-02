@@ -82,12 +82,17 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 #player .pilula{background:#ffffff1f;border:1px solid #ffffff2a;border-radius:99px;padding:6px 12px;font-size:13px;backdrop-filter:blur(8px)}
 #player .icone{color:#fff}#player .icone:hover{background:#ffffff22}
 #player .estado{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;border-radius:12px;padding:10px 16px;font-size:14px;pointer-events:none;text-align:center}
+/* ao vivo */
+.aovivo{display:flex;justify-content:center;padding:10px 0 30px}.caixaAo{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:20px;width:min(520px,100%)}
+.caixaAo h2{margin:0 0 10px;font-size:20px}
+#player .t .fraco{font-weight:400}
 video::cue{font-size:var(--legenda,1em);background:#000a}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="vendor/hls.light.min.js"></script>
+<script src="aovivo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -18,6 +18,11 @@ $B -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PL"
 $B -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true" "$PL"
 $B -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
 $B -c "Add :NSLocalNetworkUsageDescription string 'Falar com o servidor do Calivix Play na rede de casa.'" "$PL"
+# aba Ao vivo: imagem e som da placa de captura USB (iPad)
+$B -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
+$B -c "Add :NSCameraUsageDescription string 'Mostrar a imagem da placa de captura de vídeo na aba Ao vivo.'" "$PL"
+$B -c "Delete :NSMicrophoneUsageDescription" "$PL" 2>/dev/null || true
+$B -c "Add :NSMicrophoneUsageDescription string 'Tocar o som da placa de captura de vídeo na aba Ao vivo.'" "$PL"
 $B -c "Delete :UIBackgroundModes" "$PL" 2>/dev/null || true
 $B -c "Add :UIBackgroundModes array" "$PL"
 $B -c "Add :UIBackgroundModes:0 string audio" "$PL"

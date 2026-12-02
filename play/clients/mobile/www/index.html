@@ -22,14 +22,18 @@ button{font:inherit;border-radius:12px;padding:13px 14px;border:1px solid var(--
   <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
   <p class="fraco" id="texto">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar (com o Tailscale ligado).</p>
   <label for="end">Endereço do servidor</label>
-  <input id="end" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://100.67.135.90:8798" enterkeyhint="go">
+  <input id="end" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://umbrel-home.tail16dbfe.ts.net:8799" enterkeyhint="go">
   <p class="erro" id="erro"></p>
   <button class="p" id="ok">Conectar</button>
   <button id="tentar" hidden>Tentar de novo</button>
 </main>
 <script>
 // Moldura do app de iPhone/iPad: guarda o endereço do servidor e abre o player que vem dele.
-const PADRAO = 'http://100.67.135.90:8798';
+// endereço https da Tailnet (tailscale serve no Umbrel, como no Benilab): página segura, o que
+// libera a placa de captura (aba Ao vivo) no iPad
+const PADRAO = 'https://umbrel-home.tail16dbfe.ts.net:8799';
+const ANTIGO = 'http://100.67.135.90:8798';
+try { if (localStorage.getItem('servidor') === ANTIGO) localStorage.setItem('servidor', PADRAO); } catch {}
 const $ = (id) => document.getElementById(id);
 const salvo = localStorage.getItem('servidor') || '';
 const erro = location.pathname.endsWith('erro.html');
