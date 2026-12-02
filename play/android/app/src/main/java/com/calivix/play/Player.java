@@ -108,6 +108,17 @@ public class Player extends Activity {
         }, (m, st) -> { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); finish(); });
     }
 
+    /**
+     * O Android pode reabrir o app direto no player (a última tela aberta), sem o catálogo por baixo.
+     * Ao sair do player nesse caso (voltar, fim do vídeo ou vídeo que não existe mais), abre o catálogo
+     * em vez de fechar o app.
+     */
+    @Override
+    public void finish() {
+        if (isTaskRoot()) startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        super.finish();
+    }
+
     // ---------- tela ----------
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
