@@ -34,7 +34,7 @@ submission: https://github.com/adalbertosj/calivix
 repo: https://github.com/adalbertosj/calivix
 support: https://github.com/adalbertosj/calivix/issues
 icon: https://raw.githubusercontent.com/adalbertosj/benilab-umbrel-store/main/adalberto-calivix-play/icon.png
-port: 8799
+port: 8805
 gallery: []
 path: ""
 defaultUsername: ""

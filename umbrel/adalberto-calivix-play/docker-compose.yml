@@ -18,6 +18,7 @@ services:
       RAIZES: "Arquivos do Umbrel=/midia/arquivos;Discos externos=/midia/discos;Rede=/midia/rede"
     ports:
       # Streaming direto para os aparelhos da Tailnet e da rede de casa (sem passar pelo proxy do Umbrel).
+      # A Endoscope Ponte também usa a 8798, mas ela é feita para outro servidor (perto da torre de endoscopia).
       - 8798:8798
     devices:
       # Placa de vídeo: versões mais leves dos vídeos sem pesar no processador.
