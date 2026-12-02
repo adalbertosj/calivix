@@ -1,0 +1,15 @@
+{
+  "appId": "app.calivix.play",
+  "appName": "Calivix Play",
+  "webDir": "www",
+  "backgroundColor": "#0b1022",
+  "server": {
+    "allowNavigation": ["*"],
+    "errorPath": "erro.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b1022",
+    "allowsLinkPreview": false
+  }
+}

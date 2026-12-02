@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix Play
-version: "0.1.1"
+version: "0.2.0"
 tagline: Seus vídeos, do seu servidor para todas as telas
 description: >-
   Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
@@ -26,7 +26,8 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Primeira versão: bibliotecas de pastas do servidor, categorias, legendas, qualidades e progresso entre aparelhos.
+  Player para computador, iPhone, iPad e navegador em /app/, com "Continuar aqui" do vídeo que está tocando em outro aparelho.
+  Os instaladores dos apps (Mac, Windows e Android) ficam na aba Apps e cada app se atualiza sozinho.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

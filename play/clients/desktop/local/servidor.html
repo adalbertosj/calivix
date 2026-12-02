@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:">
+<title>Calivix Play</title>
+<style>
+:root{--fundo:#0b1022;--cartao:#141a33;--linha:#26304f;--texto:#e2e8f0;--fraco:#94a3b8;--acento:#f59e0b;--perigo:#f43f5e}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-app-region:drag}
+main{max-width:420px;margin:0 auto;padding:16vh 24px 40px;-webkit-app-region:no-drag}
+.marca{display:flex;align-items:center;gap:14px;margin-bottom:24px}.marca img{width:56px;height:56px;border-radius:14px}
+h1{margin:0;font-size:24px}.fraco{color:var(--fraco);font-size:13px}
+label{display:block;margin:18px 0 6px;color:var(--fraco);font-size:13px}
+input{width:100%;font:inherit;color:var(--texto);background:#0f1530;border:1px solid var(--linha);border-radius:10px;padding:11px 12px}
+input:focus{outline:2px solid #f59e0b66;border-color:var(--acento)}
+button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 14px;border:1px solid var(--linha);background:var(--cartao);color:var(--texto)}
+.p{background:var(--acento);border-color:var(--acento);color:#1a1205;font-weight:650;width:100%;margin-top:6px}
+.erro{color:var(--perigo);font-size:13px;min-height:20px;margin:8px 0}
+.linha{display:flex;gap:8px;margin-top:10px}.linha button{flex:1}
+</style>
+</head>
+<body>
+<main>
+  <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
+  <p class="fraco" id="texto">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar.</p>
+  <label for="end">Endereço do servidor</label>
+  <input id="end" spellcheck="false" autocomplete="off" placeholder="http://100.67.135.90:8798">
+  <p class="erro" id="erro"></p>
+  <button class="p" id="ok">Conectar</button>
+  <div class="linha" id="extra" hidden><button id="tentar">Tentar de novo</button><button id="voltar">Cancelar</button></div>
+</main>
+<script>
+const S = window.CalivixPlayShell;
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+$('end').value = q.get('servidor') || S.servidor || S.padrao;
+if (q.get('erro')) {
+  $('texto').textContent = 'O servidor do Calivix Play não respondeu. Confira se o computador está na Tailnet (Tailscale ligado) ou na rede de casa, ou troque o endereço.';
+  $('erro').textContent = q.get('erro');
+  $('extra').hidden = false; $('voltar').hidden = true;
+}
+if (q.get('trocar')) { $('extra').hidden = false; $('tentar').hidden = true; }
+const conectar = async () => {
+  $('ok').disabled = true; $('erro').textContent = 'Procurando o servidor…';
+  try { const r = await S.testar($('end').value); await S.usar(r.origem); }
+  catch (e) { $('erro').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); $('ok').disabled = false; }
+};
+$('ok').onclick = conectar;
+$('end').onkeydown = (e) => e.key === 'Enter' && conectar();
+$('tentar').onclick = () => S.voltar();
+$('voltar').onclick = () => S.voltar();
+</script>
+</body>
+</html>

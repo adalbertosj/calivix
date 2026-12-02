@@ -1,0 +1,176 @@
+// Calivix Play para macOS e Windows. A interface vem do próprio servidor (endereço/app/), então ela
+// está sempre na versão mais nova; este app guarda o endereço do servidor, dá a janela, a tela cheia
+// e cuida da atualização automática de si mesmo (o instalador novo vem do servidor).
+const { app, BrowserWindow, ipcMain, shell, Menu, net, screen } = require('electron');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const NOME = 'Calivix Play';
+const PADRAO = 'http://100.67.135.90:8798';
+const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
+let janela = null;
+let saindo = false;
+
+function lerConfig() { try { return JSON.parse(fs.readFileSync(CONFIG(), 'utf8')); } catch { return {}; } }
+function gravarConfig(c) { fs.mkdirSync(path.dirname(CONFIG()), { recursive: true }); fs.writeFileSync(CONFIG(), JSON.stringify(c, null, 2)); }
+const servidor = () => lerConfig().servidor || '';
+
+function normalizar(u) {
+  u = String(u || '').trim();
+  if (!u) throw new Error('Digite o endereço do servidor');
+  if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+  const url = new URL(u);
+  if (!url.port && url.protocol === 'http:' && !/\.ts\.net$/.test(url.hostname)) url.port = '8798';
+  return url.origin;
+}
+
+function nomeAparelho() {
+  let n = os.hostname().replace(/\.local$/i, '').replace(/[-_]/g, ' ');
+  if (process.platform === 'darwin') {
+    try { n = require('node:child_process').execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8' }).trim() || n; } catch {}
+  }
+  return n || (process.platform === 'darwin' ? 'Mac' : 'PC');
+}
+
+function abrirServidor() {
+  const s = servidor();
+  if (!s) return janela.loadFile(path.join(__dirname, 'local', 'servidor.html'));
+  janela.loadURL(`${s}/app/`);
+}
+
+function criarJanela() {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const c = lerConfig();
+  janela = new BrowserWindow({
+    ...(c.janela || { width: Math.min(1360, area.width), height: Math.min(860, area.height) }),
+    minWidth: 420, minHeight: 480, title: NOME, backgroundColor: '#0b1022', show: false,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  janela.once('ready-to-show', () => janela.show());
+  // a barra de título do Mac fica por cima do conteúdo: um respiro no topo da página
+  janela.webContents.on('dom-ready', () => {
+    if (process.platform === 'darwin') janela.webContents.insertCSS('header{padding-top:30px!important}.entrada{padding-top:calc(12vh + 20px)!important}#player .barraTopo{padding-top:34px!important}');
+  });
+  // servidor fora do ar ou endereço errado: volta para a tela do endereço, com o erro
+  janela.webContents.on('did-fail-load', (_e, codigo, descricao, url, principal) => {
+    if (!principal || codigo === -3 || url.startsWith('file:')) return;
+    janela.loadFile(path.join(__dirname, 'local', 'servidor.html'), { query: { erro: descricao, servidor: servidor() } });
+  });
+  // links para fora do servidor abrem no navegador
+  janela.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  janela.webContents.on('will-navigate', (e, url) => {
+    const s = servidor();
+    if (url.startsWith('file:') || (s && url.startsWith(s))) return;
+    e.preventDefault();
+    if (/^https?:/.test(url)) shell.openExternal(url);
+  });
+  const guardar = () => { if (!janela.isMaximized() && !janela.isFullScreen()) gravarConfig({ ...lerConfig(), janela: janela.getBounds() }); };
+  janela.on('resized', guardar); janela.on('moved', guardar);
+  janela.on('closed', () => { janela = null; });
+  abrirServidor();
+}
+
+// ---------- ponte com a página ----------
+const info = () => ({ plataforma: process.platform === 'win32' ? 'windows' : 'mac', versao: app.getVersion(), aparelho: nomeAparelho(), servidor: servidor(), padrao: PADRAO });
+ipcMain.on('info', (e) => { e.returnValue = info(); });
+ipcMain.handle('servidor:testar', async (_e, endereco) => {
+  const origem = normalizar(endereco);
+  const r = await net.fetch(`${origem}/api/situacao`, { signal: AbortSignal.timeout(8000) }).catch((e) => { throw new Error(`Sem resposta de ${origem} (${e.message})`); });
+  const j = await r.json().catch(() => ({}));
+  if (j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix Play`);
+  return { origem, versao: j.versao };
+});
+ipcMain.handle('servidor:usar', async (_e, origem) => { gravarConfig({ ...lerConfig(), servidor: normalizar(origem) }); abrirServidor(); });
+ipcMain.handle('servidor:trocar', () => janela.loadFile(path.join(__dirname, 'local', 'servidor.html'), { query: { servidor: servidor(), trocar: '1' } }));
+ipcMain.handle('servidor:voltar', () => abrirServidor());
+
+// ---------- atualização automática ----------
+// A página pergunta ao servidor se há versão mais nova do app; aqui o instalador é baixado, conferido
+// (SHA-256) e aplicado. Windows: o instalador roda em silêncio, fecha este app e abre a versão nova.
+// Mac: o .dmg é aberto em segundo plano e o app é trocado na pasta em que está, e abre de novo.
+let atualizando = false;
+ipcMain.handle('atualizar', async (_e, { url, token, sha256, arquivo }) => {
+  if (atualizando) return { ok: true };
+  if (!app.isPackaged) throw new Error('a atualização só funciona no app instalado');
+  const s = servidor();
+  if (!s || !url?.startsWith(s + '/api/apps/baixar/')) throw new Error('Endereço da atualização inválido');
+  const re = process.platform === 'win32' ? /^Calivix-Play-Instalador-\d+\.\d+\.\d+\.exe$/ : /^Calivix-Play-\d+\.\d+\.\d+\.dmg$/;
+  if (!re.test(arquivo || '')) throw new Error('Arquivo de atualização inválido');
+  atualizando = true;
+  try {
+    const res = await net.fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error(`o servidor respondeu ${res.status}`);
+    const dados = Buffer.from(await res.arrayBuffer());
+    if (crypto.createHash('sha256').update(dados).digest('hex') !== sha256) throw new Error('o arquivo baixado veio diferente do esperado');
+    const dir = path.join(app.getPath('temp'), 'calivix-play-atualizacao');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const baixado = path.join(dir, arquivo);
+    fs.writeFileSync(baixado, dados);
+    if (process.platform === 'win32') {
+      spawn(baixado, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      // o app em uso: …/Calivix Play.app/Contents/MacOS/Calivix Play
+      const atual = path.resolve(process.execPath, '../../..');
+      if (!atual.endsWith('.app')) throw new Error('não achei o app instalado');
+      fs.accessSync(path.dirname(atual), fs.constants.W_OK);
+      const script = path.join(dir, 'trocar.sh');
+      fs.writeFileSync(script, `#!/bin/bash
+# espera o app fechar, troca pelo da versão nova e abre de novo
+while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
+PONTO="$(mktemp -d)"
+hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$PONTO" "${baixado}" || { open "${atual}"; exit 1; }
+NOVO="$(ls -d "$PONTO"/*.app | head -1)"
+if [ -d "$NOVO" ]; then
+  rm -rf "${atual}.antigo" && mv "${atual}" "${atual}.antigo" && ditto "$NOVO" "${atual}" && rm -rf "${atual}.antigo" || { rm -rf "${atual}"; mv "${atual}.antigo" "${atual}"; }
+fi
+hdiutil detach -quiet "$PONTO"
+open "${atual}"
+rm -rf "${dir}"
+`, { mode: 0o755 });
+      spawn('/bin/bash', [script], { detached: true, stdio: 'ignore' }).unref();
+    }
+    setTimeout(() => { saindo = true; app.exit(0); }, 1200);
+    return { ok: true };
+  } catch (e) {
+    atualizando = false;
+    throw e;
+  }
+});
+
+// ---------- uma única instância (a versão mais nova assume) ----------
+const maisNova = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+function iniciar() {
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu', label: NOME },
+      { role: 'editMenu', label: 'Editar' },
+      { label: 'Visualizar', submenu: [{ role: 'reload', label: 'Recarregar' }, { role: 'togglefullscreen', label: 'Tela cheia' }, { type: 'separator' }, { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho original' }] },
+      { role: 'windowMenu', label: 'Janela' },
+    ]));
+  } else Menu.setApplicationMenu(null);
+  criarJanela();
+  app.on('activate', () => { if (!janela) criarJanela(); });
+}
+app.on('second-instance', (_e, _argv, _cwd, dados) => {
+  if (dados?.versao && maisNova(dados.versao, app.getVersion())) { saindo = true; app.releaseSingleInstanceLock(); app.exit(0); return; }
+  if (janela) { if (janela.isMinimized()) janela.restore(); janela.show(); janela.focus(); } else if (app.isReady()) criarJanela();
+});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' || saindo) app.quit(); });
+app.on('before-quit', () => { saindo = true; });
+(async () => {
+  for (let i = 0; i < 10; i++) {
+    if (app.requestSingleInstanceLock({ versao: app.getVersion() })) return app.whenReady().then(iniciar);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  app.quit();
+})();

@@ -1,0 +1,78 @@
+{
+  "name": "calivix-play-desktop",
+  "productName": "Calivix Play",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Calivix Play para macOS e Windows",
+  "main": "main.js",
+  "author": "Adalberto Silva",
+  "scripts": {
+    "icons": "node scripts/make-icons.mjs",
+    "start": "electron .",
+    "dist:mac": "npm run icons && bash scripts/build-mac.sh",
+    "dist:win": "npm run icons && bash scripts/build-win.sh"
+  },
+  "build": {
+    "appId": "app.calivix.play",
+    "productName": "Calivix Play",
+    "copyright": "Adalberto Silva",
+    "directories": {
+      "output": "dist.nosync",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "local/**/*"
+    ],
+    "afterPack": "./scripts/after-pack.cjs",
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
+      "identity": null,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Falar com o servidor do Calivix Play na sua rede."
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "extraResources": [
+        {
+          "from": "build/icon.ico",
+          "to": "icone.ico"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Calivix Play",
+      "installerIcon": "build/instalador.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Calivix-Play-Instalador-${version}.${ext}",
+      "language": "1046",
+      "multiLanguageInstaller": false,
+      "include": "scripts/instalador.nsh"
+    }
+  }
+}

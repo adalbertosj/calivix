@@ -270,6 +270,7 @@ public class Inicio extends Activity {
             cat = Api.lerCatalogo(j);
             if (aba.isEmpty()) aba = temContinuar() ? CONTINUAR : TODOS;
             mostrar();
+            Atualizador.conferir(this);
         }, (m, st) -> {
             if (st == 401) { Ajustes.sair(this); telaEntrar("Entre de novo com a senha."); return; }
             if (cat == null) vazio.setText(m + "\n\nConfira se o aparelho está na Tailnet (ou na rede de casa) e tente de novo.");

@@ -74,10 +74,10 @@ async function carregar() {
 
 function desenhar() {
   $('#app').innerHTML = `<header><img src="icone.png"><h1>Calivix Play</h1><nav>
-    ${[['videos', 'Vídeos'], ['bibliotecas', 'Pastas'], ['categorias', 'Categorias']].map(([k, n]) => `<button class="${aba === k ? 'ativo' : ''}" data-aba="${k}">${n}</button>`).join('')}
-    </nav></header><main id="m"></main>`;
+    ${[['videos', 'Vídeos'], ['bibliotecas', 'Pastas'], ['categorias', 'Categorias'], ['apps', 'Apps']].map(([k, n]) => `<button class="${aba === k ? 'ativo' : ''}" data-aba="${k}">${n}</button>`).join('')}
+    </nav><a class="b p" href="/app/" style="text-decoration:none">Assistir</a></header><main id="m"></main>`;
   document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; desenhar(); });
-  ({ videos, bibliotecas, categorias })[aba]();
+  ({ videos, bibliotecas, categorias, apps })[aba]();
 }
 
 function videos() {
@@ -140,6 +140,17 @@ function escolherPasta(feito) {
   $('#cancelar', fundo).onclick = () => fundo.remove();
   $('#usar', fundo).onclick = async () => { try { await feito(atual.caminho, atual.rotulo); fundo.remove(); } catch (e) { $('#e', fundo).textContent = e.message; } };
   abrir('');
+}
+
+async function apps() {
+  const m = $('#m');
+  m.innerHTML = '<p class="fraco">Carregando…</p>';
+  const a = await api('/api/apps');
+  const item = (k, nome, dica) => { const i = a[k]; return `<div class="cartao linha"><div class="cresce"><b>${nome}</b><div class="fraco">${dica}</div></div>${i?.versao ? `<a class="b p" style="text-decoration:none" href="/api/apps/baixar/${encodeURIComponent(i.arquivo)}?t=${token}">Baixar ${h(i.versao)} (${Math.round(i.tamanho / 1e6)} MB)</a>` : '<span class="fraco">ainda não publicado</span>'}</div>`; };
+  m.innerHTML = `<p class="fraco">Instale uma vez: depois, cada app se atualiza sozinho quando houver versão nova aqui no servidor. No iPhone e no iPad, o app vem pelo TestFlight. Em qualquer navegador, o player fica em <a href="/app/" style="color:var(--ok)">${h(location.host)}/app/</a>.</p>
+    ${item('mac', 'Mac', 'Abra o arquivo .dmg e arraste o Calivix Play para Aplicativos')}
+    ${item('windows', 'Windows', 'Abra o instalador; ele cria os atalhos na área de trabalho e no menu Iniciar')}
+    ${item('android', 'Android (box do carro, celular, tablet, TV)', 'Abra o arquivo .apk no aparelho e permita a instalação')}`;
 }
 
 function categorias() {

@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- o próprio app instala as versões novas que vêm do servidor (Atualizador) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Avisos entre os apps do Calivix na box (mesma assinatura): o espelho do Calivix Carro sai da frente na Moldura -->
     <permission android:name="com.calivix.permissao.TELAS" android:protectionLevel="signature" />
     <uses-permission android:name="com.calivix.permissao.TELAS" />
@@ -30,5 +32,6 @@
         <activity android:name=".Player" android:exported="false" android:theme="@style/Tema.Video"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
              />
+        <receiver android:name=".Atualizador$Resultado" android:exported="false" />
     </application>
 </manifest>

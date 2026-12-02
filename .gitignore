@@ -17,3 +17,8 @@ INSTALADORES/
 # clone do projeto original (CleanYourTV): referência, não faz parte do Calivix
 repo/
 __pycache__/
+
+# Calivix Play: apps de computador e celular
+play/clients/*/node_modules
+play/clients/desktop/build/
+play/clients/mobile/ios

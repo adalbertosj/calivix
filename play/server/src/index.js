@@ -27,7 +27,8 @@ const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha
 const tentativas = new Map();
 function sessaoDe(req, url) {
   const h = req.headers.authorization || '';
-  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('t') || '');
+  const ck = /(?:^|;\s*)cpt=([\w-]+)/.exec(req.headers.cookie || '');
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('t') || ck?.[1] || '');
   const s = tok && db.sessoes[tok];
   if (!s) return null;
   if (Date.now() - Date.parse(s.visto || 0) > 60000) { s.visto = agora(); banco.gravar(); }
@@ -35,7 +36,9 @@ function sessaoDe(req, url) {
 }
 
 // ---------- respostas ----------
-const json = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+const json = (res, status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); };
+// O player (/app/) usa o mesmo endereço do servidor: o cookie da sessão vale para vídeo, legenda e miniatura.
+const cookieSessao = (token) => `cpt=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 86400}`;
 const erro = (res, status, msg) => json(res, status, { erro: msg });
 async function corpo(req) {
   let t = '';
@@ -43,7 +46,31 @@ async function corpo(req) {
   return t ? JSON.parse(t) : {};
 }
 const TIPOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.mov': 'video/quicktime', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json' };
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.exe': 'application/vnd.microsoft.portable-executable', '.apk': 'application/vnd.android.package-archive', '.dmg': 'application/x-apple-diskimage' };
+
+// ---------- instaladores dos apps (atualização automática) ----------
+// A cada versão, os instaladores vão para <dados>/apps; o app pergunta se há versão mais nova e baixa daqui.
+const APPS = path.join(DADOS, 'apps');
+const INSTALADORES = {
+  windows: /^Calivix-Play-Instalador-(\d+\.\d+\.\d+)\.exe$/,
+  mac: /^Calivix-Play-(\d+\.\d+\.\d+)\.dmg$/,
+  android: /^Calivix-Play-(\d+\.\d+\.\d+)\.apk$/,
+};
+const numeroVersao = (v) => v.split('.').reduce((n, p) => n * 1000 + Number(p), 0);
+const somas = new Map();
+function instalador(plataforma) {
+  const re = INSTALADORES[plataforma];
+  if (!re) return null;
+  let nomes = [];
+  try { nomes = fs.readdirSync(APPS); } catch {}
+  const achado = nomes.map((n) => [n, re.exec(n)?.[1]]).filter(([, v]) => v).sort((a, b) => numeroVersao(b[1]) - numeroVersao(a[1]))[0];
+  if (!achado) return { versao: null };
+  const [arquivo, versao] = achado, arq = path.join(APPS, arquivo), st = fs.statSync(arq);
+  let sm = somas.get(arq);
+  if (sm?.mtime !== st.mtimeMs) { sm = { mtime: st.mtimeMs, sha256: crypto.createHash('sha256').update(fs.readFileSync(arq)).digest('hex') }; somas.set(arq, sm); }
+  return { versao, arquivo, tamanho: st.size, sha256: sm.sha256 };
+}
 
 // Arquivo com suporte a Range (pular para qualquer ponto do vídeo sem baixar tudo)
 function enviarArquivo(req, res, arq, tipo, extra = {}) {
@@ -69,7 +96,7 @@ function enviarArquivo(req, res, arq, tipo, extra = {}) {
 const bibDe = (id) => db.bibliotecas.find((b) => b.id === id);
 const caminhoDo = (v) => { const b = bibDe(v.bib); return b ? path.join(b.caminho, v.rel) : null; };
 function resumo(v) {
-  return { id: v.id, bib: v.bib, titulo: v.titulo, pasta: v.pasta, duracao: v.duracao, largura: v.largura, altura: v.altura,
+  return { id: v.id, bib: v.bib, titulo: v.titulo, pasta: v.pasta, duracao: v.duracao, largura: v.largura, altura: v.altura, formato: path.extname(v.rel || '').slice(1).toLowerCase(),
     vcodec: v.vcodec, acodec: v.acodec, tamanho: v.tamanho, legendas: (v.legendas || []).map((l, i) => ({ i, idioma: l.idioma, nome: l.nome, tipo: l.tipo })),
     categorias: v.categorias || [], adicionado: v.adicionado };
 }
@@ -135,8 +162,25 @@ async function api(req, res, url) {
 
   const s = sessaoDe(req, url);
   if (!s) return erro(res, 401, 'Entre com a senha do Calivix Play');
+  let r0;
 
-  if (p === '/api/sair' && m === 'POST') { delete db.sessoes[s.token]; banco.gravar(); return json(res, 200, { ok: true }); }
+  if (p === '/api/sair' && m === 'POST') { delete db.sessoes[s.token]; banco.gravar(); return json(res, 200, { ok: true }, { 'set-cookie': 'cpt=; Path=/; Max-Age=0' }); }
+  if (p === '/api/sessao' && m === 'GET') return json(res, 200, { aparelho: s.nome });
+  if (p === '/api/sessao' && m === 'PATCH') {
+    const b = await corpo(req);
+    if (b.aparelho && db.sessoes[s.token]) { db.sessoes[s.token].nome = String(b.aparelho).trim().slice(0, 60); banco.gravar(); }
+    return json(res, 200, { aparelho: db.sessoes[s.token]?.nome });
+  }
+  if (p === '/api/progresso' && m === 'GET') return json(res, 200, db.progresso);
+  if (p === '/api/apps' && m === 'GET') return json(res, 200, Object.fromEntries(Object.keys(INSTALADORES).map((k) => [k, instalador(k)])));
+  if (p === '/api/apps/atualizacao' && m === 'GET') {
+    const i = instalador(url.searchParams.get('plataforma'));
+    return i ? json(res, 200, i) : erro(res, 400, 'Plataforma desconhecida');
+  }
+  if ((r0 = /^\/api\/apps\/baixar\/([\w.-]+)$/.exec(p)) && m === 'GET') {
+    if (!Object.values(INSTALADORES).some((re) => re.test(r0[1]))) return erro(res, 404, 'Instalador não encontrado');
+    return enviarArquivo(req, res, path.join(APPS, r0[1]), TIPOS[path.extname(r0[1])], { 'content-disposition': `attachment; filename="${r0[1]}"` });
+  }
   if (p === '/api/catalogo' && m === 'GET') return json(res, 200, catalogo());
   if (p === '/api/pastas' && m === 'GET') return json(res, 200, await listarPastas(url.searchParams.get('caminho') || ''));
   if (p === '/api/servidor' && m === 'GET') return json(res, 200, { versao: VERSAO, conversoes: situacao(), varrendo: [...varrendo.keys()] });
@@ -265,7 +309,7 @@ function entrar(res, b) {
   const token = crypto.randomBytes(24).toString('base64url');
   db.sessoes[token] = { nome: String(b.aparelho || 'Navegador').slice(0, 60), criada: agora(), visto: agora() };
   banco.gravar();
-  return json(res, 200, { token });
+  return json(res, 200, { token }, { 'set-cookie': cookieSessao(token) });
 }
 
 const servidor = http.createServer(async (req, res) => {
@@ -273,8 +317,11 @@ const servidor = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     // interface web (gestão das bibliotecas e categorias)
+    // /app/ é o player (computador, iPhone/iPad e navegador); a raiz é a gestão das pastas e categorias
     let rel = decodeURIComponent(url.pathname);
-    if (rel === '/' || !path.extname(rel)) rel = '/index.html';
+    if (rel === '/app' ) { res.writeHead(302, { location: '/app/' + url.search }); return res.end(); }
+    if (rel.startsWith('/app/') && !path.extname(rel)) rel = '/app/index.html';
+    else if (rel === '/' || !path.extname(rel)) rel = '/index.html';
     const arq = path.join(PUBLICO, path.normalize(rel));
     if (!arq.startsWith(PUBLICO) || !fs.existsSync(arq)) return erro(res, 404, 'Não encontrado');
     res.writeHead(200, { 'content-type': TIPOS[path.extname(arq)] || 'application/octet-stream', 'cache-control': 'no-cache' });
