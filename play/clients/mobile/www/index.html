@@ -57,7 +57,7 @@ const conectar = () => {
   catch (e) { $('erro').textContent = e.message; }
 };
 $('ok').onclick = conectar;
-$('end').onkeydown = (e) => e.key === 'Enter' && conectar();
+$('end').onkeydown = (e) => { if (e.key === 'Enter') conectar(); };
 $('tentar').onclick = () => salvo && abrir(salvo);
 </script>
 </body>

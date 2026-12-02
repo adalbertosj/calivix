@@ -106,7 +106,7 @@ function telaEntrada(criar = false) {
     } catch (e) { $('#e').textContent = e.message; $('#ok').disabled = false; }
   };
   $('#ok').onclick = ir;
-  $('#senha').onkeydown = (e) => e.key === 'Enter' && ir();
+  $('#senha').onkeydown = (e) => { if (e.key === 'Enter') ir(); };
   $('#trocar')?.addEventListener('click', trocarServidor);
   $('#senha').focus();
 }

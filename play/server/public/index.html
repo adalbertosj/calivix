@@ -63,7 +63,7 @@ function telaSenha(criar) {
     try { const r = await api(criar ? '/api/configurar' : '/api/entrar', 'POST', { senha: $('#senha').value, aparelho: 'Navegador' }); token = r.token; localStorage.setItem('play.token', token); carregar(); }
     catch (e) { $('#e').textContent = e.message; }
   };
-  $('#ok').onclick = ir; $('#senha').onkeydown = (e) => e.key === 'Enter' && ir();
+  $('#ok').onclick = ir; $('#senha').onkeydown = (e) => { if (e.key === 'Enter') ir(); };
 }
 
 async function carregar() {
@@ -160,7 +160,7 @@ function categorias() {
       <button class="b" data-rn="${c.id}">Renomear</button><button class="b x" data-rm="${c.id}">Apagar</button></div>`).join('')}
     <div class="linha"><input id="nome" placeholder="Nova categoria (ex.: Viagens)" style="max-width:320px"><button class="b p" id="criar">Criar</button></div>`;
   const criar = async () => { const n = $('#nome').value.trim(); if (n) { await api('/api/categorias', 'POST', { nome: n }); carregar(); } };
-  $('#criar').onclick = criar; $('#nome').onkeydown = (e) => e.key === 'Enter' && criar();
+  $('#criar').onclick = criar; $('#nome').onkeydown = (e) => { if (e.key === 'Enter') criar(); };
   m.querySelectorAll('[data-rn]').forEach((b) => b.onclick = async () => { const c = dados.categorias.find((x) => x.id === b.dataset.rn); const n = prompt('Nome da categoria', c.nome); if (n) { await api('/api/categorias/' + c.id, 'PATCH', { nome: n }); carregar(); } });
   m.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (confirm('Apagar esta categoria? Os vídeos continuam no catálogo.')) { await api('/api/categorias/' + b.dataset.rm, 'DELETE'); carregar(); } });
 }
