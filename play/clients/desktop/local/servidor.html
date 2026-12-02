@@ -17,29 +17,62 @@ button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 14px;border:1
 .p{background:var(--acento);border-color:var(--acento);color:#1a1205;font-weight:650;width:100%;margin-top:6px}
 .erro{color:var(--perigo);font-size:13px;min-height:20px;margin:8px 0}
 .linha{display:flex;gap:8px;margin-top:10px}.linha button{flex:1}
+.giro{width:36px;height:36px;border-radius:50%;border:3px solid var(--linha);border-top-color:var(--acento);animation:g 0.9s linear infinite;margin:24px auto 14px}
+@keyframes g{to{transform:rotate(360deg)}}
+.centro{text-align:center}.sec{background:none;border:0;color:var(--fraco);width:100%;margin-top:8px;text-decoration:underline}
 </style>
 </head>
 <body>
 <main>
   <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
-  <p class="fraco" id="texto">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar.</p>
-  <label for="end">Endereço do servidor</label>
-  <input id="end" spellcheck="false" autocomplete="off" placeholder="http://100.67.135.90:8798">
-  <p class="erro" id="erro"></p>
-  <button class="p" id="ok">Conectar</button>
-  <div class="linha" id="extra" hidden><button id="tentar">Tentar de novo</button><button id="voltar">Cancelar</button></div>
+
+  <section id="conectando" class="centro" hidden>
+    <div class="giro"></div>
+    <div>Conectando ao servidor…</div>
+    <p class="fraco" id="tentativa">&nbsp;</p>
+    <button class="sec" id="trocar1">Trocar o endereço do servidor</button>
+  </section>
+
+  <section id="falhou" hidden>
+    <p>Não foi possível falar com o servidor do Calivix Play.</p>
+    <p class="fraco">Confira se o Tailscale está ligado neste computador. Pela internet do celular a conexão pode demorar um pouco: o app tenta de novo sozinho.</p>
+    <p class="erro" id="erro1"></p>
+    <button class="p" id="tentar">Tentar de novo</button>
+    <button class="sec" id="trocar2">Trocar o endereço do servidor</button>
+  </section>
+
+  <section id="endereco" hidden>
+    <p class="fraco">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar.</p>
+    <label for="end">Endereço do servidor</label>
+    <input id="end" spellcheck="false" autocomplete="off" placeholder="http://100.67.135.90:8798">
+    <p class="erro" id="erro"></p>
+    <button class="p" id="ok">Conectar</button>
+    <button class="sec" id="voltar" hidden>Cancelar</button>
+  </section>
 </main>
 <script>
 const S = window.CalivixPlayShell;
 const q = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
+const mostrar = (id) => { for (const s of ['conectando', 'falhou', 'endereco']) $(s).hidden = s !== id; if (id === 'endereco') $('end').focus(); };
 $('end').value = q.get('servidor') || S.servidor || S.padrao;
-if (q.get('erro')) {
-  $('texto').textContent = 'O servidor do Calivix Play não respondeu. Confira se o computador está na Tailnet (Tailscale ligado) ou na rede de casa, ou troque o endereço.';
-  $('erro').textContent = q.get('erro');
-  $('extra').hidden = false; $('voltar').hidden = true;
-}
-if (q.get('trocar')) { $('extra').hidden = false; $('tentar').hidden = true; }
+let relogio = null;
+const pararRelogio = () => { clearInterval(relogio); relogio = null; };
+const tentar = () => { pararRelogio(); mostrar('conectando'); $('tentativa').innerHTML = '&nbsp;'; S.voltar(); };
+const trocar = () => { pararRelogio(); S.trocarServidor(); };
+
+if (q.get('conectando')) mostrar('conectando');
+else if (q.get('erro')) {
+  mostrar('falhou');
+  $('erro1').textContent = q.get('erro');
+  // tenta de novo sozinho a cada 20 s
+  let falta = 20;
+  const t = () => { $('tentar').textContent = `Tentar de novo (${falta} s)`; if (--falta < 0) tentar(); };
+  t(); relogio = setInterval(t, 1000);
+} else { mostrar('endereco'); if (q.get('trocar')) $('voltar').hidden = false; }
+
+S.aoConectar?.(({ tentativa, total }) => { if (tentativa > 1) $('tentativa').textContent = `Tentativa ${tentativa} de ${total}`; });
+
 const conectar = async () => {
   $('ok').disabled = true; $('erro').textContent = 'Procurando o servidor…';
   try { const r = await S.testar($('end').value); await S.usar(r.origem); }
@@ -47,8 +80,10 @@ const conectar = async () => {
 };
 $('ok').onclick = conectar;
 $('end').onkeydown = (e) => { if (e.key === 'Enter') conectar(); };
-$('tentar').onclick = () => S.voltar();
-$('voltar').onclick = () => S.voltar();
+$('tentar').onclick = tentar;
+$('trocar1').onclick = trocar;
+$('trocar2').onclick = trocar;
+$('voltar').onclick = () => tentar();
 </script>
 </body>
 </html>

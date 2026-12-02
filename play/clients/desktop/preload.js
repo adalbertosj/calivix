@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('CalivixPlayShell', {
   testar: (endereco) => ipcRenderer.invoke('servidor:testar', endereco),
   usar: (origem) => ipcRenderer.invoke('servidor:usar', origem),
   atualizar: (pedido) => ipcRenderer.invoke('atualizar', pedido),
+  aoConectar: (fn) => ipcRenderer.on('conexao', (_e, d) => fn(d)),
 });

@@ -35,10 +35,42 @@ function nomeAparelho() {
   return n || (process.platform === 'darwin' ? 'Mac' : 'PC');
 }
 
-function abrirServidor() {
+// Abre o Calivix Play do servidor. Antes, confere se o servidor responde: na Tailnet por um
+// celular roteado a conexão às vezes demora ou cai por alguns segundos, então o app tenta de novo
+// sozinho, mostrando "Conectando…", e só mostra o erro depois de várias tentativas.
+const TENTATIVAS = 4;
+let rodada = 0;
+let falhasCarga = 0;
+const telaLocal = (query) => janela.loadFile(path.join(__dirname, 'local', 'servidor.html'), { query });
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+async function responde(origem) {
+  try {
+    const r = await net.fetch(`${origem}/api/situacao`, { signal: AbortSignal.timeout(7000), cache: 'no-store' });
+    return r.ok;
+  } catch { return false; }
+}
+async function abrirServidor() {
   const s = servidor();
-  if (!s) return janela.loadFile(path.join(__dirname, 'local', 'servidor.html'));
-  janela.loadURL(`${s}/app/`);
+  if (!janela) return;
+  if (!s) return telaLocal({});
+  const minha = ++rodada;
+  let mostrando = false;
+  // só mostra "Conectando…" se a resposta demorar
+  const aviso = setTimeout(() => { if (minha === rodada && janela) { mostrando = true; telaLocal({ conectando: '1', servidor: s }); } }, 1200);
+  let ultimoErro = '';
+  for (let i = 1; i <= TENTATIVAS; i++) {
+    if (minha !== rodada || !janela) return clearTimeout(aviso);
+    if (mostrando) janela.webContents.send('conexao', { tentativa: i, total: TENTATIVAS });
+    if (await responde(s)) {
+      clearTimeout(aviso);
+      if (minha === rodada && janela) janela.loadURL(`${s}/app/`);
+      return;
+    }
+    ultimoErro = 'O servidor não respondeu a tempo';
+    if (i < TENTATIVAS) await espera(1500 * i);
+  }
+  clearTimeout(aviso);
+  if (minha === rodada && janela) telaLocal({ erro: ultimoErro, servidor: s });
 }
 
 function criarJanela() {
@@ -59,8 +91,11 @@ function criarJanela() {
   // servidor fora do ar ou endereço errado: volta para a tela do endereço, com o erro
   janela.webContents.on('did-fail-load', (_e, codigo, descricao, url, principal) => {
     if (!principal || codigo === -3 || url.startsWith('file:')) return;
-    janela.loadFile(path.join(__dirname, 'local', 'servidor.html'), { query: { erro: descricao, servidor: servidor() } });
+    // o servidor respondeu ao teste mas a página não carregou: tenta de novo uma vez, depois mostra o erro
+    if (++falhasCarga >= 2) { falhasCarga = 0; rodada++; return telaLocal({ erro: descricao, servidor: servidor() }); }
+    abrirServidor();
   });
+  janela.webContents.on('did-finish-load', () => { if (!janela.webContents.getURL().startsWith('file:')) falhasCarga = 0; });
   // links para fora do servidor abrem no navegador
   janela.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   janela.webContents.on('will-navigate', (e, url) => {
@@ -86,7 +121,7 @@ ipcMain.handle('servidor:testar', async (_e, endereco) => {
   return { origem, versao: j.versao };
 });
 ipcMain.handle('servidor:usar', async (_e, origem) => { gravarConfig({ ...lerConfig(), servidor: normalizar(origem) }); abrirServidor(); });
-ipcMain.handle('servidor:trocar', () => janela.loadFile(path.join(__dirname, 'local', 'servidor.html'), { query: { servidor: servidor(), trocar: '1' } }));
+ipcMain.handle('servidor:trocar', () => { rodada++; return telaLocal({ servidor: servidor(), trocar: '1' }); });
 ipcMain.handle('servidor:voltar', () => abrirServidor());
 
 // ---------- atualização automática ----------
