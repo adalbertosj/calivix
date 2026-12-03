@@ -28,13 +28,20 @@ import org.json.JSONObject;
 
 /**
  * Ao vivo › No Ar na box: uma placa ligada no Umbrel, transmitida pelo servidor (WebRTC). A imagem vem pela
- * página noar.html do servidor (o WebView da box já sabe WebRTC). Com monitores ligados (saída HDMI, modo
- * Moldura), os monitores mostram a mesma placa numa segunda conexão, sem som.
+ * página noar.html do servidor (o WebView da box já sabe WebRTC), aberta numa tela virtual do tamanho da imagem.
+ * O Projetor (o mesmo dos vídeos) copia essa tela para a do carro e, com monitores ligados (saída HDMI, modo
+ * Moldura), também para os monitores: uma conexão só, recebida e decodificada uma vez, cada tela com a imagem
+ * do maior tamanho que couber na proporção certa e sem as faixas pretas da fonte.
  */
 public class NoAr extends Activity {
     private static final String TAG = "PlayNoAr";
     private final Handler h = new Handler(Looper.getMainLooper());
-    private WebView web;
+    private WebView web; // na tela virtual (só existe depois que o Projetor fica pronto)
+    private Projetor projetor;
+    private android.hardware.display.VirtualDisplay virtual;
+    private Pagina pagina;
+    private int virtW = 1280, virtH = 720;
+    private static final int DPI_VIRTUAL = 160;
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
     private Monitor monitor;
@@ -53,6 +60,48 @@ public class NoAr extends Activity {
         faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
         montarTela();
         telaCheia();
+        projetor = new Projetor(this::entradaPronta, h);
+    }
+
+    /** O Projetor está pronto: cria a tela virtual que desenha nele e abre a página nela. */
+    private void entradaPronta(android.view.Surface entrada) {
+        if (isDestroyed() || entrada == null) return;
+        try {
+            projetor.tamanhoEntrada(virtW, virtH);
+            virtual = getSystemService(android.hardware.display.DisplayManager.class)
+                .createVirtualDisplay("calivix-noar", virtW, virtH, DPI_VIRTUAL, entrada, 0);
+            pagina = new Pagina(this, virtual.getDisplay());
+            pagina.show();
+        } catch (Exception e) { Log.e(TAG, "tela virtual", e); avisar("Não deu para abrir a imagem nesta box."); }
+    }
+
+    private void carregar() {
+        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1");
+    }
+
+    /** A página da placa, numa tela virtual (ninguém vê direto: o Projetor copia para as telas de verdade). */
+    private final class Pagina extends android.app.Presentation {
+        Pagina(Context c, android.view.Display d) { super(c, d); }
+
+        @Override
+        protected void onCreate(Bundle b) {
+            super.onCreate(b);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            web = criarWeb(getContext(), new Ponte());
+            setContentView(web);
+            carregar();
+        }
+    }
+
+    /** Uma tela de verdade (a do carro ou a dos monitores) que recebe a imagem do Projetor. */
+    private android.view.SurfaceView telaDoProjetor(Context c) {
+        android.view.SurfaceView sv = new android.view.SurfaceView(c);
+        sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder s) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder s, int f, int w, int hh) { if (projetor != null) projetor.adicionar(s.getSurface(), w, hh); }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder s) { if (projetor != null) projetor.remover(s.getSurface()); }
+        });
+        return sv;
     }
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
@@ -92,9 +141,8 @@ public class NoAr extends Activity {
     private void montarTela() {
         FrameLayout raiz = new FrameLayout(this);
         raiz.setBackgroundColor(Color.BLACK);
-        web = criarWeb(this, new Ponte());
-        raiz.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        // um toque na imagem mostra os botões (o WebView não deixa o toque chegar à raiz)
+        raiz.addView(telaDoProjetor(this), new FrameLayout.LayoutParams(-1, -1));
+        // um toque na imagem mostra os botões
         View toque = new View(this);
         toque.setOnClickListener(v -> mostrarBarra());
         raiz.addView(toque, new FrameLayout.LayoutParams(-1, -1));
@@ -171,15 +219,30 @@ public class NoAr extends Activity {
     /** Recados da página (estado da conexão e tamanho da imagem). */
     private final class Ponte {
         @JavascriptInterface public void estado(String m) { h.post(() -> avisar(m)); }
+        /** Faixas pretas da fonte: fração cortada de cada lado. */
+        @JavascriptInterface public void recorte(double fx, double fy) { if (projetor != null) projetor.recorte((float) fx, (float) fy); }
         @JavascriptInterface public void tocando(int w, int hh) {
             h.post(() -> {
                 imgW = w; imgH = hh;
+                usarTamanho(w, hh);
                 JSONObject modo = dados.optJSONObject("modo");
                 titulo.setText(nome + " · No Ar · " + w + "×" + hh + (modo != null ? " · " + Math.round(modo.optDouble("fps")) + " fps" : ""));
             });
         }
     }
 
+
+    /** A tela virtual fica do tamanho da imagem que chega (no máximo 1920 de largura): nada é ampliado nem perde nitidez. */
+    private void usarTamanho(int w, int hh) {
+        if (w <= 0 || hh <= 0 || projetor == null) return;
+        projetor.video(w, hh, 1f);
+        if (w > 1920) { hh = Math.round(hh * 1920f / w); w = 1920; }
+        w &= ~1; hh &= ~1;
+        if (virtual == null || (w == virtW && hh == virtH)) return;
+        virtW = w; virtH = hh;
+        projetor.tamanhoEntrada(w, hh);
+        virtual.resize(w, hh, DPI_VIRTUAL);
+    }
 
     // ---------- miniatura (picture-in-picture) ----------
     private boolean mini, parado;
@@ -208,7 +271,7 @@ public class NoAr extends Activity {
         super.onStart();
         parado = false;
         aberto = true;
-        web.loadUrl(endereco(this, fonte, !somLigado, faixas));
+        carregar();
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(aoMudarTelas, h);
         abrirMonitores();
         mostrarBarra();
@@ -220,8 +283,10 @@ public class NoAr extends Activity {
         getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(aoMudarTelas);
         fecharMonitores();
         // fecha a conexão (o servidor desliga a placa quando ninguém mais está vendo)
-        web.evaluateJavascript("window.calivix && calivix.fechar()", null);
-        web.loadUrl("about:blank");
+        if (web != null) {
+            web.evaluateJavascript("window.calivix && calivix.fechar()", null);
+            web.loadUrl("about:blank");
+        }
         imgW = imgH = 0;
         super.onStop();
         parado = true;
@@ -230,11 +295,14 @@ public class NoAr extends Activity {
 
     @Override
     protected void onDestroy() {
-        try { web.destroy(); } catch (Exception ignore) {}
+        try { if (pagina != null) pagina.dismiss(); } catch (Exception ignore) {}
+        try { if (web != null) web.destroy(); } catch (Exception ignore) {}
+        if (virtual != null) virtual.release();
+        if (projetor != null) projetor.liberar();
         super.onDestroy();
     }
 
-    private void js(String s) { web.evaluateJavascript(s, null); }
+    private void js(String s) { if (web != null) web.evaluateJavascript(s, null); }
 
     private void atualizarBotoes() {
         boolean temSom = dados.optBoolean("temSom") && (dados.optJSONObject("ajustes") == null || dados.optJSONObject("ajustes").optBoolean("som", true));
@@ -255,7 +323,6 @@ public class NoAr extends Activity {
         faixas = !faixas;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.recorte", faixas).apply();
         js("window.calivix && calivix.recorte(" + faixas + ")");
-        if (monitor != null) monitor.web.evaluateJavascript("window.calivix && calivix.recorte(" + faixas + ")", null);
         atualizarBotoes();
         mostrarBarra();
     }
@@ -270,10 +337,7 @@ public class NoAr extends Activity {
                     CentralAoVivo.qualidade(this, j, f, r -> {
                         dados = r; nome = r.optString("nome", nome); atualizarBotoes();
                         // reconecta já com a qualidade nova (sem esperar a imagem antiga parar)
-                        h.postDelayed(() -> {
-                            js("window.calivix && calivix.religar()");
-                            if (monitor != null && monitor.web != null) monitor.web.evaluateJavascript("window.calivix && calivix.religar()", null);
-                        }, 1500);
+                        h.postDelayed(() -> js("window.calivix && calivix.religar()"), 1500);
                     });
                     return;
                 }
@@ -304,7 +368,7 @@ public class NoAr extends Activity {
 
     private void fecharMonitores() {
         h.removeCallbacks(renovar);
-        if (monitor != null) { monitor.fechar(); monitor.dismiss(); monitor = null; avisarCarro(false); }
+        if (monitor != null) { monitor.dismiss(); monitor = null; avisarCarro(false); }
         atualizarBotaoMon();
     }
 
@@ -329,25 +393,17 @@ public class NoAr extends Activity {
         sendBroadcast(new Intent("com.calivix.play.MOLDURA").setPackage("com.calivix.carro").putExtra("ativa", ativa));
     }
 
-    /** A tela dos monitores: a mesma placa, sem som, do maior tamanho que couber. */
+    /** A tela dos monitores: a mesma imagem (o Projetor copia), do maior tamanho que couber. */
     private final class Monitor extends android.app.Presentation {
-        WebView web;
         Monitor(Context c, android.view.Display d) { super(c, d); }
 
         @Override
         protected void onCreate(Bundle b) {
             super.onCreate(b);
-            web = criarWeb(getContext(), null);
-            setContentView(web);
-            web.loadUrl(endereco(NoAr.this, fonte, true, faixas));
-        }
-
-        void fechar() {
-            if (web == null) return;
-            web.evaluateJavascript("window.calivix && calivix.fechar()", null);
-            web.loadUrl("about:blank");
-            web.destroy();
-            web = null;
+            FrameLayout r = new FrameLayout(getContext());
+            r.setBackgroundColor(Color.BLACK);
+            r.addView(telaDoProjetor(getContext()), new FrameLayout.LayoutParams(-1, -1));
+            setContentView(r);
         }
     }
 }

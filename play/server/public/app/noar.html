@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>No Ar · Calivix Play</title>
 <!-- Página que a box abre dentro do app dela para mostrar uma placa ligada no Umbrel (aba Ao vivo › No Ar).
-     ?fonte=<id>&t=<token>&mudo=1&recorte=0 — os botões ficam no app da box, que chama window.calivix.* -->
+     ?fonte=<id>&t=<token>&mudo=1&recorte=0&gl=1 — os botões ficam no app da box, que chama window.calivix.*
+     gl=1: a box desenha esta página nas telas dela (a do carro e a dos monitores) com OpenGL; a página só mostra
+     a imagem inteira e avisa o tamanho das faixas pretas (CalivixBox.recorte), e os avisos ficam com a box. -->
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font:17px system-ui,sans-serif}
 #caixa{position:fixed;inset:0;overflow:hidden}
@@ -22,13 +24,14 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;backgr
 'use strict';
 const q = new URLSearchParams(location.search);
 const video = document.querySelector('video');
+const gl = q.get('gl') === '1';
 const box = window.CalivixBox || null; // ponte com o app da box (Android)
 video.muted = q.get('mudo') === '1';
 const estado = (m) => {
-  document.getElementById('estado').textContent = m || '';
+  if (!gl) document.getElementById('estado').textContent = m || '';
   try { box?.estado(m || ''); } catch {}
 };
-const corte = NoAr.recorte(video, document.getElementById('caixa'));
+const corte = NoAr.recorte(video, document.getElementById('caixa'), gl ? { aoCorte: (fx, fy) => { try { box?.recorte(fx, fy); } catch {} } } : {});
 corte.ligar(q.get('recorte') !== '0');
 const conexao = NoAr.conectar(video, q.get('fonte'), {
   token: q.get('t'),

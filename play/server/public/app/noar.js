@@ -105,7 +105,9 @@ const NoAr = (() => {
   const PROPORCOES = [16 / 9, 4 / 3, 21 / 9, 2.39, 1.85, 3 / 2, 16 / 10, 1, 9 / 16, 3 / 4];
   const comum = (w, h) => w > 0 && h > 0 && PROPORCOES.some((p) => Math.abs(w / h / p - 1) < 0.035);
 
-  function recorte(video, caixa) {
+  // op.aoCorte(fx, fy): em vez de recortar a imagem na página, só avisa a fração das faixas de cada lado
+  // (a box recorta no OpenGL ao desenhar nas telas dela)
+  function recorte(video, caixa, op = {}) {
     const cv = document.createElement('canvas');
     const cx2 = cv.getContext('2d', { willReadFrequently: true });
     let ligado = true, mx = 0, my = 0, medidas = [], timer = null, vw = 0, vh = 0;
@@ -155,7 +157,13 @@ const NoAr = (() => {
       if (mudou) aplicar();
     }
 
+    let avisado = '';
     function aplicar() {
+      if (op.aoCorte) {
+        const fx = ligado ? mx : 0, fy = ligado ? my : 0, k = fx.toFixed(4) + ',' + fy.toFixed(4);
+        if (k !== avisado) { avisado = k; op.aoCorte(fx, fy); }
+        return;
+      }
       const W = caixa.clientWidth, H = caixa.clientHeight, w0 = video.videoWidth, h0 = video.videoHeight;
       if (!W || !H || !w0 || !h0) { video.removeAttribute('style'); return; }
       const fx = ligado ? mx : 0, fy = ligado ? my : 0;

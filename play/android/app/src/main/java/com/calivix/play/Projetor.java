@@ -46,6 +46,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private Surface entrada;
     private final float[] mtx = new float[16];
     private volatile float aspecto = 16f / 9f;
+    private float cx, cy; // fração da imagem cortada de cada lado (faixas pretas da fonte; o No Ar usa)
     private boolean temQuadro;
     private FloatBuffer vert;
 
@@ -66,6 +67,21 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
         if (w <= 0 || hh <= 0) return;
         aspecto = w * (par > 0 ? par : 1f) / hh;
         h.post(this::redesenhar);
+    }
+
+    /** Corta uma fração da imagem de cada lado (fx nas laterais, fy em cima e embaixo; 0 = imagem inteira). */
+    void recorte(float fx, float fy) {
+        h.post(() -> {
+            cx = Math.max(0f, Math.min(fx, 0.4f)); cy = Math.max(0f, Math.min(fy, 0.4f));
+            float[] q = {-1, -1, cx, cy, 1, -1, 1 - cx, cy, -1, 1, cx, 1 - cy, 1, 1, 1 - cx, 1 - cy};
+            vert.clear(); vert.put(q).position(0);
+            redesenhar();
+        });
+    }
+
+    /** Tamanho dos quadros que chegam pela entrada (quando quem desenha nela não decide sozinho, como uma tela virtual). */
+    void tamanhoEntrada(int w, int hh) {
+        h.post(() -> { if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh); });
     }
 
     void adicionar(Surface s, int w, int hh) {
@@ -135,8 +151,9 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
             if (temQuadro && o.w > 0 && o.h > 0) {
                 // o maior retângulo com a proporção do vídeo que cabe na tela, centralizado
-                int vw = o.w, vh = Math.round(o.w / aspecto);
-                if (vh > o.h) { vh = o.h; vw = Math.round(o.h * aspecto); }
+                float a = aspecto * (1 - 2 * cx) / (1 - 2 * cy);
+                int vw = o.w, vh = Math.round(o.w / a);
+                if (vh > o.h) { vh = o.h; vw = Math.round(o.h * a); }
                 GLES20.glViewport((o.w - vw) / 2, (o.h - vh) / 2, vw, vh);
                 desenharQuadro();
             }
