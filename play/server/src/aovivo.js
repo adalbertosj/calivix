@@ -29,6 +29,14 @@ const SCRIPT_VAGA = `#!/bin/sh
 # Gerado pelo Calivix Play: roda o ffmpeg da placa desta vaga (vagas/<n>.cmd); se o comando mudar, para.
 arq="/config/vagas/$1.cmd"
 [ -s "$arq" ] || { echo "Calivix Play: nenhuma placa na vaga $1" >&2; exit 1; }
+# som: algumas placas (MacroSilicon) voltam com a captura desligada ("Digital In") toda vez que são religadas
+som="/config/vagas/$1.som"
+if [ -s "$som" ] && command -v amixer >/dev/null 2>&1; then
+  c=$(cat "$som")
+  amixer -c "$c" scontrols 2>/dev/null | sed -n "s/^Simple mixer control '\\(.*\\)',\\([0-9]*\\)$/\\1,\\2/p" | while IFS= read -r ctl; do
+    amixer -q -c "$c" sset "$ctl" cap 2>/dev/null
+  done
+fi
 antes=$(cksum < "$arq")
 # exec: o processo em segundo plano vira o próprio ffmpeg (assim "kill $pid" para o ffmpeg, não só o shell)
 eval "exec $(cat "$arq") \\"$2\\"" &
@@ -225,9 +233,13 @@ export function criarAoVivo({ dados, db, gravar }) {
         arq = path.join(dirVagas, n + '.cmd');
       }
       usadas.add(n);
+      // placa de som da placa (o script da vaga liga a captura de som dela antes de transmitir)
+      const arqSom = path.join(dirVagas, n + '.som');
+      const som = f.som && f.som.cartao >= 0 && ajustesDe(f.id).som ? String(f.som.cartao) : '';
+      if (ler(arqSom) !== som) { if (som) fs.writeFileSync(arqSom, som); else fs.rmSync(arqSom, { force: true }); }
       if (ler(arq) !== cmd) fs.writeFileSync(arq, cmd);
     }
-    for (let n = 1; n <= VAGAS; n++) if (!usadas.has(n)) fs.rmSync(path.join(dirVagas, n + '.cmd'), { force: true });
+    for (let n = 1; n <= VAGAS; n++) if (!usadas.has(n)) for (const x of ['.cmd', '.som']) fs.rmSync(path.join(dirVagas, n + x), { force: true });
   }
 
   async function garantir(fonte) {

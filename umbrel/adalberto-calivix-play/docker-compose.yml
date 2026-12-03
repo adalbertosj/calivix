@@ -9,7 +9,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   server:
-    image: ghcr.io/adalbertosj/calivix-play-server:0.4.1
+    image: ghcr.io/adalbertosj/calivix-play-server:0.4.2
     restart: on-failure
     stop_grace_period: 10s
     environment:
@@ -43,8 +43,11 @@ services:
   # O servidor do Calivix Play escreve a configuração (data/go2rtc) e diz qual placa vai em cada vaga;
   # o ffmpeg de uma placa só roda enquanto alguém está assistindo.
   go2rtc:
-    image: alexxit/go2rtc:1.9.14
+    # a mesma imagem do servidor: leva o go2rtc 1.9.14 e o amixer (liga a captura de som das placas)
+    image: ghcr.io/adalbertosj/calivix-play-server:0.4.2
     restart: on-failure
+    healthcheck:
+      disable: true
     network_mode: host
     privileged: true
     stop_grace_period: 5s

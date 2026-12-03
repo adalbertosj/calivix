@@ -2,7 +2,11 @@ FROM node:24-alpine
 
 # ffmpeg: leitura dos vídeos, miniaturas, legendas e versões mais leves (HLS).
 # mesa-va-gallium: conversão pela placa de vídeo (VAAPI) quando o servidor tem uma.
-RUN apk add --no-cache tini tzdata ffmpeg mesa-va-gallium
+RUN apk add --no-cache tini tzdata ffmpeg mesa-va-gallium alsa-utils
+
+# Ao vivo › No Ar: o transmissor (go2rtc) roda num segundo contêiner com esta mesma imagem (veja o
+# docker-compose do Umbrel); o alsa-utils (amixer) liga a captura de som das placas antes de transmitir.
+COPY --from=alexxit/go2rtc:1.9.14 /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 
 WORKDIR /app
 COPY package.json ./
