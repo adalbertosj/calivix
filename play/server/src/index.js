@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirBanco } from './banco.js';
 import { listarPastas, dentroDasRaizes, varrer, legendaVtt } from './midia.js';
 import { playlist, segmento, faxina, situacao, QUALIDADES } from './hls.js';
+import { criarAoVivo } from './aovivo.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PUBLICO = path.resolve(AQUI, '../public');
@@ -21,6 +22,7 @@ const db = banco.dados;
 const novoId = () => crypto.randomBytes(8).toString('hex');
 const agora = () => new Date().toISOString();
 faxina(CACHE_HLS);
+const aoVivo = criarAoVivo({ dados: DADOS, db, gravar: banco.gravar });
 
 // ---------- senha e sessões ----------
 const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha256').toString('hex');
@@ -44,6 +46,11 @@ async function corpo(req) {
   let t = '';
   for await (const c of req) { t += c; if (t.length > 1e6) throw Object.assign(new Error('Corpo grande demais'), { status: 413 }); }
   return t ? JSON.parse(t) : {};
+}
+async function texto(req) {
+  let t = '';
+  for await (const c of req) { t += c; if (t.length > 1e5) throw Object.assign(new Error('Corpo grande demais'), { status: 413 }); }
+  return t;
 }
 const TIPOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.mov': 'video/quicktime', '.webm': 'video/webm', '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
@@ -288,6 +295,15 @@ async function api(req, res, url) {
       }
       return enviarArquivo(req, res, destino, 'text/vtt; charset=utf-8', { 'cache-control': 'private, max-age=3600' });
     }
+  }
+
+  // ao vivo pelo servidor ("No Ar"): placas de captura ligadas no Umbrel; nomes e qualidade valem para todos os aparelhos
+  if (p === '/api/aovivo' && m === 'GET') return json(res, 200, await aoVivo.lista());
+  if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
+  if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {
+    const resposta = await aoVivo.webrtc(r[1], await texto(req));
+    res.writeHead(200, { 'content-type': 'application/sdp', 'cache-control': 'no-store' });
+    return res.end(resposta);
   }
 
   // progresso (continuar em outro aparelho)

@@ -206,14 +206,19 @@ public class AoVivo extends Activity {
 
     private void abrir() {
         if (!aberto || uvc != null) return;
-        UsbDevice d = Uvc.procurar(um);
-        if (d == null) { titulo.setText("Ao vivo"); avisar("Ligue a placa de captura no USB da box."); mostrarBarra(); return; }
-        titulo.setText(Uvc.nome(d));
+        // a placa escolhida em Ao vivo › Na Mão (ou a primeira, se ela não estiver mais ligada)
+        UsbDevice d = null;
+        String escolhida = getIntent().getStringExtra("dispositivo");
+        for (UsbDevice x : Uvc.todas(um)) if (x.getDeviceName().equals(escolhida)) d = x;
+        if (d == null) d = Uvc.procurar(um);
+        if (d == null) { titulo.setText("Na Mão"); avisar("Ligue a placa de captura no USB da box."); mostrarBarra(); return; }
+        titulo.setText(Uvc.nomeLocal(this, d));
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             avisar("Permita o uso da câmera na mensagem do Android: é assim que ele chama a placa de captura.");
             requestPermissions(new String[] { android.Manifest.permission.CAMERA }, 1);
             return;
         }
+        final UsbDevice placa = d;
         if (!um.hasPermission(d)) {
             avisar("Permita o uso da placa de captura na mensagem do Android.");
             Intent i = new Intent(ACAO_PERMISSAO).setPackage(getPackageName());
@@ -223,7 +228,7 @@ public class AoVivo extends Activity {
         avisar("Abrindo a placa de captura…");
         new Thread(() -> {
             try {
-                Uvc u = Uvc.abrir(um, d);
+                Uvc u = Uvc.abrir(um, placa);
                 h.post(() -> {
                     if (!aberto) { u.fechar(); return; }
                     uvc = u;

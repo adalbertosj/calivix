@@ -1,0 +1,301 @@
+// "No Ar": placas de captura ligadas no USB do Umbrel, transmitidas para todos os aparelhos do Calivix Play.
+// Quem lê a placa e transmite é o go2rtc (outro contêiner, na rede do próprio Umbrel, para o WebRTC chegar
+// direto aos aparelhos pela rede de casa ou pela Tailnet). O servidor só descobre as placas, guarda os nomes
+// e a qualidade (valem para todos os aparelhos) e diz ao go2rtc como ler cada placa. O ffmpeg de uma placa
+// só roda enquanto alguém está assistindo.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const GO2RTC = (process.env.GO2RTC_URL || 'http://host.docker.internal:8559').replace(/\/$/, '');
+const PORTA_API = Number(new URL(GO2RTC).port || 8559);
+const PORTA_WEBRTC = Number(process.env.GO2RTC_WEBRTC || 8558);
+const PORTA_RTSP = Number(process.env.GO2RTC_RTSP || 8560);
+const SYS = process.env.SYS_DIR || '/sys';
+
+// alvo de altura, limite de bits e qualidade do x264
+export const QUALIDADES_AO_VIVO = {
+  maxima: { nome: 'Máxima', altura: 2160, kbps: 10000, crf: 19 },
+  alta: { nome: 'Alta (1080p)', altura: 1080, kbps: 6000, crf: 21 },
+  media: { nome: 'Média (720p)', altura: 720, kbps: 2500, crf: 23 },
+  leve: { nome: 'Leve (480p)', altura: 480, kbps: 1000, crf: 26 },
+};
+const PADRAO = { qualidade: 'alta', fps: 30, som: true };
+// O go2rtc só aceita transmissões com ffmpeg escritas no arquivo de configuração dele. Para não reiniciá-lo a cada
+// placa nova ou troca de qualidade, ele tem vagas fixas: cada vaga roda o comando que o servidor deixa em
+// vagas/<n>.cmd (e para sozinha quando o comando muda; quem estiver assistindo reconecta com o novo).
+const VAGAS = 8;
+const SCRIPT_VAGA = `#!/bin/sh
+# Gerado pelo Calivix Play: roda o ffmpeg da placa desta vaga (vagas/<n>.cmd); se o comando mudar, para.
+arq="/config/vagas/$1.cmd"
+[ -s "$arq" ] || { echo "Calivix Play: nenhuma placa na vaga $1" >&2; exit 1; }
+antes=$(cksum < "$arq")
+# exec: o processo em segundo plano vira o próprio ffmpeg (assim "kill $pid" para o ffmpeg, não só o shell)
+eval "exec $(cat "$arq") \\"$2\\"" &
+pid=$!
+trap 'kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; exit 0' TERM INT
+while kill -0 $pid 2>/dev/null; do
+  sleep 1
+  [ "$(cksum < "$arq" 2>/dev/null)" = "$antes" ] || { kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; exit 0; }
+done
+wait $pid
+`;
+const PREFERENCIA_FORMATO = ['mjpeg', 'h264', 'yuyv422', 'nv12', 'yuv420p'];
+const ordemFormato = (f) => { const i = PREFERENCIA_FORMATO.indexOf(f); return i < 0 ? 99 : i; };
+
+// a > b, comparando item por item (o primeiro que for diferente decide)
+const maior = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+const ler = (arq) => { try { return fs.readFileSync(arq, 'utf8').trim(); } catch { return ''; } };
+const real = (arq) => { try { return fs.realpathSync(arq); } catch { return ''; } };
+
+export function criarAoVivo({ dados, db, gravar }) {
+  db.aovivo ||= {};
+  db.aovivo.nomes ||= {};
+  db.aovivo.ajustes ||= {};
+  const A = db.aovivo;
+
+  // ---------- configuração do go2rtc (escrita aqui; o contêiner dele espera o arquivo existir) ----------
+  const dir = path.join(dados, 'go2rtc');
+  fs.mkdirSync(dir, { recursive: true });
+  const arqSenha = path.join(dir, '.senha');
+  let senha = ler(arqSenha);
+  if (!/^[\w-]{20,}$/.test(senha)) { senha = crypto.randomBytes(24).toString('base64url'); fs.writeFileSync(arqSenha, senha, { mode: 0o600 }); }
+  const auth = 'Basic ' + Buffer.from('calivix:' + senha).toString('base64');
+  const yaml = [
+    '# Gerado pelo Calivix Play (aba Ao vivo › No Ar). Não edite: é refeito sempre que o servidor começa.',
+    'api:',
+    `  listen: ":${PORTA_API}"`,
+    '  username: "calivix"',
+    `  password: "${senha}"`,
+    'rtsp:',
+    `  listen: "127.0.0.1:${PORTA_RTSP}"`,
+    'webrtc:',
+    `  listen: ":${PORTA_WEBRTC}"`,
+    '  filters:',
+    '    networks: [udp4, tcp4]',
+    'log:',
+    '  level: warn',
+    'streams:',
+    ...Array.from({ length: VAGAS }, (_, i) => `  vaga${i + 1}: "exec:sh /config/vaga.sh ${i + 1} {output}#killsignal=15#killtimeout=4"`),
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'vaga.sh'), SCRIPT_VAGA, { mode: 0o755 });
+  const dirVagas = path.join(dir, 'vagas');
+  fs.mkdirSync(dirVagas, { recursive: true });
+  A.vagas ||= {}; // id da placa -> número da vaga
+  const arqYaml = path.join(dir, 'go2rtc.yaml');
+  const mudouConfig = ler(arqYaml) !== yaml.trim();
+  if (mudouConfig) fs.writeFileSync(arqYaml, yaml);
+
+  async function g2(caminho, op = {}) {
+    const r = await fetch(GO2RTC + caminho, { ...op, headers: { authorization: auth, ...(op.headers || {}) }, signal: AbortSignal.timeout(op.espera || 6000) });
+    if (!r.ok) throw Object.assign(new Error(`go2rtc respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502 });
+    return r;
+  }
+  // configuração nova com o go2rtc já rodando (atualização do app): ele relê o arquivo
+  if (mudouConfig) setTimeout(() => g2('/api/restart', { method: 'POST' }).catch(() => {}), 3000).unref();
+
+  // ---------- placas ----------
+  // Lista do go2rtc (só entradas de vídeo de verdade, com os modos) + informações do USB pelo /sys.
+  let cache = { em: 0, fontes: [] };
+  async function placas() {
+    if (Date.now() - cache.em < 2500) return cache.fontes;
+    const j = await (await g2('/api/v4l2', { espera: 8000 })).json();
+    const porDisp = new Map();
+    for (const s of j.sources || []) {
+      const q = new URLSearchParams((s.url || '').split('?')[1] || '');
+      const disp = q.get('video'), formato = q.get('input_format');
+      if (!disp || !formato) continue;
+      const modos = String(s.info || '').split(/\s+/).map((t) => {
+        const [res, ...fps] = t.split('@');
+        const [w, h] = res.split('x').map(Number);
+        return w && h ? { w, h, fps: fps.map(Number).filter((f) => f > 0) } : null;
+      }).filter(Boolean);
+      if (!porDisp.has(disp)) porDisp.set(disp, []);
+      porDisp.get(disp).push({ formato, modos });
+    }
+    const cartoes = fs.existsSync(path.join(SYS, 'class/sound')) ? fs.readdirSync(path.join(SYS, 'class/sound')).filter((n) => /^card\d+$/.test(n)) : [];
+    const fontes = [];
+    for (const [disp, formatos] of porDisp) {
+      const nome = path.basename(disp);
+      const intf = real(path.join(SYS, 'class/video4linux', nome, 'device'));
+      const usb = intf ? path.dirname(intf) : '';
+      const info = (k) => (usb ? ler(path.join(usb, k)) : '');
+      const fabricante = info('manufacturer'), produto = info('product') || ler(path.join(SYS, 'class/video4linux', nome, 'name')).split(':')[0] || nome;
+      // id estável: o mesmo aparelho USB (fabricante, modelo e número de série) ou, sem número de série, a mesma porta
+      const chave = info('serial') ? `${info('idVendor')}:${info('idProduct')}:${info('serial')}` : `${info('idVendor')}:${info('idProduct')}@${path.basename(usb) || disp}`;
+      const id = crypto.createHash('sha1').update(chave).digest('hex').slice(0, 10);
+      // som da mesma placa: a placa de som que está no mesmo aparelho USB
+      let som = null;
+      for (const c of cartoes) {
+        const d = real(path.join(SYS, 'class/sound', c, 'device'));
+        if (usb && d && path.dirname(d) === usb) { som = { cartao: Number(c.slice(4)), nome: ler(path.join(SYS, 'class/sound', c, 'id')) }; break; }
+      }
+      formatos.sort((a, b) => ordemFormato(a.formato) - ordemFormato(b.formato));
+      fontes.push({ id, disp, nomeOriginal: produto, fabricante, som, formatos });
+    }
+    // fonte de teste (só com AOVIVO_TESTE=1): imagem e som gerados, para testar sem placa
+    if (process.env.AOVIVO_TESTE === '1') fontes.push({ id: 'teste', disp: null, teste: true, nomeOriginal: 'Fonte de teste', fabricante: '', som: { cartao: -1 }, formatos: [{ formato: 'teste', modos: [{ w: 1920, h: 1080, fps: [30, 60] }] }] });
+    cache = { em: Date.now(), fontes };
+    try { escreverVagas(fontes); } catch (e) { console.log('Ao vivo: vagas: ' + e.message); }
+    return fontes;
+  }
+
+  const ajustesDe = (id) => ({ ...PADRAO, ...(A.ajustes[id] || {}) });
+
+  // O modo da placa para a qualidade pedida: primeiro os quadros por segundo, depois a nitidez (até o alvo).
+  function escolherModo(fonte, aj) {
+    const alvo = QUALIDADES_AO_VIVO[aj.qualidade] || QUALIDADES_AO_VIVO.alta;
+    let melhor = null;
+    for (const f of fonte.formatos) {
+      for (const m of f.modos) {
+        for (const fps of m.fps.length ? m.fps : [30]) {
+          const efFps = Math.min(fps, aj.fps), efAlt = Math.min(m.h, alvo.altura);
+          const nota = [efFps, efAlt, -m.h, -Math.abs(fps - aj.fps), -ordemFormato(f.formato)];
+          if (!melhor || maior(nota, melhor.nota)) melhor = { nota, formato: f.formato, w: m.w, h: m.h, fps };
+        }
+      }
+    }
+    return melhor ? { ...melhor, alvo } : null;
+  }
+
+  function comando(fonte) {
+    const aj = ajustesDe(fonte.id);
+    const m = escolherModo(fonte, aj);
+    if (!m) throw Object.assign(new Error('A placa não informou nenhum modo de imagem'), { status: 409 });
+    const fps = Math.min(m.fps, aj.fps);
+    const g = Math.max(15, Math.round(fps)); // um quadro completo por segundo: quem entra vê a imagem logo
+    const filtros = [];
+    if (m.h > m.alvo.altura) filtros.push(`scale=-2:${m.alvo.altura}:flags=fast_bilinear`);
+    const temSom = aj.som && fonte.som;
+    if (fonte.teste) {
+      const alt = Math.min(1080, m.alvo.altura);
+      return { src: `exec:ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=${Math.round(alt * 16 / 9 / 2) * 2}x${alt}:rate=${fps} -f lavfi -i sine=frequency=440:sample_rate=48000 -c:v libx264 -preset superfast -tune zerolatency -pix_fmt yuv420p -g ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k ${temSom ? '-c:a libopus -b:a 128k -ac 2' : '-an'} -f rtsp {output}`, modo: { w: 1920, h: 1080, fps, formato: 'teste', saidaAltura: alt } };
+    }
+    const partes = [
+      'exec:ffmpeg -hide_banner -loglevel error -fflags nobuffer',
+      `-f v4l2 -input_format ${m.formato} -video_size ${m.w}x${m.h} -framerate ${m.fps} -thread_queue_size 64 -i ${fonte.disp}`,
+      temSom ? `-f alsa -thread_queue_size 1024 -sample_rate 48000 -channels 2 -i plughw:${fonte.som.cartao},0` : '',
+      '-map 0:v', temSom ? '-map 1:a' : '',
+      filtros.length ? `-vf ${filtros.join(',')}` : '',
+      m.fps > fps + 0.5 ? `-r ${fps}` : '',
+      `-c:v libx264 -preset superfast -tune zerolatency -profile:v high -level:v 4.2 -pix_fmt yuv420p -g ${g} -keyint_min ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k`,
+      temSom ? '-c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
+      '-f rtsp {output}',
+    ];
+    return { src: partes.filter(Boolean).join(' '), modo: { w: m.w, h: m.h, fps, formato: m.formato, saidaAltura: Math.min(m.h, m.alvo.altura) } };
+  }
+
+  // vaga da placa (a mesma de antes, se ainda estiver livre)
+  function vagaDe(id, ligadas) {
+    const ocupadas = new Set(Object.entries(A.vagas).filter(([k]) => k !== id && ligadas.has(k)).map(([, n]) => n));
+    if (A.vagas[id] && !ocupadas.has(A.vagas[id])) return A.vagas[id];
+    for (let n = 1; n <= VAGAS; n++) if (!ocupadas.has(n)) { A.vagas[id] = n; gravar(); return n; }
+    return null;
+  }
+  const nomeStream = (id) => 'vaga' + A.vagas[id];
+
+  async function streams() {
+    try { return await (await g2('/api/streams')).json(); } catch { return {}; }
+  }
+
+  // escreve o comando de cada vaga (só quando muda: o script da vaga para o ffmpeg antigo sozinho)
+  // Comando mudou (qualidade nova, placa religada): a placa vai para OUTRA vaga e a antiga é desligada.
+  // Assim quem está assistindo vê a imagem parar e reconecta já na vaga nova (o go2rtc misturaria a imagem
+  // nova na conexão antiga, e o aparelho mostraria a imagem embaralhada).
+  function escreverVagas(fontes) {
+    const ligadas = new Set(fontes.map((f) => f.id));
+    const usadas = new Set();
+    for (const f of fontes) {
+      let n = vagaDe(f.id, ligadas);
+      if (!n) continue;
+      let cmd = '';
+      try { cmd = comando(f).src.replace(/^exec:/, '').replace(/ \{output\}$/, ''); } catch { usadas.add(n); continue; }
+      let arq = path.join(dirVagas, n + '.cmd');
+      const atual = ler(arq);
+      if (atual && atual !== cmd) {
+        fs.rmSync(arq, { force: true });
+        const ocupadas = new Set([...usadas, ...Object.entries(A.vagas).filter(([k]) => k !== f.id && ligadas.has(k)).map(([, v]) => v), n]);
+        for (let k = 1; k <= VAGAS; k++) {
+          const livre = !ocupadas.has(k) && !ler(path.join(dirVagas, k + '.cmd'));
+          if (livre) { n = k; A.vagas[f.id] = k; gravar(); break; }
+        }
+        arq = path.join(dirVagas, n + '.cmd');
+      }
+      usadas.add(n);
+      if (ler(arq) !== cmd) fs.writeFileSync(arq, cmd);
+    }
+    for (let n = 1; n <= VAGAS; n++) if (!usadas.has(n)) fs.rmSync(path.join(dirVagas, n + '.cmd'), { force: true });
+  }
+
+  async function garantir(fonte) {
+    escreverVagas(await placas());
+    if (!A.vagas[fonte.id]) throw Object.assign(new Error('Placas demais ligadas no Umbrel (até ' + VAGAS + ')'), { status: 409 });
+  }
+
+  function resumoModos(fonte) {
+    let maxW = 0, maxH = 0, maxF = 0;
+    for (const f of fonte.formatos) for (const m of f.modos) { if (m.w * m.h > maxW * maxH) { maxW = m.w; maxH = m.h; } maxF = Math.max(maxF, ...m.fps); }
+    return { maxW, maxH, maxF };
+  }
+
+  async function lista() {
+    let fontes;
+    try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix Play no Umbrel.', fontes: [] }; }
+    const st = await streams();
+    return {
+      disponivel: true,
+      qualidades: Object.entries(QUALIDADES_AO_VIVO).map(([id, q]) => ({ id, nome: q.nome })),
+      fontes: fontes.map((f) => {
+        const aj = ajustesDe(f.id);
+        let modo = null;
+        try { modo = comando(f).modo; } catch {}
+        return {
+          id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
+          temSom: !!f.som, ajustes: aj, modo, ...resumoModos(f),
+          assistindo: (st[nomeStream(f.id)]?.consumers || []).length,
+        };
+      }),
+    };
+  }
+
+  async function fonte(id) {
+    const f = (await placas()).find((x) => x.id === id);
+    if (!f) throw Object.assign(new Error('Essa placa não está mais ligada no Umbrel'), { status: 404 });
+    return f;
+  }
+
+  async function alterar(id, b) {
+    const f = await fonte(id);
+    if (typeof b.nome === 'string') {
+      const n = b.nome.trim().slice(0, 60);
+      if (n && n !== f.nomeOriginal) A.nomes[id] = n; else delete A.nomes[id];
+    }
+    const aj = { ...ajustesDe(id) };
+    let mudou = false;
+    if (b.qualidade && QUALIDADES_AO_VIVO[b.qualidade] && b.qualidade !== aj.qualidade) { aj.qualidade = b.qualidade; mudou = true; }
+    if ([24, 25, 30, 50, 60].includes(Number(b.fps)) && Number(b.fps) !== aj.fps) { aj.fps = Number(b.fps); mudou = true; }
+    if (typeof b.som === 'boolean' && b.som !== aj.som) { aj.som = b.som; mudou = true; }
+    if (mudou) { A.ajustes[id] = aj; escreverVagas(await placas()); }
+    gravar();
+    return (await lista()).fontes.find((x) => x.id === id);
+  }
+
+  // WebRTC: o aparelho manda a oferta (SDP); o go2rtc responde direto com os endereços dele (rede de casa e Tailnet)
+  async function webrtc(id, oferta) {
+    const f = await fonte(id);
+    await garantir(f);
+    try {
+      const r = await g2(`/api/webrtc?src=${encodeURIComponent(nomeStream(id))}`, { method: 'POST', headers: { 'content-type': 'application/sdp' }, body: oferta, espera: 15000 });
+      return await r.text();
+    } catch (e) {
+      // erros do ffmpeg em palavras simples
+      if (/Resource busy|Device or resource busy/i.test(e.message)) throw Object.assign(new Error('A placa está sendo usada por outro app do Umbrel. Feche o uso dela por lá e tente de novo.'), { status: 409 });
+      if (/No such file|No such device/i.test(e.message)) { cache.em = 0; throw Object.assign(new Error('A placa foi desligada do Umbrel.'), { status: 404 }); }
+      if (/alsa|plughw|audio/i.test(e.message) && f.som) throw Object.assign(new Error('O som da placa não abriu. Desligue o som dela em Qualidade e tente de novo.'), { status: 409 });
+      throw e;
+    }
+  }
+
+  return { lista, alterar, webrtc };
+}

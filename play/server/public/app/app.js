@@ -135,7 +135,7 @@ function desenhar() {
   const abas = [];
   if (andamento.length) abas.push(['continuar', 'Continuar']);
   abas.push(['todos', 'Todos'], ['pastas', 'Pastas']);
-  if (AoVivo.disponivel()) abas.push(['aovivo', 'Ao vivo']);
+  abas.push(['aovivo', 'Ao vivo']); // Na Mão (placa neste aparelho) e No Ar (placas do Umbrel)
   for (const c of cat.categorias) abas.push(['c:' + c.id, c.nome]);
   if (!abas.some(([k]) => k === aba)) aba = andamento.length ? 'continuar' : 'todos';
   $('#app').innerHTML = `<header>

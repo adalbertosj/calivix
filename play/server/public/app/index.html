@@ -85,6 +85,14 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 /* ao vivo */
 .aovivo{display:flex;justify-content:center;padding:10px 0 30px}.caixaAo{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:20px;width:min(520px,100%)}
 .caixaAo h2{margin:0 0 10px;font-size:20px}
+.subabas{display:flex;gap:10px;justify-content:center;margin:4px 0 14px;flex-wrap:wrap}
+.sub{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:180px;background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:10px 16px;text-align:left}
+.sub b{font-size:16px}.sub small{color:var(--fraco);font-size:12px}
+.sub.on{border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}.sub.on b{color:var(--acento)}
+.fontesAr{display:flex;flex-direction:column;align-items:center;gap:12px;padding:0 0 30px}
+.fonteAr h2{margin:0;font-size:18px}.fonteAr p{margin:6px 0 12px}
+.nomeAr{display:flex;align-items:center;gap:10px}.ponto{width:10px;height:10px;border-radius:50%;background:var(--linha);flex:none}.ponto.on{background:#e5484d;box-shadow:0 0 8px #e5484d}
+#player{overflow:hidden}
 #player .t .fraco{font-weight:400}
 video::cue{font-size:var(--legenda,1em);background:#000a}
 </style>
@@ -92,6 +100,7 @@ video::cue{font-size:var(--legenda,1em);background:#000a}
 <body>
 <div id="app"></div>
 <script src="vendor/hls.light.min.js"></script>
+<script src="noar.js"></script>
 <script src="aovivo.js"></script>
 <script src="app.js"></script>
 </body>

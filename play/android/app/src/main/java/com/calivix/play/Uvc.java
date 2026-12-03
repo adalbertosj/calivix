@@ -52,6 +52,29 @@ final class Uvc {
 
     private Uvc(UsbDevice d) { dispositivo = d; }
 
+    /** Todas as placas de vídeo (classe 14) ligadas à box. */
+    static java.util.List<UsbDevice> todas(UsbManager um) {
+        java.util.List<UsbDevice> l = new java.util.ArrayList<>();
+        for (UsbDevice d : um.getDeviceList().values())
+            for (int i = 0; i < d.getInterfaceCount(); i++)
+                if (d.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_VIDEO) { l.add(d); break; }
+        l.sort((a, b) -> a.getDeviceName().compareTo(b.getDeviceName()));
+        return l;
+    }
+
+    /** Chave para o nome que você deu à placa (fabricante, modelo e, se o Android deixar ler, número de série). */
+    static String chave(UsbDevice d) {
+        String serie = null;
+        try { serie = d.getSerialNumber(); } catch (Exception ignore) {}
+        return String.format(Locale.ROOT, "%04x:%04x", d.getVendorId(), d.getProductId()) + (serie != null && !serie.isEmpty() ? ":" + serie : "");
+    }
+
+    /** O nome que você deu à placa nesta box, ou o de fábrica. */
+    static String nomeLocal(android.content.Context c, UsbDevice d) {
+        String n = c.getSharedPreferences("play", android.content.Context.MODE_PRIVATE).getString("aovivo.nome." + chave(d), "");
+        return n.isEmpty() ? nome(d) : n;
+    }
+
     /** A primeira placa de vídeo (classe 14) ligada à box, ou null. */
     static UsbDevice procurar(UsbManager um) {
         for (UsbDevice d : um.getDeviceList().values())

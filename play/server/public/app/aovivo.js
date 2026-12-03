@@ -1,7 +1,10 @@
-// Calivix Play — aba "Ao vivo": imagem e som de uma placa de captura USB ligada a este aparelho.
-// A placa aparece para o sistema como uma câmera (UVC) e um microfone (UAC). Aqui ela é escolhida,
-// as resoluções que ela entrega de verdade são detectadas (sem redimensionar no computador) e a
-// imagem é mostrada em tela cheia, com o menor atraso possível (sem passar pelo servidor).
+// Calivix Play — aba "Ao vivo", em duas partes:
+//  • Na Mão: imagem e som de uma placa de captura USB ligada a ESTE aparelho. A placa aparece para o sistema
+//    como uma câmera (UVC) e um microfone (UAC). As resoluções que ela entrega de verdade são detectadas e a
+//    imagem vai direto para a tela, com o menor atraso possível (sem passar pelo servidor). Os nomes dados às
+//    placas ficam só neste aparelho.
+//  • No Ar: as placas ligadas no Umbrel, transmitidas pelo servidor (noar.js). A lista, os nomes e a qualidade
+//    são os mesmos em todos os aparelhos.
 'use strict';
 
 const AoVivo = (() => {
@@ -18,10 +21,38 @@ const AoVivo = (() => {
   let detectando = false;
   let V = null;              // tela ao vivo aberta
 
+  let sub = null; // 'mao' | 'ar' (lido das preferências ao abrir a aba)
   const salvo = (k, d) => pref.get('aovivo.' + k, d);
   const salvar = (k, v) => pref.set('aovivo.' + k, v);
   const modosSalvos = (id) => { try { return JSON.parse(localStorage.getItem('play.aovivo.modos.' + id) || 'null'); } catch { return null; } };
   const salvarModos = (id, m) => { try { localStorage.setItem('play.aovivo.modos.' + id, JSON.stringify(m)); } catch {} };
+  // nomes que você deu às placas ligadas neste aparelho (por id do sistema e, de reserva, pelo nome de fábrica)
+  const nomesLocais = () => pref.get('aovivo.nomes', {});
+  const nomeLocal = (d, i = 0) => { const n = nomesLocais(); return n[d.deviceId] || (d.label && n['rotulo:' + d.label]) || d.label || 'Câmera ' + (i + 1); };
+  function renomearLocal(d) {
+    renomear(d.label || 'Placa de captura', nomeLocal(d), 'O nome fica só neste aparelho.', (nome) => {
+      const n = nomesLocais();
+      delete n[d.deviceId]; if (d.label) delete n['rotulo:' + d.label];
+      if (nome && nome !== d.label) { n[d.deviceId] = nome; if (d.label) n['rotulo:' + d.label] = nome; }
+      pref.set('aovivo.nomes', n);
+      const el = $('#lista'); if (el) desenharAba(el);
+    });
+  }
+  // janela de dar nome (vazio = volta ao nome de fábrica)
+  function renomear(original, atual, nota, salvarNome) {
+    janela(`<h2>Nome da placa</h2>
+      <label class="campo"><span>Nome</span><input id="nomeAo" maxlength="60" value="${h(atual)}" placeholder="${h(original)}"></label>
+      <p class="fraco" style="font-size:13px">${h(nota)} Nome de fábrica: ${h(original)}.</p>
+      <div class="acoes"><button class="b" data-orig>Usar o de fábrica</button><button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Salvar</button></div>`, (cx, fecharJ) => {
+      const inp = cx.querySelector('#nomeAo');
+      inp.focus(); inp.select();
+      const ok = (v) => { fecharJ(); salvarNome(v.trim()); };
+      cx.querySelector('[data-fechar]').onclick = fecharJ;
+      cx.querySelector('[data-orig]').onclick = () => ok('');
+      cx.querySelector('[data-ok]').onclick = () => ok(inp.value);
+      inp.onkeydown = (e) => { if (e.key === 'Enter') ok(inp.value); };
+    });
+  }
   const nomeModo = (m) => `${m.w}×${m.h}${m.fps ? ` · ${Math.round(m.fps * 100) / 100} fps` : ''}`;
   const parar = (s) => s && s.getTracks().forEach((t) => t.stop());
 
@@ -89,22 +120,36 @@ const AoVivo = (() => {
     return modos;
   }
 
-  // ---------- aba ----------
-  async function desenharAba(el) {
+  // ---------- aba (com as duas partes) ----------
+  function desenharAba(el) {
+    if (!sub) sub = pref.get('aovivo.sub', null) || (disponivel() ? 'mao' : 'ar');
+    el.innerHTML = `<div class="subabas">
+        <button class="sub ${sub === 'mao' ? 'on' : ''}" data-sub="mao"><b>Na Mão</b><small>placa ligada neste aparelho</small></button>
+        <button class="sub ${sub === 'ar' ? 'on' : ''}" data-sub="ar"><b>No Ar</b><small>placas ligadas no Umbrel</small></button>
+      </div><div id="subAo"></div>`;
+    el.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => { sub = b.dataset.sub; pref.set('aovivo.sub', sub); desenharAba(el); });
+    const alvo = $('#subAo', el);
+    pararLista();
+    if (sub === 'ar') desenharNoAr(alvo); else desenharNaMao(alvo);
+  }
+
+  async function desenharNaMao(el) {
     if (!disponivel()) {
-      el.innerHTML = `<div class="vazio"><p>A transmissão ao vivo de uma placa de captura ainda não funciona neste aparelho.</p><p class="fraco">Use o app do Calivix Play no Mac, no Windows ou no iPad com a placa ligada no USB. No navegador, a página precisa estar no endereço https da Tailnet.</p></div>`;
+      el.innerHTML = /iPhone|iPod/.test(navigator.userAgent)
+        ? `<div class="vazio"><p>O iPhone não aceita placa de captura.</p><p class="fraco">Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`
+        : `<div class="vazio"><p>Este navegador não deixa usar uma placa de captura aqui.</p><p class="fraco">Use o app do Calivix Play no Mac, no Windows ou no iPad com a placa ligada no USB (no navegador, a página precisa estar no endereço https da Tailnet). Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`;
       return;
     }
     el.innerHTML = '<div class="vazio">Procurando placas de captura…</div>';
     try { await listar(); } catch {}
     if (!liberado) {
       el.innerHTML = `<div class="aovivo"><div class="caixaAo">
-        <h2>Ao vivo</h2>
+        <h2>Na Mão</h2>
         <p>Ligue a placa de captura no USB deste ${h(SHELL?.plataforma === 'windows' ? 'computador' : 'aparelho')} para ver e ouvir a fonte ligada a ela (videogame, câmera, outro computador…).</p>
         <p class="fraco">O sistema vai pedir permissão para usar a câmera e o microfone: é assim que ele chama a placa de captura.</p>
         <button class="b p" id="liberar">Procurar placa de captura</button><p class="erro" id="erroAo"></p></div></div>`;
       $('#liberar', el).onclick = async () => {
-        try { await liberar(); desenharAba(el); }
+        try { await liberar(); desenharNaMao(el); }
         catch (e) { $('#erroAo', el).textContent = e?.name === 'NotAllowedError' ? 'Sem permissão para usar a placa. No Mac: Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone › Calivix Play.' : (e?.name === 'NotFoundError' ? 'Nenhuma placa de captura ou câmera encontrada. Confira o cabo USB.' : String(e?.message || e)); }
       };
       return;
@@ -116,8 +161,8 @@ const AoVivo = (() => {
     const placa = placaPadrao();
     const audio = audioDa(placa);
     el.innerHTML = `<div class="aovivo"><div class="caixaAo">
-      <h2>Ao vivo</h2>
-      <label class="campo"><span>Placa de captura</span><select id="selPlaca">${dispositivos.video.map((d, i) => `<option value="${h(d.deviceId)}" ${d.deviceId === placa.deviceId ? 'selected' : ''}>${h(d.label || 'Câmera ' + (i + 1))}</option>`).join('')}</select></label>
+      <h2>Na Mão</h2>
+      <label class="campo"><span>Placa de captura</span><div class="linha" style="flex-wrap:nowrap"><select id="selPlaca" style="flex:1">${dispositivos.video.map((d, i) => `<option value="${h(d.deviceId)}" ${d.deviceId === placa.deviceId ? 'selected' : ''}>${h(nomeLocal(d, i))}</option>`).join('')}</select><button class="b" id="renomearAo">Renomear</button></div></label>
       <div class="linha" style="flex-wrap:nowrap"><label class="campo" style="flex:2"><span>Resolução</span><select id="selModo" disabled><option>Detectando…</option></select></label>
       <label class="campo" style="flex:1"><span>Quadros por segundo</span><select id="selFps" disabled><option>—</option></select></label></div>
       <label class="campo"><span>Som</span><select id="selAudio"><option value="nenhum">Sem som</option>${dispositivos.audio.map((d, i) => `<option value="${h(d.deviceId)}" ${audio && d.deviceId === audio.deviceId ? 'selected' : ''}>${h(d.label || 'Entrada ' + (i + 1))}</option>`).join('')}</select></label>
@@ -171,6 +216,7 @@ const AoVivo = (() => {
       $('#selAudio', el).value = a ? a.deviceId : 'nenhum';
       preencherModos();
     };
+    $('#renomearAo', el).onclick = () => renomearLocal(dispositivos.video.find((d) => d.deviceId === $('#selPlaca', el).value));
     $('#selAudio', el).onchange = () => salvar('audio:' + $('#selPlaca', el).value, $('#selAudio', el).value);
     selModo.onchange = () => { preencherFps(); lembrar(); };
     selFps.onchange = lembrar;
@@ -183,7 +229,131 @@ const AoVivo = (() => {
     preencherModos();
   }
 
-  // ---------- tela ao vivo ----------
+  // ---------- No Ar: placas do Umbrel ----------
+  let timerLista = null, ultimaLista = '';
+  function pararLista() { clearTimeout(timerLista); timerLista = null; ultimaLista = ''; }
+  const descricaoFonte = (f) => {
+    const p = [];
+    if (f.modo) p.push(`${f.modo.saidaAltura}p · ${Math.round(f.modo.fps)} fps`);
+    const q = (NA.qualidades || []).find((x) => x.id === f.ajustes.qualidade);
+    if (q) p.push(q.nome.replace(/ \(.*\)/, ''));
+    p.push(f.temSom ? (f.ajustes.som ? 'com som' : 'som desligado') : 'sem som');
+    if (f.assistindo) p.push(f.assistindo === 1 ? '1 assistindo' : f.assistindo + ' assistindo');
+    return p.join(' · ');
+  };
+  let NA = { fontes: [] }; // última lista do servidor
+
+  async function desenharNoAr(el, silencioso) {
+    if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no Umbrel…</div>';
+    let j;
+    try { j = await api('/api/aovivo'); }
+    catch (e) { if (!silencioso) el.innerHTML = `<div class="vazio"><p>Não deu para falar com o Umbrel.</p><p class="fraco">${h(e.message)}</p></div>`; return agendar(el); }
+    if (!document.body.contains(el) || sub !== 'ar') return;
+    NA = j;
+    const assinatura = JSON.stringify(j);
+    if (silencioso && assinatura === ultimaLista) return agendar(el);
+    if (silencioso && $('.modal')) return agendar(el); // não mexe na tela com uma janela aberta
+    ultimaLista = assinatura;
+    if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo Umbrel não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
+    else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no Umbrel.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p></div>`;
+    else el.innerHTML = `<div class="fontesAr">${j.fontes.map((f) => `<div class="caixaAo fonteAr">
+        <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
+        <p class="fraco">${h(descricaoFonte(f))}</p>
+        <div class="linha"><button class="b p" data-ver="${h(f.id)}">Assistir</button><button class="b" data-nome="${h(f.id)}">Renomear</button><button class="b" data-qual="${h(f.id)}">Qualidade</button></div>
+      </div>`).join('')}<p class="fraco" style="text-align:center;font-size:13px">Os nomes e a qualidade das placas do Umbrel são os mesmos em todos os seus aparelhos.</p></div>`;
+    const achar = (id) => NA.fontes.find((f) => f.id === id);
+    el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => abrirNoAr(achar(b.dataset.ver)));
+    el.querySelectorAll('[data-nome]').forEach((b) => b.onclick = () => renomearAr(achar(b.dataset.nome), () => desenharNoAr(el, true)));
+    el.querySelectorAll('[data-qual]').forEach((b) => b.onclick = () => qualidadeAr(achar(b.dataset.qual), () => desenharNoAr(el, true)));
+    agendar(el);
+  }
+  function agendar(el) {
+    clearTimeout(timerLista);
+    timerLista = setTimeout(() => { if (sub === 'ar' && !V && document.body.contains(el)) desenharNoAr(el, true); }, 5000);
+  }
+
+  function renomearAr(f, depois) {
+    if (!f) return;
+    renomear(f.nomeOriginal, f.nome, 'O nome vale para todos os seus aparelhos.', async (nome) => {
+      try { await api('/api/aovivo/' + f.id, 'PATCH', { nome }); ultimaLista = ''; depois?.(); }
+      catch (e) { aviso(e.message); }
+    });
+  }
+
+  function qualidadeAr(f, depois) {
+    if (!f) return;
+    const aj = { ...f.ajustes };
+    const quadros = [30, ...(f.maxF >= 50 ? [60] : [])];
+    const montar = (cx) => {
+      cx.querySelector('#qualAr').innerHTML = (NA.qualidades || []).map((q) => `<button class="chip ${q.id === aj.qualidade ? 'on' : ''}" data-q="${q.id}">${h(q.nome)}</button>`).join('');
+      cx.querySelector('#fpsAr').innerHTML = quadros.map((n) => `<button class="chip ${n === aj.fps ? 'on' : ''}" data-f="${n}">${n}</button>`).join('');
+      cx.querySelector('#somAr').innerHTML = f.temSom ? [true, false].map((v) => `<button class="chip ${v === aj.som ? 'on' : ''}" data-s="${v}">${v ? 'Ligado' : 'Desligado'}</button>`).join('') : '<span class="fraco">Esta placa não tem som.</span>';
+      cx.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { aj.qualidade = b.dataset.q; montar(cx); });
+      cx.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { aj.fps = Number(b.dataset.f); montar(cx); });
+      cx.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { aj.som = b.dataset.s === 'true'; montar(cx); });
+    };
+    janela(`<h2>Qualidade · ${h(f.nome)}</h2>
+      <div class="campo"><span>Imagem</span><div id="qualAr"></div></div>
+      <div class="campo"><span>Quadros por segundo</span><div id="fpsAr"></div></div>
+      <div class="campo"><span>Som</span><div id="somAr"></div></div>
+      <p class="fraco" style="font-size:13px">Vale para todos os seus aparelhos. Quem estiver assistindo reconecta sozinho. Longe de casa (internet do celular), a Leve ou a Média travam menos.</p>
+      <div class="acoes"><button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Salvar</button></div>`, (cx, fecharJ) => {
+      montar(cx);
+      cx.querySelector('[data-fechar]').onclick = fecharJ;
+      cx.querySelector('[data-ok]').onclick = async () => {
+        fecharJ();
+        try { const r = await api('/api/aovivo/' + f.id, 'PATCH', aj); Object.assign(f, r); ultimaLista = ''; depois?.(r); }
+        catch (e) { aviso(e.message); }
+      };
+    });
+  }
+
+  function abrirNoAr(f) {
+    if (!f) return;
+    fechar();
+    const el = document.createElement('div');
+    el.id = 'player';
+    el.innerHTML = `<video playsinline autoplay></video>
+      <div class="barraTopo">
+        <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div class="t"><span id="nomeAr">${h(f.nome)}</span> <span class="fraco" id="modoAtual">· No Ar</span></div>
+        <button class="pilula" id="somAo">Som</button>
+        <button class="pilula" id="faixasAo">Faixas</button>
+        <button class="pilula" id="qualAo">Qualidade</button>
+        <button class="pilula" id="telaAo">Tela cheia</button>
+      </div>
+      <div class="estado" id="estado">Conectando ao Umbrel…</div>`;
+    document.body.appendChild(el);
+    const video = $('video', el);
+    // toca logo, ainda no toque do botão: assim o iPhone/iPad deixa sair o som quando a imagem chegar
+    video.play().catch(() => {});
+    V = { el, video, cfg: { id: f.id, nome: f.nome }, stream: null, mudo: !!salvo('mudoAr', false), corte: NoAr.recorte(video, el), fonte: f };
+    video.muted = V.mudo;
+    ligarFaixas();
+    const est = (m) => { let e = $('#estado', el); if (!m) { e?.remove(); return; } if (!e) { e = document.createElement('div'); e.className = 'estado'; e.id = 'estado'; el.appendChild(e); } e.textContent = m; };
+    const botaoSom = () => { const b = $('#somAo', el); b.hidden = !(f.temSom && f.ajustes.som); b.textContent = V.mudo ? 'Som: não' : 'Som: sim'; };
+    const modo = () => { const w = video.videoWidth, hh = video.videoHeight; $('#modoAtual', el).textContent = w ? `· No Ar · ${w}×${hh}${f.modo ? ' · ' + Math.round(f.modo.fps) + ' fps' : ''}` : '· No Ar'; };
+    botaoSom();
+    video.addEventListener('resize', modo);
+    V.conexao = NoAr.conectar(video, f.id, {
+      aoEstado: est,
+      aoTocar: modo,
+      // o sistema não deixou tocar com som sem um toque: toca mudo e pede um toque
+      aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); if (!V.mudo) est('Toque na tela para ouvir'); const t = () => { video.muted = V.mudo; est(null); el.removeEventListener('pointerdown', t); }; el.addEventListener('pointerdown', t); },
+      aoSair: () => { fechar(); telaEntrada(); },
+    });
+    $('#voltarAo', el).onclick = () => { fechar(); desenhar(); };
+    $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen?.() || video.webkitEnterFullscreen?.());
+    $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; salvar('mudoAr', V.mudo); botaoSom(); };
+    $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
+    video.ondblclick = () => $('#telaAo', el).click();
+    let quieto;
+    const acordar = () => { el.classList.remove('quieto'); clearTimeout(quieto); quieto = setTimeout(() => el.classList.add('quieto'), 3000); };
+    el.addEventListener('mousemove', acordar); el.addEventListener('touchstart', acordar, { passive: true });
+    acordar();
+  }
+
+  // ---------- tela ao vivo (Na Mão) ----------
   const restricoesVideo = (id, m) => ({
     deviceId: { exact: id },
     ...(m ? { width: { exact: m.w }, height: { exact: m.h }, frameRate: { ideal: m.fps } } : { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }),
@@ -201,13 +371,15 @@ const AoVivo = (() => {
         <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="t">${h(cfg.nome)} <span class="fraco" id="modoAtual"></span></div>
         <button class="pilula" id="somAo">Som</button>
+        <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="resAo">Resolução</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
       </div>
       <div class="estado" id="estado">Abrindo a placa de captura…</div>`;
     document.body.appendChild(el);
     const video = $('video', el);
-    V = { el, video, cfg, stream: null, mudo: false };
+    V = { el, video, cfg, stream: null, mudo: false, corte: NoAr.recorte(video, el) };
+    ligarFaixas();
     $('#voltarAo', el).onclick = () => { fechar(); desenhar(); };
     $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.();
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; atualizarBotoes(); };
@@ -252,8 +424,16 @@ const AoVivo = (() => {
     }
   }
 
+  // faixas pretas da fonte: cortar (padrão) ou manter; vale para Na Mão e No Ar
+  function ligarFaixas() {
+    const b = $('#faixasAo', V.el);
+    const mostrar = () => { b.textContent = salvo('recorte', true) ? 'Faixas: cortar' : 'Faixas: manter'; V.corte.ligar(salvo('recorte', true)); };
+    b.onclick = () => { salvar('recorte', !salvo('recorte', true)); mostrar(); };
+    mostrar();
+  }
+
   function atualizarBotoes() {
-    if (!V) return;
+    if (!V || !V.stream) return;
     const temSom = !!V.stream?.getAudioTracks().length;
     const b = $('#somAo', V.el);
     b.hidden = !temSom;
@@ -285,6 +465,8 @@ const AoVivo = (() => {
 
   function fechar() {
     if (!V) return;
+    V.corte?.parar();
+    V.conexao?.fechar();
     parar(V.stream);
     V.video.srcObject = null;
     V.el.remove();
@@ -294,7 +476,7 @@ const AoVivo = (() => {
 
   // placa ligada ou desligada com a aba aberta: atualiza a lista
   if (navigator.mediaDevices?.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => {
-    if (typeof aba !== 'undefined' && aba === 'aovivo' && !V && !detectando) { const el = $('#lista'); if (el) desenharAba(el); }
+    if (typeof aba !== 'undefined' && aba === 'aovivo' && sub === 'mao' && !V && !detectando) { const el = $('#subAo'); if (el) desenharNaMao(el); }
   });
   document.addEventListener('keydown', (e) => {
     if (!V || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;

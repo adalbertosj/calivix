@@ -292,8 +292,8 @@ public class Inicio extends Activity {
         c.setSelected(sel);
         if (sel) c.setTextColor(0xff1a1205);
         c.setOnClickListener(v -> {
-            // Ao vivo abre a tela da placa de captura (não é uma lista de vídeos)
-            if (AO_VIVO.equals(id)) { startActivity(new Intent(this, AoVivo.class)); return; }
+            // Ao vivo abre a tela das placas de captura (não é uma lista de vídeos)
+            if (AO_VIVO.equals(id)) { startActivity(new Intent(this, CentralAoVivo.class)); return; }
             if (PASTAS.equals(id) && PASTAS.equals(aba)) { pastaBib = null; pastaCaminho = ""; }
             aba = id; Ajustes.aba(this, id);
             if (!busca.isEmpty()) campoBusca.setText("");
@@ -312,7 +312,7 @@ public class Inicio extends Activity {
         chip(TODOS, "Todos");
         chip(PASTAS, "Pastas");
         for (Api.Categoria c : cat.categorias) chip(c.id, c.nome);
-        if (getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) chip(AO_VIVO, "Ao vivo");
+        chip(AO_VIVO, "Ao vivo"); // Na Mão (placa nesta box) e No Ar (placas do Umbrel)
 
         List<Item> itens = new ArrayList<>();
         if (!busca.isEmpty()) {

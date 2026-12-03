@@ -9,7 +9,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   server:
-    image: ghcr.io/adalbertosj/calivix-play-server:0.3.1
+    image: ghcr.io/adalbertosj/calivix-play-server:0.4.0
     restart: on-failure
     stop_grace_period: 10s
     environment:
@@ -20,6 +20,9 @@ services:
       # Streaming direto para os aparelhos da Tailnet e da rede de casa (sem passar pelo proxy do Umbrel).
       # A Endoscope Ponte também usa a 8798, mas ela é feita para outro servidor (perto da torre de endoscopia).
       - 8798:8798
+    extra_hosts:
+      # Ao vivo › No Ar: o servidor fala com o transmissor (go2rtc), que fica na rede do próprio Umbrel
+      - "host.docker.internal:host-gateway"
     devices:
       # Placa de vídeo: versões mais leves dos vídeos sem pesar no processador.
       - /dev/dri:/dev/dri
@@ -34,3 +37,19 @@ services:
       - ${UMBREL_ROOT}/home:/midia/arquivos:ro
       - ${UMBREL_ROOT}/external:/midia/discos:ro,rslave
       - ${UMBREL_ROOT}/network:/midia/rede:ro,rslave
+
+  # Ao vivo › No Ar: lê as placas de captura ligadas no USB do Umbrel e transmite por WebRTC (porta 8558).
+  # Fica na rede do próprio Umbrel para a imagem chegar direto aos aparelhos (rede de casa e Tailnet).
+  # O servidor do Calivix Play escreve a configuração (data/go2rtc) e diz qual placa vai em cada vaga;
+  # o ffmpeg de uma placa só roda enquanto alguém está assistindo.
+  go2rtc:
+    image: alexxit/go2rtc:1.9.14
+    restart: on-failure
+    network_mode: host
+    privileged: true
+    stop_grace_period: 5s
+    # espera o servidor escrever a configuração (na primeira instalação)
+    command: ["sh", "-c", "while [ ! -s /config/go2rtc.yaml ]; do sleep 1; done; exec go2rtc -config /config/go2rtc.yaml"]
+    volumes:
+      - ${APP_DATA_DIR}/data/go2rtc:/config
+      - /dev:/dev

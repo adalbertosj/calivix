@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>No Ar · Calivix Play</title>
+<!-- Página que a box abre dentro do app dela para mostrar uma placa ligada no Umbrel (aba Ao vivo › No Ar).
+     ?fonte=<id>&t=<token>&mudo=1&recorte=0 — os botões ficam no app da box, que chama window.calivix.* -->
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font:17px system-ui,sans-serif}
+#caixa{position:fixed;inset:0;overflow:hidden}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#estado{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;border-radius:12px;padding:12px 18px;text-align:center;white-space:pre-line;max-width:80vw}
+#estado:empty{display:none}
+</style>
+</head>
+<body>
+<div id="caixa"><video playsinline autoplay></video></div>
+<div id="estado"></div>
+<script src="noar.js"></script>
+<script>
+'use strict';
+const q = new URLSearchParams(location.search);
+const video = document.querySelector('video');
+const box = window.CalivixBox || null; // ponte com o app da box (Android)
+video.muted = q.get('mudo') === '1';
+const estado = (m) => {
+  document.getElementById('estado').textContent = m || '';
+  try { box?.estado(m || ''); } catch {}
+};
+const corte = NoAr.recorte(video, document.getElementById('caixa'));
+corte.ligar(q.get('recorte') !== '0');
+const conexao = NoAr.conectar(video, q.get('fonte'), {
+  token: q.get('t'),
+  aoEstado: estado,
+  aoTocar: () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} },
+  aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); },
+});
+video.addEventListener('resize', () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} });
+// chamados pelo app da box
+window.calivix = {
+  som(ligado) { video.muted = !ligado; if (ligado) video.play().catch(() => {}); },
+  recorte(ligado) { corte.ligar(!!ligado); },
+  religar() { conexao.religar(); },
+  fechar() { conexao.fechar(); },
+};
+</script>
+</body>
+</html>
