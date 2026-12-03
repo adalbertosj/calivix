@@ -311,6 +311,7 @@ const AoVivo = (() => {
   function abrirNoAr(f) {
     if (!f) return;
     fechar();
+    if (typeof pararPlayer === 'function') pararPlayer();
     const el = document.createElement('div');
     el.id = 'player';
     el.innerHTML = `<video playsinline autoplay></video>
@@ -320,6 +321,7 @@ const AoVivo = (() => {
         <button class="pilula" id="somAo">Som</button>
         <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="qualAo">Qualidade</button>
+        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
       </div>
       <div class="estado" id="estado">Conectando ao Umbrel…</div>`;
@@ -330,6 +332,7 @@ const AoVivo = (() => {
     V = { el, video, cfg: { id: f.id, nome: f.nome }, stream: null, mudo: !!salvo('mudoAr', false), corte: NoAr.recorte(video, el), fonte: f };
     video.muted = V.mudo;
     ligarFaixas();
+    V.mini = miniatura(el, video);
     const est = (m) => { let e = $('#estado', el); if (!m) { e?.remove(); return; } if (!e) { e = document.createElement('div'); e.className = 'estado'; e.id = 'estado'; el.appendChild(e); } e.textContent = m; };
     const botaoSom = () => { const b = $('#somAo', el); b.hidden = !(f.temSom && f.ajustes.som); b.textContent = V.mudo ? 'Som: não' : 'Som: sim'; };
     const modo = () => { const w = video.videoWidth, hh = video.videoHeight; $('#modoAtual', el).textContent = w ? `· No Ar · ${w}×${hh}${f.modo ? ' · ' + Math.round(f.modo.fps) + ' fps' : ''}` : '· No Ar'; };
@@ -342,7 +345,7 @@ const AoVivo = (() => {
       aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); if (!V.mudo) est('Toque na tela para ouvir'); const t = () => { video.muted = V.mudo; est(null); el.removeEventListener('pointerdown', t); }; el.addEventListener('pointerdown', t); },
       aoSair: () => { fechar(); telaEntrada(); },
     });
-    $('#voltarAo', el).onclick = () => { fechar(); desenhar(); };
+    $('#voltarAo', el).onclick = () => { if (V?.mini?.voltar()) desenhar(); else { fechar(); desenhar(); } };
     $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen?.() || video.webkitEnterFullscreen?.());
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; salvar('mudoAr', V.mudo); botaoSom(); };
     $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
@@ -364,6 +367,7 @@ const AoVivo = (() => {
 
   async function abrir(cfg) {
     fechar();
+    if (typeof pararPlayer === 'function') pararPlayer();
     const el = document.createElement('div');
     el.id = 'player';
     el.innerHTML = `<video playsinline autoplay></video>
@@ -373,6 +377,7 @@ const AoVivo = (() => {
         <button class="pilula" id="somAo">Som</button>
         <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="resAo">Resolução</button>
+        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
       </div>
       <div class="estado" id="estado">Abrindo a placa de captura…</div>`;
@@ -380,7 +385,8 @@ const AoVivo = (() => {
     const video = $('video', el);
     V = { el, video, cfg, stream: null, mudo: false, corte: NoAr.recorte(video, el) };
     ligarFaixas();
-    $('#voltarAo', el).onclick = () => { fechar(); desenhar(); };
+    V.mini = miniatura(el, video);
+    $('#voltarAo', el).onclick = () => { if (V?.mini?.voltar()) desenhar(); else { fechar(); desenhar(); } };
     $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.();
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; atualizarBotoes(); };
     $('#resAo', el).onclick = menuResolucao;
@@ -463,8 +469,14 @@ const AoVivo = (() => {
     });
   }
 
+  // miniatura (picture-in-picture); fechada no X com o player escondido, fecha o Ao vivo de vez
+  function miniatura(el, video) {
+    return Miniatura.preparar(el, video, $('#miniAo', el), { fechar: () => { if (V?.el === el) fechar(); }, aviso });
+  }
+
   function fechar() {
     if (!V) return;
+    Miniatura.sair(V.video);
     V.corte?.parar();
     V.conexao?.fechar();
     parar(V.stream);
@@ -479,7 +491,7 @@ const AoVivo = (() => {
     if (typeof aba !== 'undefined' && aba === 'aovivo' && sub === 'mao' && !V && !detectando) { const el = $('#subAo'); if (el) desenharNaMao(el); }
   });
   document.addEventListener('keydown', (e) => {
-    if (!V || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+    if (!V || V.el.classList.contains('escondido') || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
     if (e.key === 'Escape' && !document.fullscreenElement && !$('.modal')) { fechar(); desenhar(); }
     else if (e.key === 'f') $('#telaAo', V.el)?.click();
     else if (e.key === 'm') $('#somAo', V.el)?.click();

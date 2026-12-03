@@ -93,6 +93,8 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .fonteAr h2{margin:0;font-size:18px}.fonteAr p{margin:6px 0 12px}
 .nomeAr{display:flex;align-items:center;gap:10px}.ponto{width:10px;height:10px;border-radius:50%;background:var(--linha);flex:none}.ponto.on{background:#e5484d;box-shadow:0 0 8px #e5484d}
 #player{overflow:hidden}
+/* miniatura aberta e o app em uso: o player fica fora da vista, o vídeo segue na janelinha */
+#player.escondido{inset:auto;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #player .t .fraco{font-weight:400}
 video::cue{font-size:var(--legenda,1em);background:#000a}
 </style>
@@ -100,6 +102,7 @@ video::cue{font-size:var(--legenda,1em);background:#000a}
 <body>
 <div id="app"></div>
 <script src="vendor/hls.light.min.js"></script>
+<script src="miniatura.js"></script>
 <script src="noar.js"></script>
 <script src="aovivo.js"></script>
 <script src="app.js"></script>

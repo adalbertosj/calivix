@@ -34,14 +34,14 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".Player" android:exported="false" android:theme="@style/Tema.Video"
+        <activity android:name=".Player" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:exported="false" android:theme="@style/Tema.Video"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
              />
-        <activity android:name=".AoVivo" android:exported="false" android:theme="@style/Tema.Video"
+        <activity android:name=".AoVivo" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:exported="false" android:theme="@style/Tema.Video"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode" />
         <activity android:name=".CentralAoVivo" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
-        <activity android:name=".NoAr" android:exported="false" android:theme="@style/Tema.Video"
+        <activity android:name=".NoAr" android:supportsPictureInPicture="true" android:resizeableActivity="true" android:exported="false" android:theme="@style/Tema.Video"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode" />
         <receiver android:name=".Atualizador$Resultado" android:exported="false" />
     </application>

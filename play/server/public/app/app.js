@@ -234,7 +234,7 @@ function desenharAgora() {
 }
 
 setInterval(async () => {
-  if (!cat || document.hidden || $('#player')) return;
+  if (!cat || document.hidden || $('#player:not(.escondido)')) return;
   try { prog = await api('/api/progresso'); desenharAgora(); } catch {}
 }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cat && !$('#player')) carregarCatalogo().catch(() => {}); });
@@ -408,6 +408,7 @@ async function abrirPlayer(v, inicio = 0) {
       <div class="t">${h(v.titulo)}</div>
       ${v.legendas.length ? '<button class="pilula" id="cc">Legendas</button>' : ''}
       <button class="pilula" id="qual">…</button>
+      <button class="pilula" id="mini" title="Miniatura: o vídeo continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
     </div>
     <div class="estado" id="estado">Preparando…</div>`;
   document.body.appendChild(el);
@@ -426,7 +427,9 @@ async function abrirPlayer(v, inicio = 0) {
   setTimeout(() => ligarLegenda(pref.get('legendas', true) && v.legendas.length ? 0 : -1), 50);
   $('#cc', el)?.addEventListener('click', () => { const n = P.legenda + 1 >= video.textTracks.length ? -1 : P.legenda + 1; ligarLegenda(n); });
 
-  $('#voltar', el).onclick = fecharPlayer;
+  // miniatura: com ela aberta, Voltar só esconde o player e o vídeo segue na janelinha
+  P.mini = Miniatura.preparar(el, video, $('#mini', el), { fechar: () => { if (P?.el === el) fecharPlayer(); }, aviso });
+  $('#voltar', el).onclick = () => { if (P.mini.voltar()) desenhar(); else fecharPlayer(); };
   $('#qual', el).onclick = menuQualidade;
 
   // barra de cima some quando o vídeo está tocando e ninguém mexe
@@ -559,6 +562,7 @@ function pararPlayer() {
   salvarProgresso();
   clearTimeout(P.timerEspera);
   if (P.hls) P.hls.destroy();
+  Miniatura.sair(P.video);
   P.video.pause();
   P.video.removeAttribute('src');
   P.video.load();
@@ -570,7 +574,7 @@ function fecharPlayer() { pararPlayer(); desenhar(); }
 
 window.addEventListener('pagehide', () => salvarProgresso());
 document.addEventListener('keydown', (e) => {
-  if (!P || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (!P || P.el.classList.contains('escondido') || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
   const v = P.video;
   if (e.key === 'Escape' && !document.fullscreenElement && !$('.modal')) fecharPlayer();
   else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); v.paused ? v.play() : v.pause(); }

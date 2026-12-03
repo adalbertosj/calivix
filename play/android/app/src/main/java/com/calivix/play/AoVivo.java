@@ -140,6 +140,12 @@ public class AoVivo extends Activity {
         botaoRes = pilula("Resolução");
         botaoRes.setOnClickListener(v -> menuResolucao());
         topo.addView(botaoRes);
+        TextView botaoMini = pilula("Miniatura");
+        botaoMini.setOnClickListener(v -> Miniatura.entrar(this, 0, 0));
+        LinearLayout.LayoutParams lpMini = new LinearLayout.LayoutParams(-2, -2);
+        lpMini.leftMargin = dp(8);
+        topo.addView(botaoMini, lpMini);
+        Miniatura.botao(this, botaoMini);
         barra = topo;
         raiz.addView(topo, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
@@ -180,9 +186,32 @@ public class AoVivo extends Activity {
         }
     };
 
+
+    // ---------- miniatura (picture-in-picture) ----------
+    private boolean mini, parado;
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean em, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(em, c);
+        mini = em;
+        if (em) { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
+        else if (parado) finish(); // fechou a miniatura no X
+    }
+
+    /** Home com a placa aberta: vai para a miniatura, como no YouTube. */
+    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (uvc != null) Miniatura.entrar(this, 0, 0); }
+
+    /** Aberto de novo pela miniatura, sem a lista por baixo: voltar leva ao catálogo em vez de fechar o app. */
+    @Override
+    public void finish() {
+        if (isTaskRoot() && !mini && !parado) startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        super.finish();
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
+        parado = false;
         IntentFilter f = new IntentFilter();
         f.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
@@ -202,6 +231,8 @@ public class AoVivo extends Activity {
         fecharMonitores();
         fechar();
         super.onStop();
+        parado = true;
+        if (mini) finish(); // miniatura fechada
     }
 
     private void abrir() {

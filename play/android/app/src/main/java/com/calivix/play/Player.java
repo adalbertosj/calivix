@@ -115,7 +115,7 @@ public class Player extends Activity {
      */
     @Override
     public void finish() {
-        if (isTaskRoot()) startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        if (isTaskRoot() && !mini && !parado) startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
         super.finish();
     }
 
@@ -174,7 +174,9 @@ public class Player extends Activity {
         btQualidade = botao("Qualidade"); btQualidade.setOnClickListener(v -> menuQualidade());
         btLegenda = botao("Legendas"); btLegenda.setOnClickListener(v -> menuLegendas());
         btMoldura = botao("Moldura"); btMoldura.setOnClickListener(v -> alternarMoldura());
+        TextView btMini = botao("Miniatura"); btMini.setOnClickListener(v -> entrarMini()); Miniatura.botao(this, btMini);
         topo.addView(btQualidade); topo.addView(espaco()); topo.addView(btLegenda); topo.addView(espaco()); topo.addView(btMoldura);
+        if (btMini.getVisibility() == View.VISIBLE) { topo.addView(espaco()); topo.addView(btMini); }
         c.addView(topo);
 
         View meio = new View(this);
@@ -651,13 +653,38 @@ public class Player extends Activity {
 
     // ---------- ciclo de vida ----------
 
-    @Override protected void onStart() { super.onStart(); getSystemService(DisplayManager.class).registerDisplayListener(aoMudarTelas, h); }
+
+    // ---------- miniatura (picture-in-picture) ----------
+    private boolean mini, parado;
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean em, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(em, c);
+        mini = em;
+        if (em) { h.removeCallbacks(esconder); controles.setVisibility(View.GONE); aviso.setVisibility(View.GONE); }
+        else if (parado) finish(); // fechou a miniatura no X
+        // a legenda acompanha o tamanho novo da imagem (pequena na miniatura)
+        h.postDelayed(() -> { if (txtLegenda.getVisibility() == View.VISIBLE) aplicarLegenda(txtLegenda, txtLegenda.getText().toString(), telaPrincipal.h); }, 400);
+    }
+
+    private void entrarMini() {
+        VideoSize s = player != null ? player.getVideoSize() : null;
+        if (s != null && s.width > 0) Miniatura.entrar(this, Math.round(s.width * s.pixelWidthHeightRatio), s.height);
+        else Miniatura.entrar(this, 0, 0);
+    }
+
+    /** Home com o vídeo tocando: vai para a miniatura, como no YouTube. */
+    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (player != null && player.isPlaying()) entrarMini(); }
+
+    @Override protected void onStart() { super.onStart(); parado = false; getSystemService(DisplayManager.class).registerDisplayListener(aoMudarTelas, h); }
 
     @Override protected void onStop() {
         super.onStop();
         getSystemService(DisplayManager.class).unregisterDisplayListener(aoMudarTelas);
         salvarProgresso();
         if (player != null) player.pause();
+        parado = true;
+        if (mini) finish(); // miniatura fechada
     }
 
     @Override protected void onDestroy() {

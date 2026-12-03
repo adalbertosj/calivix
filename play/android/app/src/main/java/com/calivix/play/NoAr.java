@@ -126,6 +126,12 @@ public class NoAr extends Activity {
         TextView qual = pilula("Qualidade");
         qual.setOnClickListener(v -> abrirQualidade());
         topo.addView(qual);
+        TextView botaoMini = pilula("Miniatura");
+        botaoMini.setOnClickListener(v -> Miniatura.entrar(this, imgW, imgH));
+        LinearLayout.LayoutParams lpMini = new LinearLayout.LayoutParams(-2, -2);
+        lpMini.leftMargin = dp(8);
+        topo.addView(botaoMini, lpMini);
+        Miniatura.botao(this, botaoMini);
         barra = topo;
         raiz.addView(topo, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
@@ -167,15 +173,40 @@ public class NoAr extends Activity {
         @JavascriptInterface public void estado(String m) { h.post(() -> avisar(m)); }
         @JavascriptInterface public void tocando(int w, int hh) {
             h.post(() -> {
+                imgW = w; imgH = hh;
                 JSONObject modo = dados.optJSONObject("modo");
                 titulo.setText(nome + " · No Ar · " + w + "×" + hh + (modo != null ? " · " + Math.round(modo.optDouble("fps")) + " fps" : ""));
             });
         }
     }
 
+
+    // ---------- miniatura (picture-in-picture) ----------
+    private boolean mini, parado;
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean em, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(em, c);
+        mini = em;
+        if (em) { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
+        else if (parado) finish(); // fechou a miniatura no X
+    }
+    private int imgW, imgH; // tamanho da imagem que chega (proporção da miniatura)
+
+    /** Home com a imagem chegando: vai para a miniatura, como no YouTube. */
+    @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (imgW > 0) Miniatura.entrar(this, imgW, imgH); }
+
+    /** Aberto de novo pela miniatura, sem a lista por baixo: voltar leva ao catálogo em vez de fechar o app. */
+    @Override
+    public void finish() {
+        if (isTaskRoot() && !mini && !parado) startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        super.finish();
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
+        parado = false;
         aberto = true;
         web.loadUrl(endereco(this, fonte, !somLigado, faixas));
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(aoMudarTelas, h);
@@ -191,7 +222,10 @@ public class NoAr extends Activity {
         // fecha a conexão (o servidor desliga a placa quando ninguém mais está vendo)
         web.evaluateJavascript("window.calivix && calivix.fechar()", null);
         web.loadUrl("about:blank");
+        imgW = imgH = 0;
         super.onStop();
+        parado = true;
+        if (mini) finish(); // miniatura fechada
     }
 
     @Override
