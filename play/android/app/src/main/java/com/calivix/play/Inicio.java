@@ -39,7 +39,7 @@ import java.util.TreeMap;
 
 /** Tela inicial: entrar no servidor e navegar pelos vídeos (continuar, todos, pastas e categorias). */
 public class Inicio extends Activity {
-    private static final String CONTINUAR = "continuar", TODOS = "todos", PASTAS = "pastas";
+    private static final String CONTINUAR = "continuar", TODOS = "todos", PASTAS = "pastas", AO_VIVO = "aovivo";
 
     private Api.Catalogo cat;
     private String aba = "";
@@ -292,6 +292,8 @@ public class Inicio extends Activity {
         c.setSelected(sel);
         if (sel) c.setTextColor(0xff1a1205);
         c.setOnClickListener(v -> {
+            // Ao vivo abre a tela da placa de captura (não é uma lista de vídeos)
+            if (AO_VIVO.equals(id)) { startActivity(new Intent(this, AoVivo.class)); return; }
             if (PASTAS.equals(id) && PASTAS.equals(aba)) { pastaBib = null; pastaCaminho = ""; }
             aba = id; Ajustes.aba(this, id);
             if (!busca.isEmpty()) campoBusca.setText("");
@@ -310,6 +312,7 @@ public class Inicio extends Activity {
         chip(TODOS, "Todos");
         chip(PASTAS, "Pastas");
         for (Api.Categoria c : cat.categorias) chip(c.id, c.nome);
+        if (getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) chip(AO_VIVO, "Ao vivo");
 
         List<Item> itens = new ArrayList<>();
         if (!busca.isEmpty()) {

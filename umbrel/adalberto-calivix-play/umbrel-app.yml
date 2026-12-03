@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix Play
-version: "0.3.0"
+version: "0.3.1"
 tagline: Seus vídeos, do seu servidor para todas as telas
 description: >-
   Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
@@ -26,8 +26,8 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Nova aba Ao vivo: mostra a imagem e o som de uma placa de captura USB ligada ao Mac, ao Windows ou ao iPad, com escolha da resolução e dos quadros por segundo que a placa oferece.
-  Os apps passam a usar o endereço https da Tailnet. Todos os apps e o servidor agora têm o mesmo número de versão.
+  Ao vivo na box do carro: a imagem e o som da placa de captura USB ligada direto na box, com a resolução escolhida sozinha pela tela do carro, as faixas pretas da fonte cortadas e a imagem também nos monitores extras.
+  O som volta sozinho depois de uma ligação. Todos os apps e o servidor seguem com o mesmo número de versão.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

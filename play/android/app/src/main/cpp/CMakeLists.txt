@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(calivixplay C)
+# som da placa de captura USB (transferências isócronas pelo usbdevfs)
+add_library(somusb SHARED som_usb.c)
+target_link_libraries(somusb log)
