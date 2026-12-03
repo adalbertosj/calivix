@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix
 category: automation
 name: Calivix
-version: "1.0.10"
+version: "1.0.11"
 tagline: Ajuste fino para suas TVs Android e Google TV
 description: >-
   Calivix guarda os perfis das suas TVs e aplica os ajustes pela rede.
@@ -27,9 +27,9 @@ description: >-
 
   Tudo fica no seu servidor.
 releaseNotes: >-
-  Calivix Carro: nos monitores da saída HDMI, a área do vídeo em tela cheia agora é fixa (16:9 centrada), sem
-  variar com a cena nem cortar as laterais. O espelho dos monitores também liga já na partida, mesmo que a box abra
-  o YouTube antes de reconhecer os monitores.
+  Uma TV ou TV box cadastrada de novo (por exemplo, depois de mudar de endereço IP) não vira mais um segundo
+  cadastro: na primeira leitura, o Calivix reconhece o número de série e junta tudo no cadastro antigo, com o
+  endereço novo, mantendo perfil, tela inicial, papéis de parede e histórico de tarefas.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

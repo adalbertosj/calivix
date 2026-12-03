@@ -71,8 +71,9 @@ export async function tratarMcp(req, res, ctx) {
         const t = novaTarefa({ tvId: tv.id, titulo: 'Leitura inicial', acoes: [{ tipo: 'sondar' }, { tipo: 'inventario' }, { tipo: 'captura' }], criadaPor: 'claude' });
         await tentarNoServidor(t);
         for (let i = 0; i < 300 && t.status === 'executando'; i++) await new Promise((r) => setTimeout(r, 500));
-        const cad = db.tvs[tv.id];
-        return texto({ tvId: tv.id, nome: cad.nome, ip: cad.ip, porta: cad.porta, leitura: { tarefa: t.id, status: t.status, erro: t.erro, log: t.log.slice(-15).map((l) => l.l) },
+        // se a leitura mostrou que é uma TV já cadastrada (mesmo número de série), o cadastro antigo é que fica
+        const cad = db.tvs[tv.id] || db.tvs[tv.juntadaA] || tv;
+        return texto({ tvId: cad.id, nome: cad.nome, juntadaAoCadastroExistente: cad.id !== tv.id || undefined, ip: cad.ip, porta: cad.porta, leitura: { tarefa: t.id, status: t.status, erro: t.erro, log: t.log.slice(-15).map((l) => l.l) },
           modelo: cad.sondagem ? `${cad.sondagem.fabricante} ${cad.sondagem.modelo} (${cad.sondagem.plataforma}), Android ${cad.sondagem.android}` : null,
           observacao: t.status === 'pendente' ? 'O servidor não alcança esta TV agora; a leitura fica guardada para um aparelho na rede dela.' : undefined });
       }

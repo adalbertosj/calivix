@@ -102,9 +102,14 @@ function resumir(r) {
 
 // Aplica o relato de um executor (servidor ou aparelho) ao perfil da TV.
 function aplicarRelato(tvId, r, quem) {
-  const t = db.tvs[tvId];
+  let t = db.tvs[tvId];
   if (!t || !r) return;
-  if (r.sondagem) { t.sondagem = r.sondagem; t.serial ||= r.sondagem.serial; if (r.sondagem.rede) t.rede = r.sondagem.rede; }
+  if (r.sondagem) {
+    t.serial ||= r.sondagem.serial;
+    t = juntarMesmaTv(t);   // a mesma TV cadastrada de novo (ex.: mudou de IP) volta a ser uma só
+    tvId = t.id;
+    t.sondagem = r.sondagem; if (r.sondagem.rede) t.rede = r.sondagem.rede;
+  }
   if (r.inventario) t.inventario = r.inventario;
   if (r.registro) t.registro = r.registro;
   if (r.captura) {
@@ -123,6 +128,29 @@ function aplicarRelato(tvId, r, quem) {
   if (r.restaurar) { t.perfil.desativados = []; t.perfil.launcher = { ...(t.perfil.launcher || {}), instalado: false }; }
   t.visto = agora(); t.vistoPor = quem;
   banco.gravar(); avisar('tvs', { tvId });
+}
+
+// Cadastros com o mesmo número de série são a mesma TV: fica o mais antigo (com perfil, registro e
+// histórico) com o endereço de quem acabou de ser lido; os outros somem e as tarefas deles passam para ele.
+// Quem segura o objeto removido acha o que ficou em .juntadaA.
+function juntarMesmaTv(lida) {
+  if (!lida.serial) return lida;
+  const mesmas = Object.values(db.tvs).filter((x) => x.serial === lida.serial)
+    .sort((a, b) => String(a.criadaEm || '').localeCompare(String(b.criadaEm || '')));
+  if (mesmas.length < 2) return lida;
+  const fica = mesmas[0];
+  if (lida !== fica) {
+    Object.assign(fica, { ip: lida.ip, porta: lida.porta, adbTls: lida.adbTls ?? fica.adbTls, tailnetIp: lida.tailnetIp || fica.tailnetIp,
+      castId: fica.castId || lida.castId || '', local: fica.local || lida.local || '' });
+  }
+  for (const sai of mesmas.slice(1)) {
+    for (const tar of db.tarefas) if (tar.tvId === sai.id) tar.tvId = fica.id;
+    fs.rmSync(path.join(DADOS, 'capturas', sai.id + '.png'), { force: true });
+    delete db.tvs[sai.id]; sai.juntadaA = fica.id;
+    console.log(`[tvs] ${sai.nome} (${sai.id}) juntada a ${fica.nome} (${fica.id}): mesmo número de série`);
+  }
+  banco.gravar(); avisar('tvs', { tvId: fica.id });
+  return fica;
 }
 
 // Por onde o servidor alcança a TV agora: { ip, porta } ou null. TV com Tailscale (100.x) vem primeiro.
