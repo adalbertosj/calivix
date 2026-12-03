@@ -180,7 +180,9 @@ export function criarAoVivo({ dados, db, gravar }) {
       filtros.length ? `-vf ${filtros.join(',')}` : '',
       m.fps > fps + 0.5 ? `-r ${fps}` : '',
       `-c:v libx264 -preset superfast -tune zerolatency -profile:v high -level:v 4.2 -pix_fmt yuv420p -g ${g} -keyint_min ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k`,
-      temSom ? '-c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
+      // som com horários contínuos (pela contagem de amostras): lido pelo relógio, cada pacote de 20 ms vinha
+      // marcado entre 17 e 23 ms e o som chegava entrecortado nos aparelhos
+      temSom ? '-af aresample=async=1000:first_pts=0 -c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
       '-f rtsp {output}',
     ];
     return { src: partes.filter(Boolean).join(' '), modo: { w: m.w, h: m.h, fps, formato: m.formato, saidaAltura: Math.min(m.h, m.alvo.altura) } };

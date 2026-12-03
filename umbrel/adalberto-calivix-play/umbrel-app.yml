@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix Play
-version: "0.4.0"
+version: "0.4.1"
 tagline: Seus vídeos, do seu servidor para todas as telas
 description: >-
   Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
@@ -29,9 +29,8 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Ao vivo em duas partes: Na Mão (a placa de captura ligada no próprio aparelho) e No Ar (placas ligadas no USB do Umbrel, transmitidas para todos os seus aparelhos por WebRTC, com atraso baixo).
-  Dê nomes às placas: os da Na Mão ficam no aparelho; os da No Ar, junto com a qualidade, valem para todos os aparelhos.
-  A transmissão só liga a placa enquanto alguém está assistindo.
+  Ao vivo › No Ar: o som das placas ligadas no Umbrel chega contínuo, sem cortes, em todos os aparelhos.
+  Ao vivo em duas partes: Na Mão (placa no próprio aparelho) e No Ar (placas no USB do Umbrel, transmitidas para todos os seus aparelhos com atraso baixo), com nomes para as placas.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
