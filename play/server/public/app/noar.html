@@ -7,7 +7,8 @@
 <!-- Página que a box abre dentro do app dela para mostrar uma placa ligada no Umbrel (aba Ao vivo › No Ar).
      ?fonte=<id>&t=<token>&mudo=1&recorte=0&gl=1 — os botões ficam no app da box, que chama window.calivix.*
      gl=1: a box desenha esta página nas telas dela (a do carro e a dos monitores) com OpenGL; a página só mostra
-     a imagem inteira e avisa o tamanho das faixas pretas (CalivixBox.recorte), e os avisos ficam com a box. -->
+     a imagem inteira e avisa o tamanho das faixas pretas (CalivixBox.recorte), e os avisos ficam com a box.
+     auto=1: qualidade automática pela rede (internet do carro): troca sozinha para versões mais leves da placa. -->
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font:17px system-ui,sans-serif}
 #caixa{position:fixed;inset:0;overflow:hidden}
@@ -35,6 +36,7 @@ const corte = NoAr.recorte(video, document.getElementById('caixa'), gl ? { aoCor
 corte.ligar(q.get('recorte') !== '0');
 const conexao = NoAr.conectar(video, q.get('fonte'), {
   token: q.get('t'),
+  adaptar: q.get('auto') === '1',
   aoEstado: estado,
   aoTocar: () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} },
   aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); },
@@ -45,6 +47,8 @@ window.calivix = {
   som(ligado) { video.muted = !ligado; if (ligado) video.play().catch(() => {}); },
   recorte(ligado) { corte.ligar(!!ligado); },
   religar() { conexao.religar(); },
+  nivel(n) { conexao.nivel(n); }, // diagnóstico: 0 = qualidade escolhida, 1–3 = mais leves
+  get estado() { return { nivel: conexao.nivelAtual, w: video.videoWidth, h: video.videoHeight }; },
   fechar() { conexao.fechar(); },
 };
 </script>

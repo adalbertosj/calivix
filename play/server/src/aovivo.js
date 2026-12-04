@@ -21,6 +21,15 @@ export const QUALIDADES_AO_VIVO = {
   leve: { nome: 'Leve (480p)', altura: 480, kbps: 1000, crf: 26 },
 };
 const PADRAO = { qualidade: 'alta', fps: 30, som: true };
+// Degraus: versões mais leves da mesma placa, para aparelhos com internet fraca (a box do carro, pela rede do
+// celular). Cada degrau é feito a partir da imagem da própria vaga (o go2rtc a entrega pelo RTSP interno), só
+// enquanto alguém assiste a ele; quem assiste à vaga principal não é afetado. Bits em ritmo constante e sem
+// rajadas grandes: numa rede de celular, uma rajada enche a fila e a imagem engasga.
+const DEGRAUS = [
+  { altura: 720, kbps: 1800 },
+  { altura: 480, kbps: 900 },
+  { altura: 360, kbps: 450 },
+];
 // O go2rtc só aceita transmissões com ffmpeg escritas no arquivo de configuração dele. Para não reiniciá-lo a cada
 // placa nova ou troca de qualidade, ele tem vagas fixas: cada vaga roda o comando que o servidor deixa em
 // vagas/<n>.cmd (e para sozinha quando o comando muda; quem estiver assistindo reconecta com o novo).
@@ -47,6 +56,18 @@ while kill -0 $pid 2>/dev/null; do
   [ "$(cksum < "$arq" 2>/dev/null)" = "$antes" ] || { kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; exit 0; }
 done
 wait $pid
+`;
+const SCRIPT_DEGRAU = `#!/bin/sh
+# Gerado pelo Calivix Play: versão mais leve (degrau $2) da placa da vaga $1, feita a partir da imagem da vaga.
+[ -s "/config/vagas/$1.cmd" ] || { echo "Calivix Play: nenhuma placa na vaga $1" >&2; exit 1; }
+case "$2" in
+${DEGRAUS.map((d, i) => `  ${i + 1}) alt=${d.altura}; kb=${d.kbps};;`).join('\n')}
+  *) exit 1;;
+esac
+exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -rtsp_transport tcp -i "rtsp://127.0.0.1:${PORTA_RTSP}/vaga$1" \\
+  -map 0:v -map 0:a? -vf "scale=-2:'min($alt,ih)':flags=bilinear" \\
+  -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -keyint_min 30 -bf 0 \\
+  -b:v \${kb}k -maxrate \${kb}k -bufsize $((kb / 2))k -c:a copy -f rtsp "$3"
 `;
 const PREFERENCIA_FORMATO = ['mjpeg', 'h264', 'yuyv422', 'nv12', 'yuv420p'];
 const ordemFormato = (f) => { const i = PREFERENCIA_FORMATO.indexOf(f); return i < 0 ? 99 : i; };
@@ -85,9 +106,11 @@ export function criarAoVivo({ dados, db, gravar }) {
     '  level: warn',
     'streams:',
     ...Array.from({ length: VAGAS }, (_, i) => `  vaga${i + 1}: "exec:sh /config/vaga.sh ${i + 1} {output}#killsignal=15#killtimeout=4"`),
+    ...Array.from({ length: VAGAS }, (_, i) => DEGRAUS.map((_, k) => `  vaga${i + 1}_${k + 1}: "exec:sh /config/degrau.sh ${i + 1} ${k + 1} {output}#killsignal=15#killtimeout=4"`)).flat(),
     '',
   ].join('\n');
   fs.writeFileSync(path.join(dir, 'vaga.sh'), SCRIPT_VAGA, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'degrau.sh'), SCRIPT_DEGRAU, { mode: 0o755 });
   const dirVagas = path.join(dir, 'vagas');
   fs.mkdirSync(dirVagas, { recursive: true });
   A.vagas ||= {}; // id da placa -> número da vaga
@@ -108,7 +131,9 @@ export function criarAoVivo({ dados, db, gravar }) {
   let cache = { em: 0, fontes: [] };
   async function placas() {
     if (Date.now() - cache.em < 2500) return cache.fontes;
-    const j = await (await g2('/api/v4l2', { espera: 8000 })).json();
+    // sem nenhuma câmera ou placa no Umbrel o go2rtc responde "no sources" (não é erro)
+    let j = { sources: [] };
+    try { j = await (await g2('/api/v4l2', { espera: 8000 })).json(); } catch (e) { if (!/no sources/i.test(e.message)) throw e; }
     const porDisp = new Map();
     for (const s of j.sources || []) {
       const q = new URLSearchParams((s.url || '').split('?')[1] || '');
@@ -205,6 +230,15 @@ export function criarAoVivo({ dados, db, gravar }) {
   }
   const nomeStream = (id) => 'vaga' + A.vagas[id];
 
+  // níveis de uma placa: 0 = a qualidade escolhida; depois os degraus mais leves que ela
+  function niveis(modo, aj) {
+    const alvo = QUALIDADES_AO_VIVO[aj.qualidade] || QUALIDADES_AO_VIVO.alta;
+    const alt = modo?.saidaAltura || alvo.altura;
+    const n = [{ nivel: 0, altura: alt, kbps: alvo.kbps }];
+    DEGRAUS.forEach((d, i) => { if (d.kbps < alvo.kbps * 0.8 && d.altura <= alt) n.push({ nivel: i + 1, altura: d.altura, kbps: d.kbps }); });
+    return n;
+  }
+
   async function streams() {
     try { return await (await g2('/api/streams')).json(); } catch { return {}; }
   }
@@ -266,7 +300,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         try { modo = comando(f).modo; } catch {}
         return {
           id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
-          temSom: !!f.som, ajustes: aj, modo, ...resumoModos(f),
+          temSom: !!f.som, ajustes: aj, modo, niveis: niveis(modo, aj), ...resumoModos(f),
           assistindo: (st[nomeStream(f.id)]?.consumers || []).length,
         };
       }),
@@ -296,11 +330,13 @@ export function criarAoVivo({ dados, db, gravar }) {
   }
 
   // WebRTC: o aparelho manda a oferta (SDP); o go2rtc responde direto com os endereços dele (rede de casa e Tailnet)
-  async function webrtc(id, oferta) {
+  // nivel: 0 = a qualidade escolhida; 1, 2, 3 = degraus mais leves (os aparelhos com internet fraca pedem)
+  async function webrtc(id, oferta, nivel = 0) {
     const f = await fonte(id);
     await garantir(f);
+    const n = Number.isInteger(nivel) && nivel > 0 && nivel <= DEGRAUS.length ? nivel : 0;
     try {
-      const r = await g2(`/api/webrtc?src=${encodeURIComponent(nomeStream(id))}`, { method: 'POST', headers: { 'content-type': 'application/sdp' }, body: oferta, espera: 15000 });
+      const r = await g2(`/api/webrtc?src=${encodeURIComponent(nomeStream(id) + (n ? '_' + n : ''))}`, { method: 'POST', headers: { 'content-type': 'application/sdp' }, body: oferta, espera: 15000 });
       return await r.text();
     } catch (e) {
       // erros do ffmpeg em palavras simples

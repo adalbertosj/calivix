@@ -76,7 +76,7 @@ public class NoAr extends Activity {
     }
 
     private void carregar() {
-        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1");
+        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1");
     }
 
     /** A página da placa, numa tela virtual (ninguém vê direto: o Projetor copia para as telas de verdade). */

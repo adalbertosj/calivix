@@ -16,15 +16,26 @@ const NoAr = (() => {
 
   /**
    * Liga o <video> à placa `id` do Umbrel e reconecta sozinho se a conexão cair ou a imagem parar.
-   * op: { token, aoEstado(texto|null), aoTocar(), aoBloqueio(), aoSair() }
+   * op: { token, aoEstado(texto|null), aoTocar(), aoBloqueio(), aoSair(), adaptar, aoNivel(nivel) }
+   * adaptar: para internet fraca (a box do carro, pela rede do celular). Mede a rede o tempo todo; se a fila
+   * encher (ida e volta subindo, pacotes perdidos, imagem pulando quadros), passa para uma versão mais leve
+   * da placa; com a rede folgada por um tempo, tenta voltar para a melhor. A troca é feita sem tela preta
+   * (a imagem nova só entra quando já está chegando) e o último nível bom fica guardado para a próxima vez.
    */
   function conectar(video, id, op = {}) {
-    let pc = null, fechado = false, tentativas = 0, timerRe = null, vigia = null;
+    let pc = null, antigo = null, fechado = false, tentativas = 0, timerRe = null, vigia = null, prox = null;
     const estado = (m) => op.aoEstado?.(m);
+    const chave = 'noar.nivel.' + id;
+    let niveis = 1; // quantos níveis a placa tem (vem do servidor)
+    let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
+    let bloqueioSubir = 0, esperaSubir = 60000; // depois de uma subida que não deu certo, espera mais para tentar de novo
 
+    function fecharPc(p) { try { p?.close(); } catch {} }
     function limpar() {
       clearTimeout(timerRe); clearInterval(vigia); vigia = null;
-      if (pc) { const p = pc; pc = null; try { p.close(); } catch {} }
+      if (pc) { const p = pc; pc = null; fecharPc(p); }
+      if (antigo) { fecharPc(antigo); antigo = null; }
+      if (prox) { prox.remove(); prox = null; }
     }
     function reconectar(motivo) {
       if (fechado) return;
@@ -34,17 +45,65 @@ const NoAr = (() => {
       estado(motivo ? `${motivo}\nTentando de novo…` : 'Reconectando…');
       timerRe = setTimeout(ligar, espera);
     }
+    function guardar() { if (op.adaptar) try { localStorage.setItem(chave, String(nivel)); } catch {} }
 
-    async function ligar() {
+    async function niveisDaPlaca() {
+      try {
+        const j = await (await fetch('/api/aovivo', { credentials: 'same-origin', headers: op.token ? { authorization: 'Bearer ' + op.token } : {} })).json();
+        const f = (j.fontes || []).find((x) => x.id === id);
+        if (f?.niveis?.length) niveis = f.niveis.length;
+      } catch {}
+      if (nivel >= niveis) nivel = niveis - 1;
+    }
+
+    // troca de nível com a conexão funcionando: a nova entra por baixo e só aparece quando já tem imagem
+    function trocar(n) {
+      if (fechado || n === nivel || n < 0 || n >= niveis) return;
+      if (n < nivel) { bloqueioSubir = Date.now() + 20000; } // se a subida engasgar logo, volta e espera mais
+      else if (Date.now() < bloqueioSubir) { esperaSubir = Math.min(esperaSubir * 2, 600000); }
+      nivel = n; guardar();
+      op.aoNivel?.(nivel);
+      ligar(true);
+    }
+
+    async function ligar(semPreto = false) {
       if (fechado) return;
-      limpar();
-      if (!tentativas) estado('Conectando ao Umbrel…');
+      if (semPreto && pc && video.srcObject) {
+        clearTimeout(timerRe); clearInterval(vigia); vigia = null;
+        if (antigo) fecharPc(antigo);
+        antigo = pc; pc = null;
+      } else limpar();
+      if (!tentativas && !semPreto) estado('Conectando ao Umbrel…');
       const p = pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
       p.addTransceiver('video', { direction: 'recvonly' });
       p.addTransceiver('audio', { direction: 'recvonly' });
       const fluxo = new MediaStream();
+      // com a rede do celular, um pouco mais de reserva no aparelho: os pacotes chegam em rajadas
+      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = 300; } catch {} };
       p.ontrack = (e) => {
         fluxo.addTrack(e.track);
+        reserva();
+        if (antigo) {
+          // a imagem antiga continua até a nova começar a chegar
+          if (!prox) {
+            prox = document.createElement('video');
+            prox.muted = true; prox.playsInline = true;
+            prox.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none';
+            document.body.appendChild(prox);
+            const pronto = () => {
+              if (p !== pc || !antigo) return;
+              video.srcObject = fluxo;
+              video.play().catch(() => op.aoBloqueio?.());
+              fecharPc(antigo); antigo = null;
+              prox.remove(); prox = null;
+            };
+            if ('requestVideoFrameCallback' in prox) prox.requestVideoFrameCallback(pronto);
+            else prox.addEventListener('playing', pronto, { once: true });
+          }
+          prox.srcObject = fluxo;
+          prox.play().catch(() => {});
+          return;
+        }
         if (video.srcObject !== fluxo) video.srcObject = fluxo;
         video.play().catch(() => op.aoBloqueio?.());
       };
@@ -55,10 +114,11 @@ const NoAr = (() => {
         else if (s === 'disconnected') { clearTimeout(timerRe); timerRe = setTimeout(() => { if (p === pc && p.connectionState !== 'connected') reconectar('A conexão com o Umbrel caiu.'); }, 4000); }
       };
       try {
+        if (op.adaptar && niveis === 1) await niveisDaPlaca();
         await p.setLocalDescription(await p.createOffer());
         await esperarIce(p);
         if (p !== pc) return;
-        const r = await fetch(`/api/aovivo/${encodeURIComponent(id)}/webrtc`, {
+        const r = await fetch(`/api/aovivo/${encodeURIComponent(id)}/webrtc${nivel ? '?nivel=' + nivel : ''}`, {
           method: 'POST', credentials: 'same-origin',
           headers: { 'content-type': 'application/sdp', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) },
           body: p.localDescription.sdp,
@@ -70,30 +130,60 @@ const NoAr = (() => {
         const sdp = await r.text();
         if (p !== pc) return;
         await p.setRemoteDescription({ type: 'answer', sdp });
+        reserva();
       } catch (e) {
         if (p !== pc) return;
         if (e.status === 401) { fechado = true; limpar(); estado('Entre de novo no Calivix Play.'); op.aoSair?.(); return; }
         return reconectar(e.status === 404 ? 'Essa placa não está ligada no Umbrel agora.' : (e.status ? e.message : 'Sem conexão com o Umbrel.'));
       }
-      // vigia: a imagem tem que andar (o ffmpeg do servidor pode ter parado, ou a placa ficou ocupada)
+      // vigia: a imagem tem que andar (o ffmpeg do servidor pode ter parado, ou a placa ficou ocupada);
+      // e, com adaptar, a medida da rede
       let ultimo = -1, parado = 0, nunca = 0;
+      let ant = null, ruins = 0, bons = 0, rttMin = Infinity, inicio = Date.now();
       vigia = setInterval(async () => {
         if (p !== pc) return;
-        let quadros = 0;
-        try { (await p.getStats()).forEach((s) => { if (s.type === 'inbound-rtp' && s.kind === 'video') quadros = s.framesDecoded || 0; }); } catch { return; }
+        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0;
+        try {
+          const st = await p.getStats();
+          let par = null;
+          st.forEach((s) => {
+            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; }
+            if (s.type === 'transport' && s.selectedCandidatePairId) par = s.selectedCandidatePairId;
+          });
+          // ida e volta pelo par de endereços em uso (as verificações do WebRTC passam pela mesma fila do vídeo)
+          st.forEach((s) => { if (s.type === 'candidate-pair' && (par ? s.id === par : s.nominated && s.state === 'succeeded') && s.currentRoundTripTime != null) rtt = s.currentRoundTripTime; });
+        } catch { return; }
         if (quadros > 0 && quadros !== ultimo) {
-          if (ultimo <= 0) { tentativas = 0; estado(null); op.aoTocar?.(); }
-          ultimo = quadros; parado = 0; return;
+          if (ultimo <= 0) { tentativas = 0; estado(null); op.aoTocar?.(); op.aoNivel?.(nivel); }
+          ultimo = quadros; parado = 0;
+        } else if (ultimo > 0) { if (++parado >= 2) { if (op.adaptar && nivel < niveis - 1) return trocar(nivel + 1); return reconectar('A imagem parou.'); } return; }
+        else { if (++nunca >= 8) reconectar('A placa não está mandando imagem (está sendo usada por outro app?).'); return; }
+        if (!op.adaptar || antigo) return;
+        // medida da rede (a cada 1,5 s)
+        if (rtt != null) rttMin = Math.min(rttMin, rtt);
+        const novo = { recebidos, perdidos, quadros };
+        if (ant && Date.now() - inicio > 4000) {
+          const dr = novo.recebidos - ant.recebidos, dp = Math.max(0, novo.perdidos - ant.perdidos);
+          const perda = dr + dp > 0 ? dp / (dr + dp) : 0;
+          const filaCheia = rtt != null && rtt > Math.max(0.35, rttMin * 3 + 0.1);
+          const ruim = filaCheia || perda > 0.03 || (fps > 0 && fps < 12);
+          const folgado = (rtt == null || rtt < Math.max(0.15, rttMin * 1.6)) && perda < 0.005;
+          ruins = ruim ? ruins + 1 : 0;
+          bons = folgado ? bons + 1 : 0;
+          if (ruins >= 2 && nivel < niveis - 1) { ant = null; return trocar(nivel + 1); }
+          if (nivel > 0 && Date.now() > bloqueioSubir && bons * 1500 >= esperaSubir) { ant = null; return trocar(nivel - 1); }
         }
-        if (ultimo > 0) { if (++parado >= 2) reconectar('A imagem parou.'); }
-        else if (++nunca >= 8) reconectar('A placa não está mandando imagem (está sendo usada por outro app?).');
+        ant = novo;
       }, 1500);
     }
 
     ligar();
     return {
       fechar() { fechado = true; limpar(); video.srcObject = null; },
-      religar() { tentativas = 0; ligar(); },
+      religar() { tentativas = 0; niveis = 1; esperaSubir = 60000; ligar(); },
+      get nivelAtual() { return nivel; },
+      /** Troca o nível na mão (diagnóstico). */
+      nivel(n) { trocar(Number(n)); },
     };
   }
 

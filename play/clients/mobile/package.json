@@ -1,6 +1,6 @@
 {
   "name": "calivix-play-mobile",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "description": "Calivix Play para iPhone e iPad (Capacitor): a interface vem do servidor",
   "type": "module",

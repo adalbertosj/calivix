@@ -301,7 +301,7 @@ async function api(req, res, url) {
   if (p === '/api/aovivo' && m === 'GET') return json(res, 200, await aoVivo.lista());
   if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
   if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {
-    const resposta = await aoVivo.webrtc(r[1], await texto(req));
+    const resposta = await aoVivo.webrtc(r[1], await texto(req), Number(url.searchParams.get('nivel')) || 0);
     res.writeHead(200, { 'content-type': 'application/sdp', 'cache-control': 'no-store' });
     return res.end(resposta);
   }
