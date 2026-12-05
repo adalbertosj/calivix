@@ -80,6 +80,7 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 #player.quieto .barraTopo{opacity:0;pointer-events:none}#player.quieto{cursor:none}
 #player .barraTopo .t{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
 #player .pilula{background:#ffffff1f;border:1px solid #ffffff2a;border-radius:99px;padding:6px 12px;font-size:13px;backdrop-filter:blur(8px)}
+#player .pilula.on{background:var(--acento);border-color:var(--acento);color:#1a1205}
 #player .icone{color:#fff}#player .icone:hover{background:#ffffff22}
 #player .estado{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;border-radius:12px;padding:10px 16px;font-size:14px;pointer-events:none;text-align:center}
 /* ao vivo */
@@ -96,6 +97,49 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 /* miniatura aberta e o app em uso: o player fica fora da vista, o vídeo segue na janelinha */
 #player.escondido{inset:auto;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #player .t .fraco{font-weight:400}
+/* controle remoto (Calivix Remote) no player do No Ar: painel à direita; em pé, embaixo */
+#player .controle{position:absolute;right:0;top:0;bottom:0;width:340px;z-index:2;display:flex;flex-direction:column;background:#0b1022f5;border-left:1px solid var(--linha);padding:calc(8px + var(--topo)) calc(12px + var(--dir)) calc(12px + var(--baixo)) 12px;overflow:auto;cursor:auto;-webkit-user-select:none;user-select:none}
+#player.comControle video{position:absolute;left:0;top:0;bottom:0;width:calc(100% - 340px)}
+#player.comControle .barraTopo{right:340px}
+#player.comControle .estado{left:calc(50% - 170px)}
+@media (max-aspect-ratio:1/1){
+  #player .controle{left:0;top:auto;width:auto;height:64%;border-left:0;border-top:1px solid var(--linha);border-radius:18px 18px 0 0;padding-left:calc(12px + var(--esq))}
+  #player.comControle video{right:0;bottom:auto;width:100%;height:36%}
+  #player.comControle .barraTopo{right:0}
+  #player.comControle .estado{left:50%;top:18%}
+}
+.controle .ctlTopo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.controle .ctlAbas{display:flex;gap:6px}.controle .aba{padding:5px 12px}
+.controle .ctlCorpo{flex:1;display:flex;flex-direction:column;gap:12px}
+.controle .ctlAparelho{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px}
+.controle .ctlNome{grid-column:1;background:none;border:0;padding:0;text-align:left;font-size:17px;color:var(--texto)}
+.controle .ctlSit{grid-column:1;min-height:18px}.controle .ctlSit.ruim{color:var(--perigo)}
+.controle .ctlB{display:grid;place-items:center;min-width:48px;height:48px;border-radius:14px;background:var(--cartao2);border:1px solid var(--linha);color:var(--texto);font-weight:650;touch-action:manipulation;transition:transform .06s,background .06s}
+.controle .ctlB svg{width:22px;height:22px}
+.controle .ctlB.apertado{transform:scale(.93);background:#2a3460}
+.controle .ctlPower{grid-row:1/3;grid-column:2;color:#fff;background:#c93a3f;border-color:#e5484d}
+.controle .ctlDpad{position:relative;align-self:center;width:216px;height:216px;border-radius:50%;background:var(--cartao);border:1px solid var(--linha);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);overflow:hidden}
+.controle .ctlDpad .ctlB{border:0;border-radius:0;background:none;height:auto;min-width:0}
+.controle .ctlDpad .ctlB.apertado{background:#ffffff14}
+.controle .ctlDpad .cima{grid-area:1/2}.controle .ctlDpad .esq{grid-area:2/1}.controle .ctlDpad .dir{grid-area:2/3}.controle .ctlDpad .baixo{grid-area:3/2}
+.controle .ctlDpad .ok{grid-area:2/2;border-radius:50%;margin:4px;background:var(--cartao2);border:1px solid var(--linha);font-size:17px}
+.controle .ctlLinha{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.controle .ctlLinha>.ctlB{flex:1;max-width:64px}
+.controle .ctlPar{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:6px}
+.controle .ctlPar span{font-size:11px;color:var(--fraco);text-transform:uppercase;letter-spacing:.5px}
+.controle .ctlApps{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.controle .ctlApp{background:var(--cartao2);border:1px solid var(--linha);border-radius:12px;padding:10px 8px;font-weight:600;font-size:14px}
+.controle .ctlApp:active{transform:scale(.97)}
+.controle .ctlDica{font-size:12px;margin:0}
+@media (pointer:coarse){.controle .ctlDica{display:none}}
+.controle .ctlLista{display:flex;flex-direction:column;gap:8px}
+.controle .ctlItem{background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.controle .ctlItem.on{border-color:var(--acento)}
+.controle .ctlItem .linha{gap:6px;flex-wrap:wrap}.controle .ctlItem .b{padding:6px 10px;font-size:13px}
+.controle .ctlEtiqueta{font-size:11px;background:#e5484d33;color:#ff8a8d;border-radius:99px;padding:1px 8px;vertical-align:2px}
+.controle .ctlNovo summary,.controle details summary{cursor:pointer;margin:4px 0}
+.controle .ctlRodape{margin-top:auto;padding-top:8px}.controle .ctlLink{background:none;border:0;padding:0;color:var(--ok);font-size:13px}
+.controle .ctlLigar h3{margin:4px 0 6px}
 video::cue{font-size:var(--legenda,1em);background:#000a}
 </style>
 </head>
@@ -104,6 +148,7 @@ video::cue{font-size:var(--legenda,1em);background:#000a}
 <script src="vendor/hls.light.min.js"></script>
 <script src="miniatura.js"></script>
 <script src="noar.js"></script>
+<script src="controle.js"></script>
 <script src="aovivo.js"></script>
 <script src="app.js"></script>
 </body>

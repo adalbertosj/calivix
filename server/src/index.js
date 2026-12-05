@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { abrirBanco } from './db.js';
 import { transporteNode, sondarPorta } from './transporte-node.js';
 import { gerarChave } from '../public/core/adb.js';
-import { executarTarefa, ACOES } from '../public/core/executor.js';
+import { executarTarefa, ACOES, conectarTv, confirmarIdentidade } from '../public/core/executor.js';
+import { criarControle } from './controle.js';
 import { tratarMcp } from './mcp.js';
 import { credenciais, parear, sondarAdb, acharPortaTls } from './adb-tls.js';
 import { normalizarPreset, acoesDoPreset, presetDaTv } from '../public/core/presets.js';
@@ -466,6 +467,20 @@ rota('GET', '/api/tvs/:id/como-preset', (req, s, { id: tvId }) => {
   return presetDaTv(db.tvs[tvId], listarArquivos().map((a) => a.arquivo));
 });
 rota('POST', '/api/tvs/:id/preset/:pid', async (req, s, { id: tvId, pid }) => aplicarPreset(tvId, pid, await corpo(req), s.aparelho));
+
+// Calivix Remote: controle remoto virtual dos aparelhos (Android TV Remote v2, ou ADB como alternativa)
+const controle = criarControle({
+  db, banco, avisar, erro,
+  conectarAdb: async (t) => {
+    const alvo = await alcancarTv(t, { varrer: false });
+    if (!alvo) throw erro(502, `${t.nome} não responde ao ADB agora`);
+    const adb = await conectarTv({ transporte: transporteNode, jwk: db.chaveAdb, aparelho: 'servidor', tls: async () => credenciais(db.chaveAdb) }, { ...t, ...alvo },
+      { aoPedirPermissao: () => avisar('controle', { id: t.id, aviso: 'Confirme na TV: "Permitir depuração USB?"' }) });
+    await confirmarIdentidade(adb, t);
+    return adb;
+  },
+});
+controle.rotas(rota, corpo);
 
 // Descobertas (sugestões de TVs e TV boxes vistas por cada aparelho)
 rota('POST', '/api/descobertas', async (req, s) => {

@@ -28,6 +28,7 @@ const NoAr = (() => {
     const chave = 'noar.nivel.' + id;
     let niveis = 1; // quantos níveis a placa tem (vem do servidor)
     let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
+    let rapido = false; // controle remoto aberto: sem reserva no aparelho, a imagem responde aos botões
     let bloqueioSubir = 0, esperaSubir = 60000; // depois de uma subida que não deu certo, espera mais para tentar de novo
 
     function fecharPc(p) { try { p?.close(); } catch {} }
@@ -79,7 +80,7 @@ const NoAr = (() => {
       p.addTransceiver('audio', { direction: 'recvonly' });
       const fluxo = new MediaStream();
       // com a rede do celular, um pouco mais de reserva no aparelho: os pacotes chegam em rajadas
-      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = 300; } catch {} };
+      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = rapido ? 0 : 300; } catch {} };
       p.ontrack = (e) => {
         fluxo.addTrack(e.track);
         reserva();
@@ -182,6 +183,11 @@ const NoAr = (() => {
       fechar() { fechado = true; limpar(); video.srcObject = null; },
       religar() { tentativas = 0; niveis = 1; esperaSubir = 60000; ligar(); },
       get nivelAtual() { return nivel; },
+      /** Atraso baixo (controle remoto aberto): tira a reserva de 300 ms do modo adaptar. */
+      rapido(on) {
+        rapido = !!on;
+        for (const x of [pc, antigo]) if (x) for (const r of x.getReceivers()) try { r.jitterBufferTarget = rapido || !op.adaptar ? 0 : 300; } catch {}
+      },
       /** Troca o nível na mão (diagnóstico). */
       nivel(n) { trocar(Number(n)); },
     };

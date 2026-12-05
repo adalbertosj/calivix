@@ -9,6 +9,7 @@ import { abrirBanco } from './banco.js';
 import { listarPastas, dentroDasRaizes, varrer, legendaVtt } from './midia.js';
 import { playlist, segmento, faxina, situacao, QUALIDADES } from './hls.js';
 import { criarAoVivo } from './aovivo.js';
+import { criarControle } from './controle.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PUBLICO = path.resolve(AQUI, '../public');
@@ -23,6 +24,7 @@ const novoId = () => crypto.randomBytes(8).toString('hex');
 const agora = () => new Date().toISOString();
 faxina(CACHE_HLS);
 const aoVivo = criarAoVivo({ dados: DADOS, db, gravar: banco.gravar });
+const controle = criarControle({ db, gravar: banco.gravar, aoVivo });
 
 // ---------- senha e sessões ----------
 const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha256').toString('hex');
@@ -310,6 +312,12 @@ async function api(req, res, url) {
     const resposta = await aoVivo.webrtc(r[1], await texto(req), Number(url.searchParams.get('nivel')) || 0);
     res.writeHead(200, { 'content-type': 'application/sdp', 'cache-control': 'no-store' });
     return res.end(resposta);
+  }
+
+  // controle remoto (Calivix Remote): ponte para o servidor do Calivix
+  if (p.startsWith('/api/controle')) {
+    const out = await controle.tratar(p, m, () => corpo(req));
+    if (out !== undefined) return json(res, 200, out);
   }
 
   // progresso (continuar em outro aparelho)

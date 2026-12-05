@@ -318,6 +318,7 @@ const AoVivo = (() => {
       <div class="barraTopo">
         <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="t"><span id="nomeAr">${h(f.nome)}</span> <span class="fraco" id="modoAtual">· No Ar</span></div>
+        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
         <button class="pilula" id="somAo">Som</button>
         <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="qualAo">Qualidade</button>
@@ -349,6 +350,10 @@ const AoVivo = (() => {
     $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen?.() || video.webkitEnterFullscreen?.());
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; salvar('mudoAr', V.mudo); botaoSom(); };
     $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
+    // controle remoto: a imagem já vem sem reserva no navegador (atraso baixo); rapido() vale para quem adapta
+    const controle = () => Controle.abrir(el, { placa: f.id, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); } });
+    $('#ctlAo', el).onclick = controle;
+    if (pref.get('aovivo.controleAberto', false)) controle(); // estava aberto da última vez
     video.ondblclick = () => $('#telaAo', el).click();
     let quieto;
     const acordar = () => { el.classList.remove('quieto'); clearTimeout(quieto); quieto = setTimeout(() => el.classList.add('quieto'), 3000); };
@@ -476,6 +481,8 @@ const AoVivo = (() => {
 
   function fechar() {
     if (!V) return;
+    if (V.el.querySelector('.controle')) { pref.set('aovivo.controleAberto', true); Controle.fechar(); }
+    else if (V.el.querySelector('#ctlAo')) pref.set('aovivo.controleAberto', false);
     Miniatura.sair(V.video);
     V.corte?.parar();
     V.conexao?.fechar();

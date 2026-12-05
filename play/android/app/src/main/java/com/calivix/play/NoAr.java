@@ -53,6 +53,9 @@ public class NoAr extends Activity {
     private final Runnable tentarDeNovo = this::tocarHls;
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
+    private FrameLayout raiz;
+    private WebView painel; // controle remoto (Calivix Remote), ao lado da imagem
+    private TextView botaoCtl;
     private Monitor monitor;
     private boolean aberto, somLigado, faixas;
     private String fonte, nome;
@@ -70,6 +73,7 @@ public class NoAr extends Activity {
         estavel = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.estavel", true);
         montarTela();
         telaCheia();
+        if (getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.controle", false)) abrirControle();
         projetor = new Projetor(this::entradaPronta, h);
     }
 
@@ -88,7 +92,7 @@ public class NoAr extends Activity {
 
     private void carregar() {
         if (estavel) { if (player != null && aberto) tocarHls(); return; }
-        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1");
+        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1" + (painel != null ? "&rapido=1" : ""));
     }
 
     // ---------- modo Estável (HLS pelo player dos vídeos) ----------
@@ -213,7 +217,7 @@ public class NoAr extends Activity {
     }
 
     private void montarTela() {
-        FrameLayout raiz = new FrameLayout(this);
+        raiz = new FrameLayout(this);
         raiz.setBackgroundColor(Color.BLACK);
         raiz.addView(telaDoProjetor(this), new FrameLayout.LayoutParams(-1, -1));
         // um toque na imagem mostra os botões
@@ -248,6 +252,9 @@ public class NoAr extends Activity {
         botaoModo = pilula(estavel ? "Modo: Estável" : "Modo: Ao vivo");
         botaoModo.setOnClickListener(v -> alternarModo());
         adicionar(topo, botaoModo);
+        botaoCtl = pilula("Controle remoto");
+        botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
+        adicionar(topo, botaoCtl);
         TextView qual = pilula("Qualidade");
         qual.setOnClickListener(v -> abrirQualidade());
         topo.addView(qual);
@@ -328,6 +335,7 @@ public class NoAr extends Activity {
     public void onPictureInPictureModeChanged(boolean em, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(em, c);
         mini = em;
+        if (painel != null) painel.setVisibility(em ? View.GONE : View.VISIBLE);
         if (em) { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
         else if (parado) finish(); // fechou a miniatura no X
     }
@@ -376,10 +384,47 @@ public class NoAr extends Activity {
     protected void onDestroy() {
         try { if (pagina != null) pagina.dismiss(); } catch (Exception ignore) {}
         try { if (web != null) web.destroy(); } catch (Exception ignore) {}
+        try { if (painel != null) painel.destroy(); } catch (Exception ignore) {}
         if (virtual != null) virtual.release();
         if (player != null) player.release();
         if (projetor != null) projetor.liberar();
         super.onDestroy();
+    }
+
+
+    // ---------- controle remoto (Calivix Remote) ----------
+    // A página controle.html do servidor num painel à direita; com ele aberto, a imagem fica sem a reserva de
+    // 300 ms do modo automático (a TV responde aos botões na hora).
+    private void abrirControle() {
+        if (painel != null) return;
+        painel = criarWeb(this, new PonteControle());
+        painel.setBackgroundColor(0xf20b1022);
+        painel.setFocusable(true);
+        raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
+        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte));
+        js("window.calivix && calivix.rapido(true)");
+        if (estavel) android.widget.Toast.makeText(this, "No modo Estável a imagem chega uns segundos depois dos botões. Toque em Modo para o Ao vivo, que responde na hora.", android.widget.Toast.LENGTH_LONG).show();
+        botaoCtl.setText("Controle remoto ✓");
+        margemBarra(dp(360));
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", true).apply();
+    }
+    private void fecharControle() {
+        if (painel == null) return;
+        raiz.removeView(painel);
+        try { painel.destroy(); } catch (Exception ignore) {}
+        painel = null;
+        js("window.calivix && calivix.rapido(false)");
+        botaoCtl.setText("Controle remoto");
+        margemBarra(0);
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", false).apply();
+    }
+    /** A barra de cima fica só sobre a imagem (o painel ocupa a direita). */
+    private void margemBarra(int m) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
+        lp.rightMargin = m; barra.setLayoutParams(lp);
+    }
+    private final class PonteControle {
+        @JavascriptInterface public void fecharControle() { h.post(NoAr.this::fecharControle); }
     }
 
     private void js(String s) { if (web != null) web.evaluateJavascript(s, null); }

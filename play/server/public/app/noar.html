@@ -41,6 +41,7 @@ const conexao = NoAr.conectar(video, q.get('fonte'), {
   aoTocar: () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} },
   aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); },
 });
+if (q.get('rapido') === '1') conexao.rapido(true);
 video.addEventListener('resize', () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} });
 // chamados pelo app da box
 window.calivix = {
@@ -48,6 +49,7 @@ window.calivix = {
   recorte(ligado) { corte.ligar(!!ligado); },
   religar() { conexao.religar(); },
   nivel(n) { conexao.nivel(n); }, // diagnóstico: 0 = qualidade escolhida, 1–3 = mais leves
+  rapido(ligado) { conexao.rapido(ligado); }, // controle remoto aberto na box: atraso baixo
   get estado() { return { nivel: conexao.nivelAtual, w: video.videoWidth, h: video.videoHeight }; },
   fechar() { conexao.fechar(); },
 };

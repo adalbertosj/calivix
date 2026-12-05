@@ -122,6 +122,7 @@ export function criarAoVivo({ dados, db, gravar }) {
   db.aovivo ||= {};
   db.aovivo.nomes ||= {};
   db.aovivo.ajustes ||= {};
+  db.aovivo.controle ||= {}; // placa -> aparelho do controle remoto ligado no HDMI dela (id do Calivix)
   const A = db.aovivo;
 
   // ---------- configuração do go2rtc (escrita aqui; o contêiner dele espera o arquivo existir) ----------
@@ -429,7 +430,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         return {
           id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
           temSom: !!f.som, ajustes: aj, modo, niveis: niveis(modo, aj), ...resumoModos(f),
-          assistindo: (st[nomeStream(f.id)]?.consumers || []).length,
+          assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null,
         };
       }),
     };
@@ -446,6 +447,10 @@ export function criarAoVivo({ dados, db, gravar }) {
     if (typeof b.nome === 'string') {
       const n = b.nome.trim().slice(0, 60);
       if (n && n !== f.nomeOriginal) A.nomes[id] = n; else delete A.nomes[id];
+    }
+    if (b.controle !== undefined) {
+      if (b.controle && !/^[a-f0-9]{16}$/.test(String(b.controle))) throw Object.assign(new Error('Aparelho inválido'), { status: 400 });
+      if (b.controle) A.controle[id] = String(b.controle); else delete A.controle[id];
     }
     const aj = { ...ajustesDe(id) };
     let mudou = false;
