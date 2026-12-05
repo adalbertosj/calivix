@@ -252,8 +252,8 @@ export function criarAoVivo({ dados, db, gravar }) {
     }
     const partes = [
       'exec:ffmpeg -hide_banner -loglevel error -fflags nobuffer',
-      `-f v4l2 -input_format ${m.formato} -video_size ${m.w}x${m.h} -framerate ${m.fps} -thread_queue_size 64 -i ${fonte.disp}`,
-      temSom ? `-f alsa -thread_queue_size 1024 -sample_rate 48000 -channels 2 -i plughw:${fonte.som.cartao},0` : '',
+      `-f v4l2 -input_format ${m.formato} -video_size ${m.w}x${m.h} -framerate ${m.fps} -i ${fonte.disp}`,
+      temSom ? `-f alsa -sample_rate 48000 -ch_layout stereo -i plughw:${fonte.som.cartao},0` : '',
       '-map 0:v', temSom ? '-map 1:a' : '',
       filtros.length ? `-vf ${filtros.join(',')}` : '',
       m.fps > fps + 0.5 ? `-r ${fps}` : '',

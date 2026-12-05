@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix Play
-version: "0.4.6"
+version: "0.4.7"
 tagline: Seus vídeos, do seu servidor para todas as telas
 description: >-
   Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
@@ -29,6 +29,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
+  Ao vivo › No Ar: as placas ligadas no Umbrel voltam a transmitir (a 0.4.6 veio com um ffmpeg novo que recusava o comando de captura, e nenhum aparelho recebia imagem).
   Ao vivo › No Ar na box do carro: modo Estável (padrão), como o YouTube. O Umbrel transmite a placa em pedaços de 1 segundo, em várias qualidades em H.265 pela placa de vídeo, e a box guarda alguns segundos adiantados: as quedas da internet do carro não engasgam a imagem e a qualidade muda sem parar. A imagem chega uns segundos depois do vivo; o botão Modo volta para o Ao vivo (atraso baixo).
   Ao vivo › No Ar na box do carro: qualidade automática pela internet (rede do celular). Quando a conexão engasga, a box passa sozinha para uma versão mais leve da placa (720p, 480p ou 360p) e volta para a melhor quando a rede melhora, sem tela preta na troca. Os outros aparelhos continuam na qualidade escolhida.
   Ao vivo › No Ar na box do carro: uma conexão só para a tela do carro e os monitores (metade dos dados pela internet e menos esforço da box), com a imagem do maior tamanho que couber em cada tela.
