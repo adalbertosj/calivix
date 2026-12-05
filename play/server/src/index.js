@@ -300,6 +300,12 @@ async function api(req, res, url) {
   // ao vivo pelo servidor ("No Ar"): placas de captura ligadas no Umbrel; nomes e qualidade valem para todos os aparelhos
   if (p === '/api/aovivo' && m === 'GET') return json(res, 200, await aoVivo.lista());
   if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
+  // modo Estável (box do carro): a placa em pedaços de 1 s, em várias qualidades (HLS)
+  if ((r = /^\/api\/aovivo\/(\w+)\/hls\/([\w.]+)$/.exec(p)) && m === 'GET') {
+    const a = await aoVivo.hls(r[1], r[2]);
+    if (a.texto != null) { res.writeHead(200, { 'content-type': a.tipo, 'cache-control': 'no-store' }); return res.end(a.texto); }
+    return enviarArquivo(req, res, a.caminho, a.tipo, { 'cache-control': 'private, max-age=60' });
+  }
   if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {
     const resposta = await aoVivo.webrtc(r[1], await texto(req), Number(url.searchParams.get('nivel')) || 0);
     res.writeHead(200, { 'content-type': 'application/sdp', 'cache-control': 'no-store' });

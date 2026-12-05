@@ -69,6 +69,47 @@ exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -rtsp
   -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -keyint_min 30 -bf 0 \\
   -b:v \${kb}k -maxrate \${kb}k -bufsize $((kb / 2))k -c:a copy -f rtsp "$3"
 `;
+// Modo Estável (box do carro): a placa em pedaços de 1 s (HLS), em várias qualidades ao mesmo tempo, como o
+// YouTube. O aparelho guarda alguns segundos adiantados e troca de qualidade entre um pedaço e outro, sem parar.
+// Quem codifica é a placa de vídeo do Umbrel (H.265, menos dados com a mesma nitidez); quem roda é o contêiner do
+// go2rtc (o único com acesso a /dev/dri: o Umbrel tira os "devices" do contêiner do servidor). O servidor só pede:
+// escreve hls/<vaga>.cmd e renova hls/<vaga>.pedido enquanto alguém assiste; o vigia (hls.sh) liga e desliga.
+const HLS_DEGRAUS = [
+  { altura: 1080, kbps: 3500 },
+  { altura: 720, kbps: 1800 },
+  { altura: 480, kbps: 800 },
+  { altura: 360, kbps: 400 },
+];
+const HLS_DEGRAUS_CPU = HLS_DEGRAUS.filter((d) => d.altura <= 720); // sem placa de vídeo: menos trabalho
+const SCRIPT_HLS = `#!/bin/sh
+# Gerado pelo Calivix Play: liga o ffmpeg do modo Estável de cada vaga enquanto alguém assiste (hls/<n>.pedido
+# renovado há menos de 30 s) e desliga quando ninguém mais pede ou quando o comando muda.
+d=/config/hls
+mkdir -p $d
+while true; do
+  agora=$(date +%s)
+  for cmd in $d/*.cmd; do
+    [ -e "$cmd" ] || continue
+    n=$(basename "$cmd" .cmd)
+    usar="$cmd"; [ -e /dev/dri/renderD128 ] || usar="$d/$n.cpu"
+    pid=$(cat "$d/$n.pid" 2>/dev/null)
+    vivo=0; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && vivo=1
+    quer=0; [ -e "$d/$n.pedido" ] && [ $((agora - $(stat -c %Y "$d/$n.pedido"))) -lt 30 ] && quer=1
+    ck=$(cksum < "$usar" 2>/dev/null)
+    if [ $vivo = 1 ] && { [ $quer = 0 ] || [ "$ck" != "$(cat "$d/$n.ck" 2>/dev/null)" ]; }; then
+      kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null
+      rm -f "$d/$n.pid"; rm -rf "$d/$n"; vivo=0
+    fi
+    if [ $vivo = 0 ] && [ $quer = 1 ] && [ -s "$usar" ]; then
+      rm -rf "$d/$n"; mkdir -p "$d/$n"
+      echo "$ck" > "$d/$n.ck"
+      ( cd "$d/$n" && eval "exec $(cat "$usar")" ) > "$d/$n.log" 2>&1 &
+      echo $! > "$d/$n.pid"
+    fi
+  done
+  sleep 1
+done
+`;
 const PREFERENCIA_FORMATO = ['mjpeg', 'h264', 'yuyv422', 'nv12', 'yuv420p'];
 const ordemFormato = (f) => { const i = PREFERENCIA_FORMATO.indexOf(f); return i < 0 ? 99 : i; };
 
@@ -111,6 +152,10 @@ export function criarAoVivo({ dados, db, gravar }) {
   ].join('\n');
   fs.writeFileSync(path.join(dir, 'vaga.sh'), SCRIPT_VAGA, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'degrau.sh'), SCRIPT_DEGRAU, { mode: 0o755 });
+  // só se mudou: o vigia está rodando este arquivo
+  if (ler(path.join(dir, 'hls.sh')) !== SCRIPT_HLS.trim()) fs.writeFileSync(path.join(dir, 'hls.sh'), SCRIPT_HLS, { mode: 0o755 });
+  const dirHls = path.join(dir, 'hls');
+  fs.mkdirSync(dirHls, { recursive: true });
   const dirVagas = path.join(dir, 'vagas');
   fs.mkdirSync(dirVagas, { recursive: true });
   A.vagas ||= {}; // id da placa -> número da vaga
@@ -287,6 +332,89 @@ export function criarAoVivo({ dados, db, gravar }) {
     return { maxW, maxH, maxF };
   }
 
+  // ---------- modo Estável (HLS) ----------
+  function comandosHls(fonte, n) {
+    const { modo } = comando(fonte);
+    const alt = modo.saidaAltura || 1080;
+    const temSom = ajustesDe(fonte.id).som && fonte.som;
+    const montar = (degraus, gpu) => {
+      const ds = degraus.filter((d) => d.altura <= alt);
+      if (!ds.length) ds.push(degraus[degraus.length - 1]);
+      const k = ds.length;
+      const esc = gpu
+        ? (d) => `scale_vaapi=w=trunc(iw*${d.altura}/ih/2)*2:h=${d.altura}`
+        : (d) => `scale=-2:${d.altura}:flags=bilinear`;
+      const filtro = `[0:v]split=${k}${ds.map((_, i) => `[s${i}]`).join('')};` + ds.map((d, i) => `[s${i}]${esc(d)}[o${i}]`).join(';');
+      const taxas = ds.map((d, i) => `-b:v:${i} ${d.kbps}k -maxrate:v:${i} ${d.kbps}k -bufsize:v:${i} ${d.kbps}k`).join(' ');
+      // o som vai junto em cada qualidade (a forma que todos os players entendem)
+      const mapa = ds.map((_, i) => (temSom ? `v:${i},a:${i}` : `v:${i}`)).join(' ');
+      return [
+        'ffmpeg -hide_banner -loglevel error',
+        gpu ? '-init_hw_device vaapi=va:/dev/dri/renderD128 -hwaccel vaapi -hwaccel_output_format vaapi -hwaccel_device va' : '',
+        `-fflags nobuffer -rtsp_transport tcp -i rtsp://127.0.0.1:${PORTA_RTSP}/vaga${n}`,
+        `-filter_complex '${filtro}'`,
+        ds.map((_, i) => `-map '[o${i}]'` + (temSom ? ' -map 0:a' : '')).join(' '),
+        gpu ? '-c:v hevc_vaapi -rc_mode VBR -tag:v hev1' : '-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -bf 0',
+        taxas,
+        // um quadro completo a cada segundo: cada pedaço começa nele
+        `-force_key_frames 'expr:gte(t,n_forced*1)'`,
+        temSom ? '-c:a aac -b:a 128k -ac 2' : '',
+        '-f hls -hls_time 1 -hls_list_size 20 -hls_flags delete_segments+independent_segments+omit_endlist -hls_segment_type fmp4',
+        `-master_pl_name master.m3u8 -var_stream_map '${mapa}' -hls_fmp4_init_filename 'i%v.mp4' -hls_segment_filename 'v%v_%d.m4s' 'v%v.m3u8'`,
+      ].filter(Boolean).join(' ');
+    };
+    return { gpu: montar(HLS_DEGRAUS, true), cpu: montar(HLS_DEGRAUS_CPU, false) };
+  }
+
+  const pedidos = new Map(); // vaga -> último aviso ao vigia
+  const TIPOS_HLS = { m3u8: 'application/vnd.apple.mpegurl', m4s: 'video/iso.segment', mp4: 'video/mp4' };
+  const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const segmentos = (arq) => (ler(arq).match(/\.m4s/g) || []).length;
+
+  // Um arquivo do modo Estável da placa `id` (master.m3u8, v0.m3u8, i0.mp4, v0_12.m4s...). Cada pedido mantém
+  // o ffmpeg dela ligado; o primeiro espera os primeiros pedaços ficarem prontos.
+  async function hls(id, arq) {
+    if (!/^(master\.m3u8|v\d\.m3u8|i\d\.mp4|v\d_\d+\.m4s)$/.test(arq)) throw Object.assign(new Error('Arquivo inválido'), { status: 404 });
+    const f = await fonte(id);
+    await garantir(f);
+    const n = A.vagas[f.id];
+    const cmds = comandosHls(f, n);
+    const arqCmd = path.join(dirHls, n + '.cmd'), arqCpu = path.join(dirHls, n + '.cpu');
+    if (ler(arqCmd) !== cmds.gpu) fs.writeFileSync(arqCmd, cmds.gpu);
+    if (ler(arqCpu) !== cmds.cpu) fs.writeFileSync(arqCpu, cmds.cpu);
+    if (Date.now() - (pedidos.get(n) || 0) > 3000) { pedidos.set(n, Date.now()); fs.writeFileSync(path.join(dirHls, n + '.pedido'), String(Date.now())); }
+    const pasta = path.join(dirHls, String(n));
+    const caminho = path.join(pasta, arq);
+    const tipo = TIPOS_HLS[arq.split('.').pop()];
+    if (arq === 'master.m3u8') {
+      // espera o ffmpeg começar (o vigia confere a cada segundo) e ter alguns pedaços
+      for (let i = 0; i < 40 && !(fs.existsSync(caminho) && segmentos(path.join(pasta, 'v0.m3u8')) >= 3); i++) await esperar(500);
+      if (!fs.existsSync(caminho)) throw Object.assign(new Error('A transmissão estável não começou. Tente de novo.'), { status: 503 });
+      // tira a "variante" só de som (o player poderia escolher ficar sem imagem) e completa os formatos (CODECS),
+      // que o ffmpeg nem sempre escreve: sem eles alguns players ignoram o som
+      const linhas = ler(caminho).split('\n'), saida = [];
+      let init = '';
+      try { init = fs.readFileSync(path.join(pasta, 'i0.mp4')).subarray(0, 8192).toString('latin1'); } catch {}
+      const temSomHls = init.includes('mp4a');
+      const hevc = init.includes('hev1') || init.includes('hvc1');
+      const nivelHevc = (alt) => (alt > 720 ? 120 : alt > 480 ? 93 : alt > 360 ? 90 : 63);
+      for (let i = 0; i < linhas.length; i++) {
+        let l = linhas[i];
+        if (l.startsWith('#EXT-X-STREAM-INF') && !/RESOLUTION=/.test(l)) { i++; continue; }
+        if (l.startsWith('#EXT-X-STREAM-INF') && !/CODECS=/.test(l)) {
+          const alt = Number((/RESOLUTION=\d+x(\d+)/.exec(l) || [])[1]) || 1080;
+          const v = hevc ? `hev1.1.6.L${nivelHevc(alt)}.B0` : 'avc1.640028';
+          l += `,CODECS="${v}${temSomHls ? ',mp4a.40.2' : ''}"`;
+        }
+        saida.push(l);
+      }
+      return { texto: saida.join('\n') + '\n', tipo };
+    }
+    if (!fs.existsSync(caminho)) throw Object.assign(new Error('Pedaço não encontrado'), { status: 404 });
+    if (arq.endsWith('.m3u8')) return { texto: fs.readFileSync(caminho, 'utf8'), tipo };
+    return { caminho, tipo };
+  }
+
   async function lista() {
     let fontes;
     try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix Play no Umbrel.', fontes: [] }; }
@@ -347,5 +475,5 @@ export function criarAoVivo({ dados, db, gravar }) {
     }
   }
 
-  return { lista, alterar, webrtc };
+  return { lista, alterar, webrtc, hls };
 }

@@ -47,6 +47,13 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private final float[] mtx = new float[16];
     private volatile float aspecto = 16f / 9f;
     private float cx, cy; // fração da imagem cortada de cada lado (faixas pretas da fonte; o No Ar usa)
+    // medida das faixas pelo próprio Projetor (No Ar no modo Estável): uma cópia pequena do quadro, 4 vezes por segundo
+    private boolean medir;
+    private Recorte recorte;
+    private int fbo, fboTex, fboW, fboH;
+    private long ultimaMedida;
+    private ByteBuffer leitura;
+    private FloatBuffer cheio;
     private boolean temQuadro;
     private FloatBuffer vert;
 
@@ -71,12 +78,66 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
 
     /** Corta uma fração da imagem de cada lado (fx nas laterais, fy em cima e embaixo; 0 = imagem inteira). */
     void recorte(float fx, float fy) {
+        h.post(() -> { aplicarCorte(fx, fy); redesenhar(); });
+    }
+
+    /** Liga (ou desliga) a medida das faixas pretas da imagem: o corte acompanha a fonte sozinho. */
+    void medirFaixas(boolean ligar) {
         h.post(() -> {
-            cx = Math.max(0f, Math.min(fx, 0.4f)); cy = Math.max(0f, Math.min(fy, 0.4f));
-            float[] q = {-1, -1, cx, cy, 1, -1, 1 - cx, cy, -1, 1, cx, 1 - cy, 1, 1, 1 - cx, 1 - cy};
-            vert.clear(); vert.put(q).position(0);
-            redesenhar();
+            medir = ligar;
+            if (recorte != null) recorte.zerar();
+            aplicarCorte(0, 0);
         });
+    }
+
+    private void aplicarCorte(float fx, float fy) {
+        if (fx == cx && fy == cy) return;
+        cx = Math.max(0f, Math.min(fx, 0.4f)); cy = Math.max(0f, Math.min(fy, 0.4f));
+        float[] q = {-1, -1, cx, cy, 1, -1, 1 - cx, cy, -1, 1, cx, 1 - cy, 1, 1, 1 - cx, 1 - cy};
+        vert.clear(); vert.put(q).position(0);
+    }
+
+    /** Desenha o quadro inteiro numa imagem pequena, lê os pixels e mede as faixas. */
+    private void medirQuadro() {
+        int w = 320, hh = Math.max(2, Math.round(320 / aspecto) & ~1);
+        if (fbo == 0 || w != fboW || hh != fboH) {
+            if (fbo != 0) { GLES20.glDeleteFramebuffers(1, new int[]{fbo}, 0); GLES20.glDeleteTextures(1, new int[]{fboTex}, 0); }
+            int[] t = new int[1];
+            GLES20.glGenTextures(1, t, 0); fboTex = t[0];
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, hh, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glGenFramebuffers(1, t, 0); fbo = t[0];
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, fboTex, 0);
+            fboW = w; fboH = hh;
+            leitura = ByteBuffer.allocateDirect(w * hh * 4).order(ByteOrder.nativeOrder());
+            if (recorte == null) recorte = new Recorte();
+            recorte.zerar();
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
+        GLES20.glViewport(0, 0, w, hh);
+        // o quadro inteiro (sem o corte atual)
+        if (cheio == null) {
+            float[] q = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};
+            cheio = ByteBuffer.allocateDirect(q.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            cheio.put(q).position(0);
+        }
+        FloatBuffer atual = vert;
+        vert = cheio;
+        desenharQuadro();
+        vert = atual;
+        leitura.clear();
+        GLES20.glReadPixels(0, 0, w, hh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, leitura);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        leitura.rewind();
+        android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888);
+        bm.copyPixelsFromBuffer(leitura);
+        android.graphics.Bitmap b565 = bm.copy(android.graphics.Bitmap.Config.RGB_565, false);
+        bm.recycle();
+        recorte.medir(b565);
+        b565.recycle();
+        aplicarCorte((float) recorte.x() / w, (float) recorte.y() / hh);
     }
 
     /** Tamanho dos quadros que chegam pela entrada (quando quem desenha nela não decide sozinho, como uma tela virtual). */
@@ -139,6 +200,11 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             st.updateTexImage();
             st.getTransformMatrix(mtx);
             temQuadro = true;
+            long agora = System.currentTimeMillis();
+            if (medir && agora - ultimaMedida >= 250) {
+                ultimaMedida = agora;
+                try { medirQuadro(); } catch (Exception e) { Log.w(TAG, "faixas", e); }
+            }
             redesenhar();
         });
     }

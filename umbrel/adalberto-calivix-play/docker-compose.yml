@@ -9,7 +9,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   server:
-    image: ghcr.io/adalbertosj/calivix-play-server:0.4.5
+    image: ghcr.io/adalbertosj/calivix-play-server:0.4.6
     restart: on-failure
     stop_grace_period: 10s
     environment:
@@ -44,15 +44,16 @@ services:
   # o ffmpeg de uma placa só roda enquanto alguém está assistindo.
   go2rtc:
     # a mesma imagem do servidor: leva o go2rtc 1.9.14 e o amixer (liga a captura de som das placas)
-    image: ghcr.io/adalbertosj/calivix-play-server:0.4.5
+    image: ghcr.io/adalbertosj/calivix-play-server:0.4.6
     restart: on-failure
     healthcheck:
       disable: true
     network_mode: host
     privileged: true
     stop_grace_period: 5s
-    # espera o servidor escrever a configuração (na primeira instalação)
-    command: ["sh", "-c", "while [ ! -s /config/go2rtc.yaml ]; do sleep 1; done; exec go2rtc -config /config/go2rtc.yaml"]
+    # espera o servidor escrever a configuração (na primeira instalação); o vigia do modo Estável (hls.sh) liga
+    # o ffmpeg que corta a placa em pedaços (HLS, H.265 pela placa de vídeo) enquanto alguém assiste
+    command: ["sh", "-c", "while [ ! -s /config/go2rtc.yaml ]; do sleep 1; done; (while true; do [ -f /config/hls.sh ] && sh /config/hls.sh; sleep 5; done) & exec go2rtc -config /config/go2rtc.yaml"]
     volumes:
       - ${APP_DATA_DIR}/data/go2rtc:/config
       - /dev:/dev

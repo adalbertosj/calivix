@@ -32,6 +32,11 @@ import org.json.JSONObject;
  * O Projetor (o mesmo dos vídeos) copia essa tela para a do carro e, com monitores ligados (saída HDMI, modo
  * Moldura), também para os monitores: uma conexão só, recebida e decodificada uma vez, cada tela com a imagem
  * do maior tamanho que couber na proporção certa e sem as faixas pretas da fonte.
+ * Dois modos (botão Modo, guardado no aparelho):
+ * - Estável (padrão): como o YouTube. O Umbrel corta a placa em pedaços de 1 s em várias qualidades (HLS, H.265)
+ *   e o player dos vídeos (ExoPlayer) guarda alguns segundos adiantados e troca de qualidade sem parar. A imagem
+ *   chega uns segundos depois do vivo, mas não engasga com as quedas da internet do carro.
+ * - Ao vivo: a página noar.html por WebRTC (atraso de décimos de segundo), para quando a resposta imediata importa.
  */
 public class NoAr extends Activity {
     private static final String TAG = "PlayNoAr";
@@ -42,6 +47,10 @@ public class NoAr extends Activity {
     private Pagina pagina;
     private int virtW = 1280, virtH = 720;
     private static final int DPI_VIRTUAL = 160;
+    private boolean estavel;
+    private androidx.media3.exoplayer.ExoPlayer player;
+    private TextView botaoModo;
+    private final Runnable tentarDeNovo = this::tocarHls;
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
     private Monitor monitor;
@@ -58,6 +67,7 @@ public class NoAr extends Activity {
         try { dados = new JSONObject(getIntent().getStringExtra("json")); } catch (Exception e) { dados = new JSONObject(); }
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
         faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
+        estavel = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.estavel", true);
         montarTela();
         telaCheia();
         projetor = new Projetor(this::entradaPronta, h);
@@ -66,6 +76,7 @@ public class NoAr extends Activity {
     /** O Projetor está pronto: cria a tela virtual que desenha nele e abre a página nela. */
     private void entradaPronta(android.view.Surface entrada) {
         if (isDestroyed() || entrada == null) return;
+        if (estavel) { criarPlayer(entrada); carregar(); return; }
         try {
             projetor.tamanhoEntrada(virtW, virtH);
             virtual = getSystemService(android.hardware.display.DisplayManager.class)
@@ -76,7 +87,70 @@ public class NoAr extends Activity {
     }
 
     private void carregar() {
+        if (estavel) { if (player != null && aberto) tocarHls(); return; }
         if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1");
+    }
+
+    // ---------- modo Estável (HLS pelo player dos vídeos) ----------
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private void criarPlayer(android.view.Surface entrada) {
+        androidx.media3.datasource.DefaultHttpDataSource.Factory http = new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(java.util.Collections.singletonMap("Authorization", "Bearer " + Ajustes.token(this)))
+            .setConnectTimeoutMs(10000).setReadTimeoutMs(20000);
+        // reserva de vários segundos (até onde o vivo deixa): as quedas curtas da internet não aparecem
+        androidx.media3.exoplayer.DefaultLoadControl carga = new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(4_000, 30_000, 1_500, 2_500)
+            .build();
+        player = new androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(http))
+            .setLoadControl(carga)
+            .build();
+        player.setVideoSurface(entrada);
+        player.setVolume(somLigado ? 1f : 0f);
+        projetor.medirFaixas(faixas);
+        player.addListener(new androidx.media3.common.Player.Listener() {
+            @Override public void onVideoSizeChanged(@androidx.annotation.NonNull androidx.media3.common.VideoSize v) {
+                if (v.width <= 0) return;
+                projetor.video(v.width, v.height, v.pixelWidthHeightRatio);
+                imgW = v.width; imgH = v.height;
+                titulo.setText(nome + " · No Ar · Estável · " + v.width + "×" + v.height);
+            }
+            @Override public void onPlaybackStateChanged(int st) {
+                if (st == androidx.media3.common.Player.STATE_READY) avisar(null);
+                else if (st == androidx.media3.common.Player.STATE_BUFFERING && imgW == 0) avisar("Preparando a transmissão estável…");
+            }
+            @Override public void onPlayerError(@androidx.annotation.NonNull androidx.media3.common.PlaybackException e) {
+                Log.w(TAG, "estável", e);
+                if (e.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    // ficou para trás do vivo (a internet parou por muito tempo): volta para perto do vivo
+                    player.seekToDefaultPosition(); player.prepare(); return;
+                }
+                avisar("Sem conexão com o Umbrel.\nTentando de novo…");
+                h.removeCallbacks(tentarDeNovo);
+                h.postDelayed(tentarDeNovo, 3000);
+            }
+        });
+        player.setPlayWhenReady(true);
+    }
+
+    private void tocarHls() {
+        if (player == null || !aberto) return;
+        h.removeCallbacks(tentarDeNovo);
+        String url = Ajustes.servidor(this) + "/api/aovivo/" + Uri.encode(fonte) + "/hls/master.m3u8";
+        androidx.media3.common.MediaItem m = new androidx.media3.common.MediaItem.Builder()
+            .setUri(url)
+            .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            // uns 6 s atrás do vivo: é a reserva contra as quedas da internet
+            .setLiveConfiguration(new androidx.media3.common.MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(6000).setMinOffsetMs(3000).setMaxOffsetMs(15000).build())
+            .build();
+        player.setMediaItem(m);
+        player.prepare();
+    }
+
+    private void alternarModo() {
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.estavel", !estavel).apply();
+        recreate();
     }
 
     /** A página da placa, numa tela virtual (ninguém vê direto: o Projetor copia para as telas de verdade). */
@@ -171,6 +245,9 @@ public class NoAr extends Activity {
         botaoMon.setVisibility(View.GONE); // só aparece com monitores ligados na saída HDMI
         botaoMon.setOnClickListener(v -> alternarMonitores());
         adicionar(topo, botaoMon);
+        botaoModo = pilula(estavel ? "Modo: Estável" : "Modo: Ao vivo");
+        botaoModo.setOnClickListener(v -> alternarModo());
+        adicionar(topo, botaoModo);
         TextView qual = pilula("Qualidade");
         qual.setOnClickListener(v -> abrirQualidade());
         topo.addView(qual);
@@ -287,6 +364,8 @@ public class NoAr extends Activity {
             web.evaluateJavascript("window.calivix && calivix.fechar()", null);
             web.loadUrl("about:blank");
         }
+        h.removeCallbacks(tentarDeNovo);
+        if (player != null) { player.stop(); player.clearMediaItems(); }
         imgW = imgH = 0;
         super.onStop();
         parado = true;
@@ -298,6 +377,7 @@ public class NoAr extends Activity {
         try { if (pagina != null) pagina.dismiss(); } catch (Exception ignore) {}
         try { if (web != null) web.destroy(); } catch (Exception ignore) {}
         if (virtual != null) virtual.release();
+        if (player != null) player.release();
         if (projetor != null) projetor.liberar();
         super.onDestroy();
     }
@@ -315,6 +395,7 @@ public class NoAr extends Activity {
         somLigado = !somLigado;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.som", somLigado).apply();
         js("window.calivix && calivix.som(" + somLigado + ")");
+        if (player != null) player.setVolume(somLigado ? 1f : 0f);
         atualizarBotoes();
         mostrarBarra();
     }
@@ -323,6 +404,7 @@ public class NoAr extends Activity {
         faixas = !faixas;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.recorte", faixas).apply();
         js("window.calivix && calivix.recorte(" + faixas + ")");
+        if (estavel && projetor != null) projetor.medirFaixas(faixas);
         atualizarBotoes();
         mostrarBarra();
     }
@@ -337,7 +419,7 @@ public class NoAr extends Activity {
                     CentralAoVivo.qualidade(this, j, f, r -> {
                         dados = r; nome = r.optString("nome", nome); atualizarBotoes();
                         // reconecta já com a qualidade nova (sem esperar a imagem antiga parar)
-                        h.postDelayed(() -> js("window.calivix && calivix.religar()"), 1500);
+                        h.postDelayed(() -> { js("window.calivix && calivix.religar()"); if (player != null) { imgW = 0; tocarHls(); } }, 1500);
                     });
                     return;
                 }
