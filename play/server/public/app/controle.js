@@ -202,6 +202,15 @@ const Controle = (() => {
     el.querySelector('[data-trocar]')?.addEventListener('click', () => { C.aba = 'aparelhos'; desenhar(); });
   }
 
+  // Endereço de casa (192.168…) primeiro; o da Tailnet (100.…) só quando é o único.
+  const enderecoDe = (a) => { const l = a.hosts || []; return l.find((x) => !x.startsWith('100.')) || l[0] || ''; };
+  function quando(iso) {
+    const d = new Date(iso), hoje = new Date(); if (isNaN(d)) return '';
+    const dias = Math.round((new Date(hoje.toDateString()) - new Date(d.toDateString())) / 864e5);
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return dias === 0 ? 'hoje ' + hora : dias === 1 ? 'ontem ' + hora : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+  }
+
   function telaAparelhos() {
     const l = C.sit.aparelhos || [];
     const daPlaca = C.placa && (C.sit.noAr || []).find((x) => x.placa === C.placa);
@@ -210,6 +219,7 @@ const Controle = (() => {
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
             <div class="fraco">${h([a.local, a.modelo].filter(Boolean).join(' · '))}</div>
+            <div class="fraco">${h([enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h(situacao(a))}</div></div>
           <div class="linha">
             ${usar ? `<button class="b p" data-usar="${a.id}">Controlar</button>` : ''}

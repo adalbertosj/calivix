@@ -251,7 +251,7 @@ struct AparelhosView: View {
                     }
                 }
                 Section("Aparelhos") {
-                    ForEach(m.aparelhos) { a in linha(a, detalhe: [a.local, a.modelo].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")) }
+                    ForEach(m.aparelhos) { a in linha(a, detalhe: [a.local, a.modelo, a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")) }
                 }
                 if m.escolhido != nil {
                     Section { Button("Seguir o que está no ar") { m.usar(nil); fechar() } }

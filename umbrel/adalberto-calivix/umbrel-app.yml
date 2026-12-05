@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix
 category: automation
 name: Calivix
-version: "1.0.12"
+version: "1.0.13"
 tagline: Ajuste fino para suas TVs Android e Google TV
 description: >-
   Calivix guarda os perfis das suas TVs e aplica os ajustes pela rede.
@@ -27,6 +27,7 @@ description: >-
 
   Tudo fica no seu servidor.
 releaseNotes: >-
+  Controle remoto: TV box sem o serviço de controle do Google (como a BTV) passa a usar o ADB sozinha, sem precisar parear; a lista de aparelhos mostra o endereço e quando cada um foi visto.
   Controle remoto virtual das TVs Android TV / Google TV (Calivix Remote): o servidor pareia com cada TV pelo mesmo protocolo do app Google TV (a TV mostra um código) e manda as teclas e a abertura de apps na hora, de casa ou de fora pela Tailnet; aparelhos sem esse serviço podem usar o ADB. Usado pelo Calivix Play (No Ar) e pelo app de iPhone Calivix Remote.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix

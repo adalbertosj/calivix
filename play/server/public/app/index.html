@@ -98,7 +98,7 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 #player.escondido{inset:auto;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #player .t .fraco{font-weight:400}
 /* controle remoto (Calivix Remote) no player do No Ar: painel à direita; em pé, embaixo */
-#player .controle{position:absolute;right:0;top:0;bottom:0;width:340px;z-index:2;display:flex;flex-direction:column;background:#0b1022f5;border-left:1px solid var(--linha);padding:calc(8px + var(--topo)) calc(12px + var(--dir)) calc(12px + var(--baixo)) 12px;overflow:auto;cursor:auto;-webkit-user-select:none;user-select:none}
+#player .controle{position:absolute;right:0;top:0;bottom:0;width:340px;z-index:2;display:flex;flex-direction:column;background:#0b1022f5;border-left:1px solid var(--linha);padding:calc(8px + var(--topo)) calc(12px + var(--dir)) calc(12px + var(--baixo)) 12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;cursor:auto;-webkit-user-select:none;user-select:none}
 #player.comControle video{position:absolute;left:0;top:0;bottom:0;width:calc(100% - 340px)}
 #player.comControle .barraTopo{right:340px}
 #player.comControle .estado{left:calc(50% - 170px)}
@@ -133,6 +133,9 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .controle .ctlDica{font-size:12px;margin:0}
 @media (pointer:coarse){.controle .ctlDica{display:none}}
 .controle .ctlLista{display:flex;flex-direction:column;gap:8px}
+.controle *{min-width:0;box-sizing:border-box}.controle .fraco{overflow-wrap:anywhere}
+/* iPhone/iPad: campo com letra menor que 16 px faz o Safari ampliar a página ao tocar nele (e ela fica larga) */
+@media (pointer:coarse){input,select,textarea{font-size:16px}}
 .controle .ctlItem{background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .controle .ctlItem.on{border-color:var(--acento)}
 .controle .ctlItem .linha{gap:6px;flex-wrap:wrap}.controle .ctlItem .b{padding:6px 10px;font-size:13px}

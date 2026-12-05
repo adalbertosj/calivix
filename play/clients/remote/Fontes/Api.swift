@@ -14,6 +14,9 @@ struct Aparelho: Codable, Identifiable, Equatable {
     var apps: [App]?
     var conectado: Bool?
     var estado: Estado?
+    var hosts: [String]?
+    /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
+    var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
     var pronto: Bool { metodo == "adb" || pareadoEm != nil }
 }
 

@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix Play
-version: "0.4.9"
+version: "0.4.10"
 tagline: Seus vídeos, do seu servidor para todas as telas
 description: >-
   Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
@@ -29,6 +29,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
+  Controle remoto: a aba Aparelhos mostra o endereço de cada aparelho e quando ele foi visto, e TV box sem o serviço do Google vem pronta para controlar (pelo ADB). No iPhone e no iPad o painel não amplia mais ao tocar num campo e não rola para os lados.
   Ao vivo › No Ar: imagem e som da placa marcados pelo mesmo relógio (o som não sai mais à frente da imagem), e qualidade maior no modo Estável (1080p a 4,5 Mbit/s). Na box, novo botão Sincronia no modo Estável: adianta a imagem em décimos de segundo, na hora, se o som ainda chegar antes.
   Controle remoto (Calivix Remote) no Ao vivo › No Ar: o botão Controle remoto abre os botões de um controle de TV (direcional, OK, voltar, início, volume, mudo, liga/desliga, play/pausa, canais) e atalhos de apps para a TV ou TV box ligada no HDMI da placa, com a imagem em atraso baixo para responder aos botões. A aba Aparelhos escolhe outro aparelho e faz o pareamento (a TV mostra um código). Funciona em casa e de fora; é ligado ao Calivix do Umbrel uma vez, com a senha dele. Novo app de iPhone Calivix Remote, que controla a TV que está no ar.
   Ao vivo › No Ar: as placas ligadas no Umbrel voltam a transmitir (a 0.4.6 veio com um ffmpeg novo que recusava o comando de captura, e nenhum aparelho recebia imagem).

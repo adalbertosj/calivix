@@ -43,10 +43,19 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       id, nome: f?.nome || tv?.nome || 'Aparelho', local: tv?.local || f?.local || '',
       hosts: [...new Set([tv?.tailnetIp, tv?.ip, f?.tailnetIp, f?.ip].filter(Boolean))],
       tvId: tv ? id : null, tipo: tv?.tipo || 'tv',
-      metodo: f?.metodo || 'v2', pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
+      metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
-      apps: appsDe(tv),
+      apps: appsDe(tv), visto: tv?.visto || null,
     };
+  }
+  // Sem escolha guardada: ADB quando o Calivix sabe que o aparelho não tem o serviço de controle do Google
+  // (TV box genérica) ou que ele está desativado; senão o v2.
+  function metodoPadrao(tv) {
+    const pac = tv?.inventario?.pacotes || tv?.inventario?.instalados;
+    const lista = Array.isArray(pac) ? pac.map((p) => (typeof p === 'string' ? p : p.pacote)) : null;
+    const SERV = 'com.google.android.tv.remote.service';
+    if (lista && (!lista.includes(SERV) || (tv.inventario.desativados || []).includes(SERV))) return 'adb';
+    return 'v2';
   }
   function appsDe(tv) {
     const inst = tv?.inventario?.instalados || tv?.inventario?.pacotes;

@@ -30,10 +30,12 @@ input:focus,select:focus{outline:2px solid #f59e0b66;border-color:var(--acento)}
 #player .pilula.on{background:var(--acento);border-color:var(--acento);color:#1a1205}
 #player .icone{color:#fff}#player .icone:hover{background:#ffffff22}
 html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
-.controle{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;background:#0b1022f5;border-left:1px solid var(--linha);padding:calc(8px + var(--topo)) calc(12px + var(--dir)) calc(12px + var(--baixo)) 12px;overflow:auto;cursor:auto;-webkit-user-select:none;user-select:none}
+.controle{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;background:#0b1022f5;border-left:1px solid var(--linha);padding:calc(8px + var(--topo)) calc(12px + var(--dir)) calc(12px + var(--baixo)) 12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;cursor:auto;-webkit-user-select:none;user-select:none}
 #player.comControle video{position:absolute;left:0;top:0;bottom:0;width:calc(100% - 340px)}
 #player.comControle .barraTopo{right:340px}
 #player.comControle .estado{left:calc(50% - 170px)}
+.controle *{min-width:0}.controle .fraco{overflow-wrap:anywhere}
+@media (pointer:coarse){input,select,textarea{font-size:16px}}
 .controle .ctlTopo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .controle .ctlAbas{display:flex;gap:6px}.controle .aba{padding:5px 12px}
 .controle .ctlCorpo{flex:1;display:flex;flex-direction:column;gap:12px}
