@@ -156,7 +156,11 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (!PACOTE_RE.test(app) && !/^[a-z][\w+.-]*:\/\/[^\s'"]+$/i.test(app)) throw erro(400, 'App inválido');
     return usar(id, async (c) => {
       if (c.v2) return c.v2.abrir(app);
-      if (PACOTE_RE.test(app)) await c.adb.shell(`monkey -p ${app} -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1 || monkey -p ${app} -c android.intent.category.LAUNCHER 1`, 15000);
+      if (PACOTE_RE.test(app)) {
+        // O monkey sai com sucesso mesmo quando não acha a tela do app: por isso a saída é conferida.
+        const r = String(await c.adb.shell(`monkey -p ${app} -c android.intent.category.LEANBACK_LAUNCHER 1 2>&1 | grep -q 'No activities' && monkey -p ${app} -c android.intent.category.LAUNCHER 1 2>&1 | grep -q 'No activities' && echo NAO_ABRE`, 15000) || '');
+        if (r.includes('NAO_ABRE')) { const nome = ATALHOS.find((a) => a.pacote === app)?.nome || app; throw erro(422, `${nome} não abre neste aparelho (o app instalado não tem tela de início; atualize ou instale pela loja)`); }
+      }
       else await c.adb.shell(`am start -a android.intent.action.VIEW -d '${app}'`, 15000);
     });
   }
