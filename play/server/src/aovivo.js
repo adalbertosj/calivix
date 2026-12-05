@@ -75,8 +75,8 @@ exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -rtsp
 // go2rtc (o único com acesso a /dev/dri: o Umbrel tira os "devices" do contêiner do servidor). O servidor só pede:
 // escreve hls/<vaga>.cmd e renova hls/<vaga>.pedido enquanto alguém assiste; o vigia (hls.sh) liga e desliga.
 const HLS_DEGRAUS = [
-  { altura: 1080, kbps: 3500 },
-  { altura: 720, kbps: 1800 },
+  { altura: 1080, kbps: 4500 },
+  { altura: 720, kbps: 2200 },
   { altura: 480, kbps: 800 },
   { altura: 360, kbps: 400 },
 ];
@@ -253,15 +253,17 @@ export function criarAoVivo({ dados, db, gravar }) {
     }
     const partes = [
       'exec:ffmpeg -hide_banner -loglevel error -fflags nobuffer',
-      `-f v4l2 -input_format ${m.formato} -video_size ${m.w}x${m.h} -framerate ${m.fps} -i ${fonte.disp}`,
-      temSom ? `-f alsa -sample_rate 48000 -ch_layout stereo -i plughw:${fonte.som.cartao},0` : '',
+      // imagem e som marcados pelo mesmo relógio (-ts abs na imagem, -isync no som): cada entrada começava do zero
+      // no instante em que abria, e a diferença virava atraso entre a imagem e o som
+      `-f v4l2 -input_format ${m.formato} -video_size ${m.w}x${m.h} -framerate ${m.fps} -ts abs -i ${fonte.disp}`,
+      temSom ? `-isync 0 -f alsa -sample_rate 48000 -ch_layout stereo -i plughw:${fonte.som.cartao},0` : '',
       '-map 0:v', temSom ? '-map 1:a' : '',
       filtros.length ? `-vf ${filtros.join(',')}` : '',
       m.fps > fps + 0.5 ? `-r ${fps}` : '',
       `-c:v libx264 -preset superfast -tune zerolatency -profile:v high -level:v 4.2 -pix_fmt yuv420p -g ${g} -keyint_min ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k`,
       // som com horários contínuos (pela contagem de amostras): lido pelo relógio, cada pacote de 20 ms vinha
       // marcado entre 17 e 23 ms e o som chegava entrecortado nos aparelhos
-      temSom ? '-af aresample=async=1000:first_pts=0 -c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
+      temSom ? '-af aresample=async=1000 -c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
       '-f rtsp {output}',
     ];
     return { src: partes.filter(Boolean).join(' '), modo: { w: m.w, h: m.h, fps, formato: m.formato, saidaAltura: Math.min(m.h, m.alvo.altura) } };

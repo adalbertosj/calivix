@@ -49,7 +49,10 @@ public class NoAr extends Activity {
     private static final int DPI_VIRTUAL = 160;
     private boolean estavel;
     private androidx.media3.exoplayer.ExoPlayer player;
-    private TextView botaoModo;
+    private TextView botaoModo, botaoSinc;
+    // Sincronia (modo Estável): quanto a imagem vai adiantada em relação ao som, para quando o som chega antes
+    private static final int[] SINCRONIAS = {0, 100, 200, 300, 400, 500, 700, 1000, 1500};
+    private volatile long adiantoUs;
     private final Runnable tentarDeNovo = this::tocarHls;
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
@@ -71,6 +74,7 @@ public class NoAr extends Activity {
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
         faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
         estavel = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.estavel", true);
+        adiantoUs = getSharedPreferences("play", MODE_PRIVATE).getInt("aovivo.sincronia", 0) * 1000L;
         montarTela();
         telaCheia();
         if (getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.controle", false)) abrirControle();
@@ -108,6 +112,19 @@ public class NoAr extends Activity {
         player = new androidx.media3.exoplayer.ExoPlayer.Builder(this)
             .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(http))
             .setLoadControl(carga)
+            .setRenderersFactory(new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+                // o relógio do player é o do som: somar o adianto faz cada quadro aparecer antes, junto do som
+                @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(Context c, boolean f, boolean p) {
+                    androidx.media3.exoplayer.audio.AudioSink s = super.buildAudioSink(c, f, p);
+                    if (s == null) return null;
+                    return new androidx.media3.exoplayer.audio.ForwardingAudioSink(s) {
+                        @Override public long getCurrentPositionUs(boolean fim) {
+                            long t = super.getCurrentPositionUs(fim);
+                            return t == CURRENT_POSITION_NOT_SET ? t : t + adiantoUs;
+                        }
+                    };
+                }
+            })
             .build();
         player.setVideoSurface(entrada);
         player.setVolume(somLigado ? 1f : 0f);
@@ -150,6 +167,21 @@ public class NoAr extends Activity {
             .build();
         player.setMediaItem(m);
         player.prepare();
+    }
+
+    private String textoSinc() {
+        long ms = adiantoUs / 1000;
+        return ms == 0 ? "Sincronia: 0" : "Sincronia: " + (ms < 1000 ? "0," + (ms / 100) : (ms / 1000) + "," + (ms % 1000 / 100)) + " s";
+    }
+
+    /** Próximo valor de sincronia (volta ao 0 depois do maior). Vale na hora, sem reconectar. */
+    private void alternarSinc() {
+        int atual = (int) (adiantoUs / 1000), prox = SINCRONIAS[0];
+        for (int i = 0; i < SINCRONIAS.length; i++) if (SINCRONIAS[i] == atual) { prox = SINCRONIAS[(i + 1) % SINCRONIAS.length]; break; }
+        adiantoUs = prox * 1000L;
+        getSharedPreferences("play", MODE_PRIVATE).edit().putInt("aovivo.sincronia", prox).apply();
+        botaoSinc.setText(textoSinc());
+        android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do Umbrel." : "Imagem adiantada " + textoSinc().substring(11) + " em relação ao som.", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void alternarModo() {
@@ -252,6 +284,10 @@ public class NoAr extends Activity {
         botaoModo = pilula(estavel ? "Modo: Estável" : "Modo: Ao vivo");
         botaoModo.setOnClickListener(v -> alternarModo());
         adicionar(topo, botaoModo);
+        botaoSinc = pilula(textoSinc());
+        botaoSinc.setOnClickListener(v -> alternarSinc());
+        botaoSinc.setVisibility(estavel ? View.VISIBLE : View.GONE); // no Ao vivo quem sincroniza é a página
+        adicionar(topo, botaoSinc);
         botaoCtl = pilula("Controle remoto");
         botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
         adicionar(topo, botaoCtl);
