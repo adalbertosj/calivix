@@ -1,44 +1,49 @@
 manifestVersion: 1
 id: adalberto-calivix-play
 category: media
-name: Calivix Play
-version: "0.4.10"
-tagline: Seus vídeos, do seu servidor para todas as telas
+name: Calivix
+version: "2.0.0"
+tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
-  Calivix Play organiza os vídeos que você guarda no Umbrel (ou em um disco ligado a ele) e os entrega por
-  streaming aos seus aparelhos.
+  Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
+  Tudo fica no seu servidor.
 
+
+  Vídeos
 
   - Escolha as pastas dos vídeos pela página do app; troque de pasta ou de disco quando quiser, sem perder
   categorias nem o ponto onde parou
 
-  - Categorias para organizar os vídeos, como em um app de vídeos
+  - Categorias, legendas (.srt, .vtt, .ass ou embutidas) e versões mais leves feitas na hora pela placa de vídeo
 
-  - Legendas ao lado do vídeo (.srt, .vtt, .ass) ou embutidas
+  - Comece em um aparelho e continue em outro; miniatura (picture-in-picture) em todos os aparelhos
 
-  - Qualidade original ou versões mais leves (1080p, 720p, 480p) feitas na hora pela placa de vídeo
+  - Modo Moldura na box do carro: o vídeo na proporção certa na tela do carro e nos monitores extras
 
-  - Comece em um aparelho e continue em outro
 
-  - Modo Moldura na box do carro: o vídeo na proporção certa na tela do carro e ocupando ao máximo os
-  monitores extras
+  Ao vivo
 
-  - Ao vivo: placas de captura USB, ligadas no próprio aparelho (Na Mão) ou no Umbrel e transmitidas para
-  todos os seus aparelhos com atraso baixo (No Ar)
+  - Placas de captura USB ligadas no próprio aparelho (Na Mão) ou no Umbrel e transmitidas para todos os seus
+  aparelhos com atraso baixo (No Ar), com modo Estável para a internet do carro
+
+  - Controle remoto da TV que está no ar (também no app de iPhone Calivix Remote)
+
+
+  TVs
+
+  - Limpeza das TVs com listas testadas (CleanYourTV), com travas que impedem desligar o que a TV precisa
+
+  - Tela inicial limpa, papéis de parede, presets e recursos (Chromecast, controle pelo celular, mídia USB)
+  ligados e desligados com um toque
+
+  - Fila de tarefas: o servidor ajusta as TVs que ele alcança pela rede de casa ou pela Tailnet
+
+  - Atalho para o Claude: peça por voz ou texto e ele ajusta a TV (MCP)
 
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: a aba Aparelhos mostra o endereço de cada aparelho e quando ele foi visto, e TV box sem o serviço do Google vem pronta para controlar (pelo ADB). No iPhone e no iPad o painel não amplia mais ao tocar num campo e não rola para os lados.
-  Ao vivo › No Ar: imagem e som da placa marcados pelo mesmo relógio (o som não sai mais à frente da imagem), e qualidade maior no modo Estável (1080p a 4,5 Mbit/s). Na box, novo botão Sincronia no modo Estável: adianta a imagem em décimos de segundo, na hora, se o som ainda chegar antes.
-  Controle remoto (Calivix Remote) no Ao vivo › No Ar: o botão Controle remoto abre os botões de um controle de TV (direcional, OK, voltar, início, volume, mudo, liga/desliga, play/pausa, canais) e atalhos de apps para a TV ou TV box ligada no HDMI da placa, com a imagem em atraso baixo para responder aos botões. A aba Aparelhos escolhe outro aparelho e faz o pareamento (a TV mostra um código). Funciona em casa e de fora; é ligado ao Calivix do Umbrel uma vez, com a senha dele. Novo app de iPhone Calivix Remote, que controla a TV que está no ar.
-  Ao vivo › No Ar: as placas ligadas no Umbrel voltam a transmitir (a 0.4.6 veio com um ffmpeg novo que recusava o comando de captura, e nenhum aparelho recebia imagem).
-  Ao vivo › No Ar na box do carro: modo Estável (padrão), como o YouTube. O Umbrel transmite a placa em pedaços de 1 segundo, em várias qualidades em H.265 pela placa de vídeo, e a box guarda alguns segundos adiantados: as quedas da internet do carro não engasgam a imagem e a qualidade muda sem parar. A imagem chega uns segundos depois do vivo; o botão Modo volta para o Ao vivo (atraso baixo).
-  Ao vivo › No Ar na box do carro: qualidade automática pela internet (rede do celular). Quando a conexão engasga, a box passa sozinha para uma versão mais leve da placa (720p, 480p ou 360p) e volta para a melhor quando a rede melhora, sem tela preta na troca. Os outros aparelhos continuam na qualidade escolhida.
-  Ao vivo › No Ar na box do carro: uma conexão só para a tela do carro e os monitores (metade dos dados pela internet e menos esforço da box), com a imagem do maior tamanho que couber em cada tela.
-  Miniatura (picture-in-picture) em todos os aparelhos: o vídeo e o Ao vivo continuam numa janelinha enquanto você usa o app ou outros apps (botão Miniatura no player; na box também ao apertar Home com o vídeo tocando).
-  Ao vivo › No Ar: o som das placas ligadas no Umbrel chega contínuo, sem cortes, em todos os aparelhos, e a captura de som da placa é ligada sozinha (algumas placas voltam com ela desligada quando são religadas).
-  Ao vivo em duas partes: Na Mão (placa no próprio aparelho) e No Ar (placas no USB do Umbrel, transmitidas para todos os seus aparelhos com atraso baixo), com nomes para as placas.
+  O Calivix e o Calivix Play viraram um app só, o Calivix: vídeos, Ao vivo e TVs com uma senha só (a do Calivix Play) e apps de Mac, Windows, iPhone/iPad e Android que se atualizam sozinhos. As TVs ficam na aba TVs do app e em /tvs/ no navegador. O controle remoto não precisa mais ser ligado ao Calivix. Depois de atualizar, os dados das TVs do app Calivix antigo são trazidos para cá (com a mesma chave ADB, as TVs não pedem permissão de novo) e o app Calivix antigo pode ser desinstalado.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

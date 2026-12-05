@@ -1,5 +1,6 @@
-// Servidor do Calivix Play: catálogo dos seus vídeos (pastas do Umbrel e discos), categorias, progresso entre
-// aparelhos e entrega por streaming (arquivo original com Range ou HLS mais leve). Node puro, sem dependências.
+// Servidor do Calivix: catálogo dos seus vídeos (pastas do Umbrel e discos), categorias, progresso entre
+// aparelhos e entrega por streaming (arquivo original com Range ou HLS mais leve), Ao vivo (placas de captura)
+// e as TVs (ajustes por ADB, controle remoto e o MCP do Claude, em src/tvs). Node puro, sem dependências.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import { listarPastas, dentroDasRaizes, varrer, legendaVtt } from './midia.js';
 import { playlist, segmento, faxina, situacao, QUALIDADES } from './hls.js';
 import { criarAoVivo } from './aovivo.js';
 import { criarControle } from './controle.js';
+import { criarTvs } from './tvs/index.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PUBLICO = path.resolve(AQUI, '../public');
@@ -24,7 +26,10 @@ const novoId = () => crypto.randomBytes(8).toString('hex');
 const agora = () => new Date().toISOString();
 faxina(CACHE_HLS);
 const aoVivo = criarAoVivo({ dados: DADOS, db, gravar: banco.gravar });
-const controle = criarControle({ db, gravar: banco.gravar, aoVivo });
+// TVs (o antigo app Calivix): dados em <dados>/tvs, com a mesma chave ADB que as TVs já aprovaram
+const tvs = await criarTvs({ dados: process.env.TVS_DIR || path.join(DADOS, 'tvs'), versao: VERSAO });
+const controle = criarControle({ tvs, aoVivo });
+for (const sinal of ['SIGTERM', 'SIGINT']) process.prependListener(sinal, () => tvs.gravarJa());
 
 // ---------- senha e sessões ----------
 const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha256').toString('hex');
@@ -32,7 +37,7 @@ const tentativas = new Map();
 function sessaoDe(req, url) {
   const h = req.headers.authorization || '';
   const ck = /(?:^|;\s*)cpt=([\w-]+)/.exec(req.headers.cookie || '');
-  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('t') || ck?.[1] || '');
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('t') || url.searchParams.get('token') || ck?.[1] || '');
   const s = tok && db.sessoes[tok];
   if (!s) return null;
   if (Date.now() - Date.parse(s.visto || 0) > 60000) { s.visto = agora(); banco.gravar(); }
@@ -62,9 +67,10 @@ const TIPOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matro
 // A cada versão, os instaladores vão para <dados>/apps; o app pergunta se há versão mais nova e baixa daqui.
 const APPS = path.join(DADOS, 'apps');
 const INSTALADORES = {
-  windows: /^Calivix-Play-Instalador-(\d+\.\d+\.\d+)\.exe$/,
-  mac: /^Calivix-Play-(\d+\.\d+\.\d+)\.dmg$/,
-  android: /^Calivix-Play-(\d+\.\d+\.\d+)\.apk$/,
+  // até a 0.4.10 os instaladores se chamavam Calivix-Play-*; a partir da 2.0.0, Calivix-*
+  windows: /^Calivix-(?:Play-)?Instalador-(\d+\.\d+\.\d+)\.exe$/,
+  mac: /^Calivix-(?:Play-)?(\d+\.\d+\.\d+)\.dmg$/,
+  android: /^Calivix-(?:Play-)?(\d+\.\d+\.\d+)\.apk$/,
 };
 const numeroVersao = (v) => v.split('.').reduce((n, p) => n * 1000 + Number(p), 0);
 const somas = new Map();
@@ -145,7 +151,9 @@ function validarPasta(c) {
 // ---------- rotas ----------
 async function api(req, res, url) {
   const p = url.pathname, m = req.method;
-  if (p === '/api/situacao') return json(res, 200, { versao: VERSAO, configurado: !!db.senha, nome: 'Calivix Play' });
+  // nome 'Calivix Play': os apps de Mac/Windows até a 0.4.10 só aceitam um servidor com esse nome (e é por ele
+  // que chega a atualização para a 2.0.0); marca é o nome do app desde a 2.0.0
+  if (p === '/api/situacao') return json(res, 200, { versao: VERSAO, configurado: !!db.senha, nome: 'Calivix Play', marca: 'Calivix' });
 
   if (p === '/api/configurar' && m === 'POST') {
     if (db.senha) return erro(res, 409, 'A senha já foi criada');
@@ -170,7 +178,7 @@ async function api(req, res, url) {
   }
 
   const s = sessaoDe(req, url);
-  if (!s) return erro(res, 401, 'Entre com a senha do Calivix Play');
+  if (!s) return erro(res, 401, 'Entre com a senha do Calivix');
   let r0;
 
   if (p === '/api/sair' && m === 'POST') { delete db.sessoes[s.token]; banco.gravar(); return json(res, 200, { ok: true }, { 'set-cookie': 'cpt=; Path=/; Max-Age=0' }); }
@@ -314,11 +322,8 @@ async function api(req, res, url) {
     return res.end(resposta);
   }
 
-  // controle remoto (Calivix Remote): ponte para o servidor do Calivix
-  if (p.startsWith('/api/controle')) {
-    const out = await controle.tratar(p, m, () => corpo(req));
-    if (out !== undefined) return json(res, 200, out);
-  }
+  // controle remoto (Calivix Remote): o motor das TVs atende direto (antes era uma ponte para o app Calivix)
+  if (p.startsWith('/api/controle') && await controle.tratar(req, res, p, s)) return;
 
   // progresso (continuar em outro aparelho)
   if ((r = /^\/api\/progresso\/(\w+)$/.exec(p))) {
@@ -345,6 +350,8 @@ function entrar(res, b) {
 const servidor = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    // TVs: /tvs/ (interface), /tvs/api/..., /mcp (Claude) e /launcher.apk
+    if (await tvs.tratar(req, res, url, sessaoDe(req, url))) return;
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     // interface web (gestão das bibliotecas e categorias)
     // /app/ é o player (computador, iPhone/iPad e navegador); a raiz é a gestão das pastas e categorias
@@ -362,4 +369,4 @@ const servidor = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
-servidor.listen(PORTA, () => console.log(`Calivix Play ${VERSAO} na porta ${PORTA}`));
+servidor.listen(PORTA, () => console.log(`Calivix ${VERSAO} na porta ${PORTA} (dados em ${DADOS})`));

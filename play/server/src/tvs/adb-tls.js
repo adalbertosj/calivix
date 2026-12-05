@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
-import { ChaveAdb } from '../public/core/adb.js';
+import { ChaveAdb } from '../../public/tvs/core/adb.js';
 
 // ---------- 1. certificado ----------
 

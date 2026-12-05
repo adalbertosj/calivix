@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila o Calivix Play e instala em TODOS os iPhones e iPads conectados a este Mac (cabo ou mesma
+# Compila o Calivix e instala em TODOS os iPhones e iPads conectados a este Mac (cabo ou mesma
 # rede), assinando com a conta Apple da equipe 42KWQN2RHM. Com a conta gratuita, o app precisa ser
 # reinstalado a cada 7 dias: é só rodar de novo com os aparelhos conectados.
 #

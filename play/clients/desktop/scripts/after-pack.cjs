@@ -68,7 +68,7 @@ exports.default = async function afterPack(ctx) {
   v.setFileVersion(a, b, c, 0, 1033);
   v.setProductVersion(a, b, c, 0, 1033);
   v.setStringValues({ lang: 1033, codepage: 1200 }, {
-    ProductName: nome, FileDescription: 'Calivix Play — seus vídeos em qualquer tela', CompanyName: 'Adalberto Silva',
+    ProductName: nome, FileDescription: 'Calivix — seus vídeos, o Ao vivo e as suas TVs', CompanyName: 'Adalberto Silva',
     LegalCopyright: 'Adalberto Silva', OriginalFilename: `${ctx.packager.appInfo.productFilename}.exe`, InternalName: nome,
   });
   v.outputToResourceEntries(res.entries);

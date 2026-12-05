@@ -96,11 +96,11 @@ public class Inicio extends Activity {
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.mipmap.ic_launcher);
         caixa.addView(ic, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        TextView t = texto("Calivix Play", 24, Color.WHITE);
+        TextView t = texto("Calivix", 24, Color.WHITE);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setPadding(0, dp(8), 0, dp(4));
         caixa.addView(t);
-        caixa.addView(texto("Endereço do servidor e a senha criada na página do Calivix Play no Umbrel.", 14, 0xff94a3b8));
+        caixa.addView(texto("Endereço do servidor e a senha criada na página do Calivix no Umbrel.", 14, 0xff94a3b8));
         EditText srv = campo("Servidor (ex.: http://100.67.135.90:8798)");
         String s = Ajustes.servidor(this);
         srv.setText(s.isEmpty() ? Ajustes.SERVIDOR_PADRAO : s);
@@ -206,7 +206,7 @@ public class Inicio extends Activity {
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.mipmap.ic_launcher);
         topo.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView nome = texto("Calivix Play", 20, Color.WHITE);
+        TextView nome = texto("Calivix", 20, Color.WHITE);
         nome.setTypeface(Typeface.DEFAULT_BOLD);
         nome.setPadding(dp(10), 0, dp(16), 0);
         topo.addView(nome);
@@ -336,7 +336,7 @@ public class Inicio extends Activity {
         adaptador.itens = itens;
         adaptador.notifyDataSetChanged();
         if (!itens.isEmpty()) vazio.setText("");
-        else if (cat.bibliotecas.isEmpty()) vazio.setText("Nenhuma pasta de vídeos ainda.\n\nAbra a página do Calivix Play no Umbrel e escolha, em Pastas, onde ficam os seus vídeos.");
+        else if (cat.bibliotecas.isEmpty()) vazio.setText("Nenhuma pasta de vídeos ainda.\n\nAbra a página do Calivix no Umbrel e escolha, em Pastas, onde ficam os seus vídeos.");
         else if (!busca.isEmpty()) vazio.setText("Nada encontrado para \"" + busca + "\".");
         else if (TODOS.equals(aba) || PASTAS.equals(aba)) vazio.setText("Nenhum vídeo nas pastas escolhidas.");
         else vazio.setText("Nenhum vídeo nesta categoria ainda.\nSegure um vídeo para marcar as categorias dele.");

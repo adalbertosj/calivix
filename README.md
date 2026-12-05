@@ -1,10 +1,22 @@
-# Calivix — ajuste fino para suas TVs
+# Calivix — seus vídeos, o Ao vivo das placas e as suas TVs
 
-Calivix faz o que o [CleanYourTV](https://github.com/Gathin23/cleanyourtv) faz (limpar TVs Android/Google TV
-pela depuração ADB, com as mesmas travas de segurança, e trocar a tela inicial por um launcher limpo), em apps
-para **macOS, Windows, iPhone, iPad e Android**, com um **servidor no Umbrel** que guarda os perfis das TVs.
+Desde a **2.0.0** o Calivix e o Calivix Play são **um app só**, o Calivix (ícone em `marca/play/`):
 
-Versão atual: veja `VERSAO` (uma só para todas as partes; `bash versao.sh 1.0.1` sobe tudo).
+- **servidor** em `play/server` (Node puro + ffmpeg + go2rtc), pacote do Umbrel em `umbrel/adalberto-calivix-play`
+  (o id ficou o do Play para a atualização não mexer nos vídeos e no Ao vivo), imagem `ghcr.io/adalbertosj/calivix-server`
+  (tag `vX.Y.Z`);
+- **vídeos e Ao vivo**: player em `/app/`, gestão das pastas em `/`;
+- **TVs** (o antigo Calivix): interface em `/tvs/`, API em `/tvs/api/...`, MCP do Claude em `/mcp`, código em
+  `play/server/src/tvs` e núcleo do ADB em `play/server/public/tvs/core`; dados em `/data/tvs` (migração:
+  `play/migrar-tvs.sh`);
+- **apps**: Mac/Windows `play/clients/desktop`, iPhone/iPad `play/clients/mobile`, Android (box do carro)
+  `play/android`, e o app separado **Calivix Remote** `play/clients/remote`. Instaladores com atualização
+  automática: `play/publicar-apps.sh`.
+
+Versão atual: veja `VERSAO` (uma só para todas as partes; `bash versao.sh 2.0.1` sobe tudo).
+
+As pastas `clients/` (apps antigos do Calivix das TVs) e `umbrel/adalberto-calivix` saem quando a migração
+terminar. O texto abaixo descreve como as TVs são ajustadas (o núcleo é o mesmo; hoje quem executa é o servidor).
 
 ## Como funciona
 
@@ -19,7 +31,7 @@ Versão atual: veja `VERSAO` (uma só para todas as partes; `bash versao.sh 1.0.
                          TVs Android / Google TV
 ```
 
-- **Um núcleo só** (`server/public/core/`): cliente ADB em JavaScript puro (RSA, sync, shell), as travas do
+- **Um núcleo só** (`play/server/public/tvs/core/`): cliente ADB em JavaScript puro (RSA, sync, shell), as travas do
   `disable.sh` (núcleo do sistema, dono do Wi-Fi, entrada de TV, tela inicial, canais), registro do estado
   anterior para restaurar, instalação do launcher com volta automática se algo falhar, e o catálogo das 407
   listas testadas do CleanYourTV (`scripts/gerar-catalogo.mjs`).

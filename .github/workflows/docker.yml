@@ -1,4 +1,4 @@
-name: Imagem Docker
+name: Imagem Docker do Calivix
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
             type=raw,value=latest
       - uses: docker/build-push-action@v6
         with:
-          context: server
+          context: play/server
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

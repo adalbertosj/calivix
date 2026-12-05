@@ -1,10 +1,14 @@
 {
-  "name": "calivix-play-server",
-  "version": "0.4.10",
+  "name": "calivix-server",
+  "version": "2.0.0",
   "private": true,
-  "description": "Servidor do Calivix Play: catálogo dos seus vídeos, categorias, continuar em outro aparelho e streaming",
+  "description": "Servidor do Calivix: seus vídeos, Ao vivo (placas de captura), TVs (ADB, controle remoto) e MCP para o Claude",
   "type": "module",
   "main": "src/index.js",
-  "scripts": { "start": "node src/index.js" },
-  "engines": { "node": ">=22" }
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

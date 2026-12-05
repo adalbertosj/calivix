@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Calivix Play</title>
+<title>Calivix</title>
 <style>
 :root{--fundo:#0b1022;--cartao:#141a33;--linha:#26304f;--texto:#e2e8f0;--fraco:#94a3b8;--acento:#f59e0b;--perigo:#f43f5e}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;min-height:100%;background:var(--fundo);color:var(--texto);font:16px/1.45 -apple-system,system-ui,sans-serif}
@@ -19,8 +19,8 @@ button{font:inherit;border-radius:12px;padding:13px 14px;border:1px solid var(--
 </head>
 <body>
 <main id="tela" hidden>
-  <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
-  <p class="fraco" id="texto">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar (com o Tailscale ligado).</p>
+  <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
+  <p class="fraco" id="texto">Qual é o endereço do servidor do Calivix? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar (com o Tailscale ligado).</p>
   <label for="end">Endereço do servidor</label>
   <input id="end" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://umbrel-home.tail16dbfe.ts.net:8799" enterkeyhint="go">
   <p class="erro" id="erro"></p>
@@ -52,7 +52,7 @@ else {
   $('tela').hidden = false;
   $('end').value = salvo || PADRAO;
   if (erro) {
-    $('texto').textContent = 'O servidor do Calivix Play não respondeu. Confira se o Tailscale está ligado neste aparelho (ou se ele está na rede de casa), ou troque o endereço.';
+    $('texto').textContent = 'O servidor do Calivix não respondeu. Confira se o Tailscale está ligado neste aparelho (ou se ele está na rede de casa), ou troque o endereço.';
     $('tentar').hidden = false;
   }
 }

@@ -1,4 +1,4 @@
-// Calivix Play — "No Ar": a imagem e o som de uma placa de captura ligada no Umbrel, por WebRTC (o go2rtc do
+// Calivix — "No Ar": a imagem e o som de uma placa de captura ligada no Umbrel, por WebRTC (o go2rtc do
 // servidor transmite; o atraso fica em poucos décimos de segundo). Também tem o recorte das faixas pretas,
 // usado pelos dois players do Ao vivo (Na Mão e No Ar).
 // Usado pelo app (aovivo.js) e pela página noar.html (a box abre essa página dentro do app dela).
@@ -134,7 +134,7 @@ const NoAr = (() => {
         reserva();
       } catch (e) {
         if (p !== pc) return;
-        if (e.status === 401) { fechado = true; limpar(); estado('Entre de novo no Calivix Play.'); op.aoSair?.(); return; }
+        if (e.status === 401) { fechado = true; limpar(); estado('Entre de novo no Calivix.'); op.aoSair?.(); return; }
         return reconectar(e.status === 404 ? 'Essa placa não está ligada no Umbrel agora.' : (e.status ? e.message : 'Sem conexão com o Umbrel.'));
       }
       // vigia: a imagem tem que andar (o ffmpeg do servidor pode ter parado, ou a placa ficou ocupada);

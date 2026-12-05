@@ -1,9 +1,9 @@
 {
-  "name": "calivix-play-desktop",
-  "productName": "Calivix Play",
-  "version": "0.4.10",
+  "name": "calivix-desktop",
+  "productName": "Calivix",
+  "version": "2.0.0",
   "private": true,
-  "description": "Calivix Play para macOS e Windows",
+  "description": "Calivix para macOS e Windows",
   "main": "main.js",
   "author": "Adalberto Silva",
   "scripts": {
@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "app.calivix.play",
-    "productName": "Calivix Play",
+    "productName": "Calivix",
     "copyright": "Adalberto Silva",
     "directories": {
       "output": "dist.nosync",
@@ -39,7 +39,7 @@
       "icon": "build/icon.icns",
       "identity": null,
       "extendInfo": {
-        "NSLocalNetworkUsageDescription": "Falar com o servidor do Calivix Play na sua rede.",
+        "NSLocalNetworkUsageDescription": "Falar com o servidor do Calivix na sua rede.",
         "NSCameraUsageDescription": "Mostrar a imagem da placa de captura de vídeo na aba Ao vivo.",
         "NSMicrophoneUsageDescription": "Tocar o som da placa de captura de vídeo na aba Ao vivo."
       }
@@ -68,7 +68,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Calivix Play",
+      "shortcutName": "Calivix",
       "installerIcon": "build/instalador.ico",
       "uninstallerIcon": "build/icon.ico",
       "artifactName": "Calivix-Play-Instalador-${version}.${ext}",

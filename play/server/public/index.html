@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calivix Play</title>
+<title>Calivix</title>
 <link rel="icon" href="icone.png">
 <style>
 :root{--fundo:#0b1022;--cartao:#141a33;--linha:#26304f;--texto:#e2e8f0;--fraco:#94a3b8;--acento:#f59e0b;--perigo:#f43f5e;--ok:#22d3ee}
@@ -55,8 +55,8 @@ async function iniciar() {
 }
 
 function telaSenha(criar) {
-  $('#app').innerHTML = `<div class="centro cartao"><div class="linha" style="margin-bottom:12px"><img src="icone.png" width="40" style="border-radius:9px"><h2 style="margin:0">Calivix Play</h2></div>
-    <p class="fraco">${criar ? 'Crie a senha que os seus aparelhos vão usar para entrar.' : 'Entre com a senha do Calivix Play.'}</p>
+  $('#app').innerHTML = `<div class="centro cartao"><div class="linha" style="margin-bottom:12px"><img src="icone.png" width="40" style="border-radius:9px"><h2 style="margin:0">Calivix</h2></div>
+    <p class="fraco">${criar ? 'Crie a senha que os seus aparelhos vão usar para entrar.' : 'Entre com a senha do Calivix.'}</p>
     <input id="senha" type="password" placeholder="Senha" autofocus><p class="erro" id="e"></p>
     <button class="b p" id="ok" style="width:100%">${criar ? 'Criar senha' : 'Entrar'}</button></div>`;
   const ir = async () => {
@@ -73,9 +73,9 @@ async function carregar() {
 }
 
 function desenhar() {
-  $('#app').innerHTML = `<header><img src="icone.png"><h1>Calivix Play</h1><nav>
+  $('#app').innerHTML = `<header><img src="icone.png"><h1>Calivix</h1><nav>
     ${[['videos', 'Vídeos'], ['bibliotecas', 'Pastas'], ['categorias', 'Categorias'], ['apps', 'Apps']].map(([k, n]) => `<button class="${aba === k ? 'ativo' : ''}" data-aba="${k}">${n}</button>`).join('')}
-    </nav><a class="b p" href="/app/" style="text-decoration:none">Assistir</a></header><main id="m"></main>`;
+    </nav><a class="b" href="/tvs/" style="text-decoration:none">TVs</a><a class="b p" href="/app/" style="text-decoration:none">Assistir</a></header><main id="m"></main>`;
   document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; desenhar(); });
   ({ videos, bibliotecas, categorias, apps })[aba]();
 }
@@ -117,7 +117,7 @@ function bibliotecas() {
   m.querySelectorAll('[data-at]').forEach((b) => b.onclick = async () => { await api(`/api/bibliotecas/${b.dataset.at}/atualizar`, 'POST'); carregar(); setTimeout(carregar, 4000); });
   m.querySelectorAll('[data-tr]').forEach((b) => b.onclick = () => escolherPasta(async (caminho) => { await api('/api/bibliotecas/' + b.dataset.tr, 'PATCH', { caminho }); carregar(); setTimeout(carregar, 4000); }));
   m.querySelectorAll('[data-rn]').forEach((b) => b.onclick = async () => { const bib = dados.bibs.find((x) => x.id === b.dataset.rn); const n = prompt('Nome da biblioteca', bib.nome); if (n) { await api('/api/bibliotecas/' + bib.id, 'PATCH', { nome: n }); carregar(); } });
-  m.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (confirm('Remover esta biblioteca do Calivix Play? Os arquivos de vídeo não são apagados.')) { await api('/api/bibliotecas/' + b.dataset.rm, 'DELETE'); carregar(); } });
+  m.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (confirm('Remover esta biblioteca do Calivix? Os arquivos de vídeo não são apagados.')) { await api('/api/bibliotecas/' + b.dataset.rm, 'DELETE'); carregar(); } });
 }
 
 function escolherPasta(feito) {
@@ -148,7 +148,7 @@ async function apps() {
   const a = await api('/api/apps');
   const item = (k, nome, dica) => { const i = a[k]; return `<div class="cartao linha"><div class="cresce"><b>${nome}</b><div class="fraco">${dica}</div></div>${i?.versao ? `<a class="b p" style="text-decoration:none" href="/api/apps/baixar/${encodeURIComponent(i.arquivo)}?t=${token}">Baixar ${h(i.versao)} (${Math.round(i.tamanho / 1e6)} MB)</a>` : '<span class="fraco">ainda não publicado</span>'}</div>`; };
   m.innerHTML = `<p class="fraco">Instale uma vez: depois, cada app se atualiza sozinho quando houver versão nova aqui no servidor. No iPhone e no iPad, o app vem pelo TestFlight. Em qualquer navegador, o player fica em <a href="/app/" style="color:var(--ok)">${h(location.host)}/app/</a>.</p>
-    ${item('mac', 'Mac', 'Abra o arquivo .dmg e arraste o Calivix Play para Aplicativos')}
+    ${item('mac', 'Mac', 'Abra o arquivo .dmg e arraste o Calivix para Aplicativos')}
     ${item('windows', 'Windows', 'Abra o instalador; ele cria os atalhos na área de trabalho e no menu Iniciar')}
     ${item('android', 'Android (box do carro, celular, tablet, TV)', 'Abra o arquivo .apk no aparelho e permita a instalação')}`;
 }

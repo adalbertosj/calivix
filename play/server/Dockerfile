@@ -11,6 +11,7 @@ COPY --from=alexxit/go2rtc:1.9.14 /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 WORKDIR /app
 COPY package.json ./
 COPY src ./src
+# public: player (/app/), gestão (/) e as TVs (/tvs/, com o núcleo do ADB e os launchers)
 COPY public ./public
 
 ENV NODE_ENV=production \

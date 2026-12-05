@@ -1,4 +1,4 @@
-// Fala com o servidor do Calivix Play (que faz a ponte para o Calivix, onde ficam as TVs e o pareamento).
+// Fala com o servidor do Calivix (onde ficam as TVs, o pareamento e o No Ar).
 import Foundation
 
 struct Aparelho: Codable, Identifiable, Equatable {
@@ -67,7 +67,7 @@ final class Api {
         if let corpo { r.httpBody = try JSONSerialization.data(withJSONObject: corpo); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (dados, resp): (Data, URLResponse)
         do { (dados, resp) = try await sessao.data(for: r) }
-        catch { throw ErroApi(mensagem: "O servidor do Calivix Play não respondeu. Você está na rede de casa ou com o Tailscale ligado?", status: 0) }
+        catch { throw ErroApi(mensagem: "O servidor do Calivix não respondeu. Você está na rede de casa ou com o Tailscale ligado?", status: 0) }
         let st = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(st) {
             let m = (try? JSONSerialization.jsonObject(with: dados) as? [String: Any])?["erro"] as? String

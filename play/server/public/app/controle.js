@@ -1,4 +1,4 @@
-// Calivix Play — controle remoto (Calivix Remote) no player do No Ar: os botões de um controle de TV e os
+// Calivix — controle remoto (Calivix Remote) no player do No Ar: os botões de um controle de TV e os
 // atalhos de apps, para o aparelho ligado no HDMI da placa (ou outro escolhido na aba Aparelhos). Quem fala com
 // as TVs é o servidor do Calivix (pelo servidor do Play): funciona de casa e de fora, pela Tailnet.
 'use strict';
@@ -127,7 +127,7 @@ const Controle = (() => {
   function telaLigar() {
     return `<div class="ctlLigar">
       <h3>Ligar ao Calivix</h3>
-      <p class="fraco">O controle remoto usa o Calivix do seu Umbrel, que já conhece as suas TVs. Digite a senha do Calivix uma vez: a ligação vale para todos os aparelhos do Calivix Play.</p>
+      <p class="fraco">O controle remoto usa o Calivix do seu Umbrel, que já conhece as suas TVs. Digite a senha do Calivix uma vez: a ligação vale para todos os aparelhos do Calivix.</p>
       <label class="campo"><span>Senha do Calivix</span><input type="password" id="ctlSenha" autocomplete="off"></label>
       <details><summary class="fraco">Endereço do Calivix</summary><input id="ctlUrl" value="${h(C.sit.endereco || '')}"></details>
       <div class="erro" id="ctlErro"></div>
@@ -238,7 +238,7 @@ const Controle = (() => {
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
-      <div class="ctlRodape fraco">Ligado ao Calivix (${h(C.sit.endereco || '')}) · <button class="ctlLink" id="desligar">Desligar</button></div>`;
+      `;
   }
   function ligarAparelhos() {
     const el = C.el;
@@ -275,10 +275,6 @@ const Controle = (() => {
     el.querySelector('#novoOk').onclick = async () => {
       try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; await recarregar(); }
       catch (e) { el.querySelector('#novoErro').textContent = e.message; }
-    };
-    el.querySelector('#desligar').onclick = async () => {
-      if (!confirm('Desligar o Calivix Play do Calivix? O controle remoto para de funcionar até ligar de novo.')) return;
-      try { await api('/api/controle/ligar', 'DELETE'); await recarregar(); } catch (e) { aviso(e.message); }
     };
   }
 

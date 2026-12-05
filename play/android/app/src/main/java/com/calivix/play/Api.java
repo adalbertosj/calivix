@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Conversa com o servidor do Calivix Play (JSON por HTTP, numa linha de execução à parte). */
+/** Conversa com o servidor do Calivix (JSON por HTTP, numa linha de execução à parte). */
 final class Api {
     interface Resposta<T> { void ok(T r); }
     interface Falha { void erro(String msg, int status); }
@@ -76,7 +76,7 @@ final class Api {
                 if (ok != null) MAIN.post(() -> ok.ok(r));
             } catch (Exception e) {
                 int st = e instanceof ErroApi ? ((ErroApi) e).status : 0;
-                String msg = e instanceof ErroApi ? e.getMessage() : "Sem conexão com o servidor do Calivix Play";
+                String msg = e instanceof ErroApi ? e.getMessage() : "Sem conexão com o servidor do Calivix";
                 if (falha != null) MAIN.post(() -> falha.erro(msg, st));
             }
         });

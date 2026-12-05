@@ -1,4 +1,4 @@
-// Calivix Play para macOS e Windows. A interface vem do próprio servidor (endereço/app/), então ela
+// Calivix para macOS e Windows. A interface vem do próprio servidor (endereço/app/), então ela
 // está sempre na versão mais nova; este app guarda o endereço do servidor, dá a janela, a tela cheia
 // e cuida da atualização automática de si mesmo (o instalador novo vem do servidor).
 const { app, BrowserWindow, ipcMain, shell, Menu, net, screen, session, systemPreferences } = require('electron');
@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const NOME = 'Calivix Play';
+const NOME = 'Calivix';
 // endereço https da Tailnet (tailscale serve no Umbrel, como no Benilab)
 const PADRAO = 'https://umbrel-home.tail16dbfe.ts.net:8799';
 const ANTIGO = 'http://100.67.135.90:8798';
@@ -16,7 +16,9 @@ const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
 let janela = null;
 let saindo = false;
 // testes: dados separados do app de uso (só quando a variável PLAY_DADOS é passada)
-if (process.env.PLAY_DADOS) app.setPath('userData', process.env.PLAY_DADOS);
+// A pasta de dados continua a do Calivix Play (endereço do servidor, sessão, janela): o nome do app mudou na 2.0.0,
+// e "Calivix" era a pasta do app antigo das TVs (outro app, que sai de uso).
+app.setPath('userData', process.env.PLAY_DADOS || path.join(app.getPath('appData'), 'Calivix Play'));
 
 function lerConfig() { try { return JSON.parse(fs.readFileSync(CONFIG(), 'utf8')); } catch { return {}; } }
 function gravarConfig(c) { fs.mkdirSync(path.dirname(CONFIG()), { recursive: true }); fs.writeFileSync(CONFIG(), JSON.stringify(c, null, 2)); }
@@ -25,7 +27,7 @@ const servidor = () => lerConfig().servidor || '';
 try { if (lerConfig().servidor === ANTIGO) gravarConfig({ ...lerConfig(), servidor: PADRAO }); } catch {}
 
 // A placa de captura (aba Ao vivo) só pode ser usada por páginas "seguras" (https). O servidor do
-// Calivix Play fica na Tailnet, em http: o endereço dele é tratado como seguro neste app. O Chromium
+// O Calivix fica na Tailnet, em http: o endereço dele é tratado como seguro neste app. O Chromium
 // lê isso ao iniciar, então trocar de servidor reinicia o app.
 const ORIGEM_SEGURA = (() => { try { return new URL(servidor()).origin; } catch { return ''; } })();
 if (ORIGEM_SEGURA.startsWith('http:')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', ORIGEM_SEGURA);
@@ -48,7 +50,7 @@ function nomeAparelho() {
   return n || (process.platform === 'darwin' ? 'Mac' : 'PC');
 }
 
-// Abre o Calivix Play do servidor. Antes, confere se o servidor responde: na Tailnet por um
+// Abre o Calivix do servidor. Antes, confere se o servidor responde: na Tailnet por um
 // celular roteado a conexão às vezes demora ou cai por alguns segundos, então o app tenta de novo
 // sozinho, mostrando "Conectando…", e só mostra o erro depois de várias tentativas.
 const TENTATIVAS = 4;
@@ -130,7 +132,7 @@ ipcMain.handle('servidor:testar', async (_e, endereco) => {
   const origem = normalizar(endereco);
   const r = await net.fetch(`${origem}/api/situacao`, { signal: AbortSignal.timeout(8000) }).catch((e) => { throw new Error(`Sem resposta de ${origem} (${e.message})`); });
   const j = await r.json().catch(() => ({}));
-  if (j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix Play`);
+  if (j.marca !== 'Calivix' && j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix`);
   return { origem, versao: j.versao };
 });
 ipcMain.handle('servidor:usar', async (_e, origem) => {
@@ -153,7 +155,8 @@ ipcMain.handle('atualizar', async (_e, { url, token, sha256, arquivo }) => {
   if (!app.isPackaged) throw new Error('a atualização só funciona no app instalado');
   const s = servidor();
   if (!s || !url?.startsWith(s + '/api/apps/baixar/')) throw new Error('Endereço da atualização inválido');
-  const re = process.platform === 'win32' ? /^Calivix-Play-Instalador-\d+\.\d+\.\d+\.exe$/ : /^Calivix-Play-\d+\.\d+\.\d+\.dmg$/;
+  // os instaladores ainda se chamam Calivix-Play-* (os apps até a 0.4.10 só aceitam esse nome); Calivix-* também vale
+  const re = process.platform === 'win32' ? /^Calivix-(Play-)?Instalador-\d+\.\d+\.\d+\.exe$/ : /^Calivix-(Play-)?\d+\.\d+\.\d+\.dmg$/;
   if (!re.test(arquivo || '')) throw new Error('Arquivo de atualização inválido');
   atualizando = true;
   try {
@@ -169,7 +172,7 @@ ipcMain.handle('atualizar', async (_e, { url, token, sha256, arquivo }) => {
     if (process.platform === 'win32') {
       spawn(baixado, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
     } else {
-      // o app em uso: …/Calivix Play.app/Contents/MacOS/Calivix Play
+      // o app em uso: …/Calivix.app/Contents/MacOS/Calivix (quem veio da 0.4.10 continua em Calivix Play.app)
       const atual = path.resolve(process.execPath, '../../..');
       if (!atual.endsWith('.app')) throw new Error('não achei o app instalado');
       fs.accessSync(path.dirname(atual), fs.constants.W_OK);

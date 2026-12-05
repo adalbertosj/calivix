@@ -1,7 +1,8 @@
 #!/bin/bash
-# Envia os instaladores do Calivix Play (INSTALADORES/*/Calivix-Play-*) para o servidor no Umbrel.
+# Envia os instaladores do Calivix (INSTALADORES/*/Calivix-Play-*) para o servidor no Umbrel. Os arquivos
+# continuam com o nome Calivix-Play-*: os apps até a 0.4.10 só se atualizam com esse nome.
 # Cada app, ao abrir, pergunta ao servidor se há versão mais nova e se atualiza sozinho; a aba Apps
-# da gestão do Calivix Play oferece os mesmos arquivos para a primeira instalação.
+# da gestão do Calivix oferece os mesmos arquivos para a primeira instalação.
 #
 #   bash play/publicar-apps.sh
 set -euo pipefail

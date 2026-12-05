@@ -22,7 +22,7 @@ import java.security.MessageDigest;
 
 /**
  * Atualização automática (como no OmniView e no Benilab): ao abrir, o app pergunta ao servidor se há um
- * Calivix Play mais novo; se houver, baixa, confere (SHA-256) e pede ao Android para instalar. Apps fora
+ * Calivix mais novo; se houver, baixa, confere (SHA-256) e pede ao Android para instalar. Apps fora
  * da loja precisam de uma licença do Android uma única vez ("Permitir desta fonte"), e o sistema mostra a
  * tela "Atualizar" para um toque.
  */
@@ -39,7 +39,7 @@ final class Atualizador {
             if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
                 new AlertDialog.Builder(a)
                         .setTitle("Atualização disponível")
-                        .setMessage("A versão " + nova + " do Calivix Play está pronta. Para o app se atualizar sozinho, o Android pede uma licença uma única vez: na tela que vai abrir, ligue \"Permitir desta fonte\" e volte para o app.")
+                        .setMessage("A versão " + nova + " do Calivix está pronta. Para o app se atualizar sozinho, o Android pede uma licença uma única vez: na tela que vai abrir, ligue \"Permitir desta fonte\" e volte para o app.")
                         .setPositiveButton("Abrir licença", (d, w) -> {
                             conferido = false; // ao voltar, confere de novo e segue
                             try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
@@ -49,7 +49,7 @@ final class Atualizador {
                         .show();
                 return;
             }
-            Toast.makeText(a, "Baixando a versão " + nova + " do Calivix Play…", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Baixando a versão " + nova + " do Calivix…", Toast.LENGTH_LONG).show();
             baixarEInstalar(a.getApplicationContext(), j);
         }, null);
     }

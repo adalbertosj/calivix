@@ -1,4 +1,4 @@
-# Calivix Remote (iPhone): controle remoto das TVs Android TV / Google TV, pelo servidor do Calivix Play.
+# Calivix Remote (iPhone): controle remoto das TVs Android TV / Google TV, pelo servidor do Calivix.
 # O projeto do Xcode é gerado daqui: xcodegen generate (o instalar-ios.sh já faz isso).
 name: CalivixRemote
 options:
@@ -7,7 +7,7 @@ options:
     iOS: "17.0"
 settings:
   base:
-    MARKETING_VERSION: "0.4.10"
+    MARKETING_VERSION: "2.0.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 42KWQN2RHM
     CODE_SIGN_STYLE: Automatic
@@ -28,7 +28,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Falar com o servidor do Calivix Play na rede de casa.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Falar com o servidor do Calivix na rede de casa.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
     info:

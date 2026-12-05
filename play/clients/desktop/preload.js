@@ -1,4 +1,4 @@
-// Ponte entre a página do Calivix Play (que vem do servidor) e o app: versão, nome do computador,
+// Ponte entre a página do Calivix (que vem do servidor) e o app: versão, nome do computador,
 // troca de servidor e atualização automática. É tudo o que a página enxerga do computador.
 const { contextBridge, ipcRenderer } = require('electron');
 

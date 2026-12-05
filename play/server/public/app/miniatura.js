@@ -1,4 +1,4 @@
-// Calivix Play — reprodução em miniatura (picture-in-picture), como no YouTube: o vídeo vai para uma janelinha
+// Calivix — reprodução em miniatura (picture-in-picture), como no YouTube: o vídeo vai para uma janelinha
 // por cima de tudo e continua tocando enquanto você usa o resto do app ou outros apps.
 // Mac/Windows (Electron) e navegadores Chromium: API padrão (requestPictureInPicture).
 // iPhone/iPad (Safari e app): webkitSetPresentationMode. O atributo autopictureinpicture pede ao sistema que

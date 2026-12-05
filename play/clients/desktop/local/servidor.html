@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:">
-<title>Calivix Play</title>
+<title>Calivix</title>
 <style>
 :root{--fundo:#0b1022;--cartao:#141a33;--linha:#26304f;--texto:#e2e8f0;--fraco:#94a3b8;--acento:#f59e0b;--perigo:#f43f5e}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-app-region:drag}
@@ -24,7 +24,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 14px;border:1
 </head>
 <body>
 <main>
-  <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
+  <div class="marca"><img src="icone.png" alt=""><div><h1>Calivix</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
 
   <section id="conectando" class="centro" hidden>
     <div class="giro"></div>
@@ -34,7 +34,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 14px;border:1
   </section>
 
   <section id="falhou" hidden>
-    <p>Não foi possível falar com o servidor do Calivix Play.</p>
+    <p>Não foi possível falar com o servidor do Calivix.</p>
     <p class="fraco">Confira se o Tailscale está ligado neste computador. Pela internet do celular a conexão pode demorar um pouco: o app tenta de novo sozinho.</p>
     <p class="erro" id="erro1"></p>
     <button class="p" id="tentar">Tentar de novo</button>
@@ -42,7 +42,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 14px;border:1
   </section>
 
   <section id="endereco" hidden>
-    <p class="fraco">Qual é o endereço do servidor do Calivix Play? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar.</p>
+    <p class="fraco">Qual é o endereço do servidor do Calivix? Ele fica no Umbrel: use o endereço da Tailnet para assistir de qualquer lugar.</p>
     <label for="end">Endereço do servidor</label>
     <input id="end" spellcheck="false" autocomplete="off" placeholder="https://umbrel-home.tail16dbfe.ts.net:8799">
     <p class="erro" id="erro"></p>

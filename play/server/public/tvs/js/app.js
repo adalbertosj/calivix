@@ -39,6 +39,7 @@ const I = {
   casa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>',
   enviar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12l16-8-6 16-2-7z"/></svg>',
   pilha: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>',
   att: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
 };
 
@@ -139,7 +140,7 @@ async function atualizar() {
   if (atualizando) return atualizando;
   atualizando = (async () => {
     try { E = await api('GET', '/api/estado'); render(); }
-    catch (e) { if (e.status === 401) { sessao.token = null; return iniciar(); } toast(e.message); }
+    catch (e) { if (e.status === 401) { sessao.token = null; return NATIVO ? iniciar() : telaEntrarNoPlayer(); } toast(e.message); }
     finally { atualizando = null; }
   })();
   return atualizando;
@@ -151,8 +152,9 @@ async function iniciar() {
   let sit;
   try { sit = await api('GET', '/api/situacao', null, { semToken: true }); }
   catch (e) { return NATIVO ? telaServidor(e.message) : (raiz.innerHTML = `<div class="entrada"><div class="cartao"><h1>Sem conexão</h1><p class="sub">${esc(e.message)}</p></div></div>`); }
-  if (!sit.configurado) return telaSenha(true);
-  if (!sessao.token) return telaSenha(false);
+  if (!NATIVO) { try { E = await api('GET', '/api/estado'); } catch (e) { if (e.status === 401) return telaEntrarNoPlayer(); throw e; } }
+  else if (!sit.configurado) return telaSenha(true);
+  else if (!sessao.token) return telaSenha(false);
   await atualizar();
   catalogo = await carregarCatalogo().catch(() => null);
   eventos((ev) => { clearTimeout(iniciar.t); iniciar.t = setTimeout(() => ev.tipo === 'log' ? logAoVivo(ev) : atualizar(), ev.tipo === 'log' ? 0 : 250); });
@@ -165,6 +167,14 @@ async function iniciar() {
 function logAoVivo(ev) {
   const el = document.querySelector(`[data-log="${ev.tarefa}"]`);
   if (el) { el.textContent += ev.l + '\n'; el.scrollTop = el.scrollHeight; }
+}
+
+// Sem sessão: a senha é a do Calivix, digitada no player (/app/), que volta para cá depois de entrar.
+function telaEntrarNoPlayer() {
+  raiz.innerHTML = `<div class="entrada"><div class="cartao">
+    <img class="logo" src="icons/icon-512.png" alt=""><h1>Calivix</h1>
+    <p class="sub">Entre com a senha do Calivix para ver as suas TVs.</p>
+    <a class="bt pri" style="width:100%;display:block;text-align:center;text-decoration:none" href="/app/?voltar=/tvs/">Entrar</a></div></div>`;
 }
 
 function telaServidor(erro) {
@@ -214,8 +224,8 @@ function render() {
   const [tela = '', a1, a2] = rota();
   const pendentes = E.tarefas.filter((t) => t.status === 'pendente').length;
   const pedidos = E.pedidos.filter((p) => p.status === 'novo' || (p.resposta && !p.lido)).length;
-  const navs = [['', 'TVs', I.tv, pendentes], ['presets', 'Presets', I.pilha], ['descobrir', 'Descobrir', I.radar], ['claude', 'Claude', I.mic, 0], ['ajustes', 'Ajustes', I.engr]];
-  const nav = (cls) => navs.map(([r, n, ic, num]) => `<button class="nav ${(tela === r || (r === '' && tela === 'tv')) ? 'ativo' : ''}" onclick="location.hash='#/${r}'">${ic}<span>${n}</span>${num ? `<span class="num">${num}</span>` : ''}</button>`).join('');
+  const navs = [['/app/', 'Vídeos', I.play], ['', 'TVs', I.tv, pendentes], ['presets', 'Presets', I.pilha], ['descobrir', 'Descobrir', I.radar], ['claude', 'Claude', I.mic, 0], ['ajustes', 'Ajustes', I.engr]];
+  const nav = (cls) => navs.map(([r, n, ic, num]) => `<button class="nav ${(tela === r || (r === '' && tela === 'tv')) ? 'ativo' : ''}" onclick="${r.startsWith('/') ? `location.href='${r}'` : `location.hash='#/${r}'`}">${ic}<span>${n}</span>${num ? `<span class="num">${num}</span>` : ''}</button>`).join('');
   if (!$('.app')) {
     raiz.innerHTML = `<div class="app"><aside class="lateral"><div class="marca"><img src="icons/icon-192.png" alt=""><b>Cali<span>vix</span></b></div><div id="nav1"></div><div class="rodape" id="rod"></div></aside><main class="conteudo" id="tela"></main></div><nav class="barra-inferior" id="nav2"></nav>`;
   }
@@ -687,7 +697,7 @@ function telaClaude(el) {
   };
   el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { await api('DELETE', '/api/pedidos/' + b.dataset.del); atualizar(); }; });
   api('GET', '/api/claude').then(({ token }) => {
-    const url = (sessao.servidor || location.origin) + '/mcp';
+    const url = (NATIVO ? sessao.servidor : location.origin) + '/mcp'; // o MCP fica na raiz do servidor, não em /tvs
     $('#cc').innerHTML = `<p class="sub">No Claude Code (Mac), rode uma vez este comando. Depois, numa conversa, diga <b>"atenda os pedidos do Calivix"</b> — ou deixe um <b>/loop</b> verificando os pedidos novos.</p>
       <code class="bloco">claude mcp add --transport http calivix ${esc(url)} --header "Authorization: Bearer ${esc(token)}"</code>
       <div class="linha" style="margin-top:10px"><button class="bt peq" id="cp">Copiar</button><button class="bt peq perigo" id="nt">Gerar token novo</button></div>`;
@@ -704,11 +714,12 @@ function telaAjustes(el) {
     ${NATIVO ? `<div class="campo"><label>Servidor</label><input class="ent" value="${esc(sessao.servidor)}" disabled></div>` : ''}
     <div class="linha"><span class="espaco"></span>${NATIVO ? '<button class="bt" id="trocar">Trocar de servidor</button>' : ''}<button class="bt pri" id="salvar">Salvar</button></div></div>
     <h2>Seus aparelhos</h2><div class="lista" style="max-width:640px">${Object.values(E.aparelhos).sort((a, b) => (b.visto || '').localeCompare(a.visto || '')).map((a) => `<div class="item"><div class="txt"><div class="tit">${esc(a.nome)} ${a.id === E.aparelho ? '<span class="selo info">este</span>' : ''}</div><div class="desc">${esc(a.plataforma)} · visto ${quando(a.visto)}</div></div></div>`).join('')}</div>
-    <h2>Como as alterações chegam às TVs</h2><div class="cartao" style="max-width:640px"><p class="mini" style="margin:0">Toda alteração vira uma <b>tarefa</b> guardada no servidor. Ela é aplicada por quem alcançar a TV primeiro: o <b>servidor</b>, se a TV estiver na rede de casa ou na Tailnet; ou um <b>aparelho seu</b> (celular, iPad, Mac, PC) quando estiver no mesmo Wi-Fi da TV — o app avisa e pede para aplicar. Antes de mexer, o aparelho confere o número de série da TV, para nunca aplicar na TV errada de outra rede.</p></div>
+    <h2>Como as alterações chegam às TVs</h2><div class="cartao" style="max-width:640px"><p class="mini" style="margin:0">Toda alteração vira uma <b>tarefa</b> guardada no servidor. Quem aplica é o <b>servidor</b>, na hora se alcançar a TV (rede de casa ou Tailnet); senão a tarefa espera e ele tenta de novo a cada minuto. Antes de mexer, ele confere o número de série da TV, para nunca aplicar na TV errada.</p></div>
     <div class="linha" style="margin-top:20px;max-width:640px"><span class="espaco"></span><button class="bt perigo" id="sair">Sair deste aparelho</button></div>`;
-  $('#salvar').onclick = async () => { await api('PATCH', `/api/aparelhos/${E.aparelho}`, { nome: $('#nm').value }); toast('Salvo'); atualizar(); };
+  // o nome do aparelho é o da sessão do servidor (o mesmo que aparece nos Ajustes do player)
+  $('#salvar').onclick = async () => { await fetch('/api/sessao', { method: 'PATCH', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ aparelho: $('#nm').value }) }); toast('Salvo'); atualizar(); };
   $('#trocar') && ($('#trocar').onclick = () => { sessao.token = null; sessao.servidor = ''; location.reload(); });
-  $('#sair').onclick = async () => { await api('POST', '/api/sair').catch(() => {}); sessao.token = null; location.reload(); };
+  $('#sair').onclick = async () => { await fetch('/api/sair', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); try { localStorage.removeItem('play.token'); } catch {} location.href = '/app/'; };
 }
 
 iniciar();

@@ -1,4 +1,4 @@
-// Telas do Calivix Remote: entrar no servidor do Calivix Play, o controle e a escolha do aparelho.
+// Telas do Calivix Remote: entrar no servidor do Calivix, o controle e a escolha do aparelho.
 import SwiftUI
 
 enum Cor {
@@ -40,11 +40,11 @@ struct EntrarView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Image("Marca").resizable().scaledToFit().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 16))
                 Text("Calivix Remote").font(.largeTitle.bold())
-                Text("O controle remoto das suas TVs, pelo Calivix Play do seu Umbrel. Funciona em casa e de fora, com o Tailscale.")
+                Text("O controle remoto das suas TVs, pelo Calivix do seu Umbrel. Funciona em casa e de fora, com o Tailscale.")
                     .foregroundStyle(Cor.fraco)
-                campo("Servidor do Calivix Play", texto: $servidor, dica: "100.67.135.90:8798")
+                campo("Servidor do Calivix", texto: $servidor, dica: "100.67.135.90:8798")
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Senha do Calivix Play").font(.footnote).foregroundStyle(Cor.fraco)
+                    Text("Senha do Calivix").font(.footnote).foregroundStyle(Cor.fraco)
                     SecureField("", text: $senha).textContentType(.password).padding(12)
                         .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 10)).onSubmit(entrar)
                 }
@@ -117,7 +117,7 @@ struct ControleView: View {
         ZStack {
             Cor.fundo.ignoresSafeArea()
             if let s = m.situacao, !s.ligado {
-                aviso("O Calivix Play ainda não está ligado ao Calivix.", "Abra o No Ar no Calivix Play, toque em Controle remoto e digite a senha do Calivix uma vez.")
+                aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
             } else if let a = m.atual, a.pronto {
                 ScrollView { controle(a).padding(.horizontal, 20).padding(.bottom, 24) }
             } else if m.situacao != nil {

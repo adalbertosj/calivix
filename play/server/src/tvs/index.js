@@ -1,27 +1,28 @@
 // Servidor do Calivix: guarda as TVs, perfis, tarefas pendentes e pedidos ao Claude, e executa
 // tarefas nas TVs que ele mesmo alcança (rede de casa ou Tailnet). Node puro, sem dependências.
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { abrirBanco } from './db.js';
 import { transporteNode, sondarPorta } from './transporte-node.js';
-import { gerarChave } from '../public/core/adb.js';
-import { executarTarefa, ACOES, conectarTv, confirmarIdentidade } from '../public/core/executor.js';
+import { gerarChave } from '../../public/tvs/core/adb.js';
+import { executarTarefa, ACOES, conectarTv, confirmarIdentidade } from '../../public/tvs/core/executor.js';
 import { criarControle } from './controle.js';
 import { tratarMcp } from './mcp.js';
 import { credenciais, parear, sondarAdb, acharPortaTls } from './adb-tls.js';
-import { normalizarPreset, acoesDoPreset, presetDaTv } from '../public/core/presets.js';
+import { normalizarPreset, acoesDoPreset, presetDaTv } from '../../public/tvs/core/presets.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const PUBLICO = path.resolve(AQUI, '../public');
-const VERSAO = JSON.parse(fs.readFileSync(path.resolve(AQUI, '../package.json'), 'utf8')).version;
-const PORTA = Number(process.env.PORT || 8795);
-const DADOS = process.env.DATA_DIR || path.resolve(AQUI, '../dados');
+const PUBLICO = path.resolve(AQUI, '../../public/tvs');
 const APK_LAUNCHER = process.env.LAUNCHER_APK || path.resolve(PUBLICO, 'launcher/calivix-launcher.apk');
 const APK_CARRO = path.resolve(PUBLICO, 'launcher/calivix-carro.apk');
 
+// O módulo das TVs dentro do servidor do Calivix: as rotas ficam em /tvs/api/..., a interface em /tvs/ e o
+// MCP do Claude em /mcp. Quem entra é a sessão do servidor (a mesma senha dos vídeos e do Ao vivo).
+// Os dados ficam numa pasta própria (calivix.json, capturas, arquivos), igual à do antigo app Calivix,
+// para a chave ADB aprovada nas TVs e os pareamentos passarem de um para o outro sem mudar nada.
+export async function criarTvs({ dados: DADOS, versao: VERSAO }) {
 const banco = abrirBanco(DADOS);
 const db = banco.dados;
 // A chave ADB é uma só para todos os aparelhos do usuário: a TV pergunta "Permitir depuração?" uma vez.
@@ -37,20 +38,15 @@ if (!db.ajustes.tokenClaude) { db.ajustes.tokenClaude = crypto.randomBytes(24).t
 const id = () => crypto.randomBytes(8).toString('hex');
 const agora = () => new Date().toISOString();
 
-// ---------- senha e sessões ----------
-const hashSenha = (senha, sal) => crypto.pbkdf2Sync(senha, sal, 210000, 32, 'sha256').toString('hex');
-const tentativas = new Map();
-
-function sessaoDe(req) {
-  const h = req.headers.authorization || '';
-  const url = new URL(req.url, 'http://x');
-  const tok = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('token') || '');
-  const s = tok && db.sessoes[tok];
-  if (!s) return null;
-  s.visto = agora();
-  const ap = db.aparelhos[s.aparelho];
-  if (ap) ap.visto = s.visto;
-  return { token: tok, ...s };
+// ---------- sessões ----------
+// Cada sessão do servidor (um aparelho que entrou com a senha) vira um "aparelho" das TVs, com id fixo
+// tirado do token: é ele que aparece como autor das tarefas, dos pedidos e das descobertas.
+function aparelhoDe(sessao) {
+  const apId = crypto.createHash('sha256').update(String(sessao.token)).digest('hex').slice(0, 16);
+  const ap = (db.aparelhos[apId] ||= { id: apId, nome: '', plataforma: 'calivix' });
+  ap.nome = String(sessao.nome || ap.nome || 'Aparelho').slice(0, 60);
+  ap.visto = agora();
+  return { token: sessao.token, aparelho: apId };
 }
 
 // ---------- eventos em tempo real (SSE) ----------
@@ -176,6 +172,8 @@ async function alcancarTv(t, { varrer = true } = {}) {
 
 let ocupado = new Set();
 async function tentarNoServidor(tarefa) {
+  // TVS_SO_LEITURA=1: teste com uma cópia dos dados reais, sem o servidor de teste mexer nas TVs
+  if (process.env.TVS_SO_LEITURA === '1') return false;
   if (tarefa.status !== 'pendente' || !['auto', 'servidor'].includes(tarefa.execucao)) return false;
   const t = db.tvs[tarefa.tvId];
   if (!t || ocupado.has(t.id)) return false;
@@ -244,33 +242,7 @@ function estatico(req, res, p) {
 const rotas = [];
 const rota = (metodo, padrao, fn, publica = false) => rotas.push({ metodo, re: new RegExp('^' + padrao.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn, publica });
 
-rota('GET', '/api/situacao', (req) => ({ versao: VERSAO, configurado: !!db.conta, nome: 'Calivix' }), true);
-rota('POST', '/api/configurar', async (req) => {
-  if (db.conta) throw erro(409, 'A senha já foi criada');
-  const { senha } = await corpo(req);
-  if (!senha || String(senha).length < 6) throw erro(400, 'A senha precisa de pelo menos 6 caracteres');
-  const sal = crypto.randomBytes(16).toString('hex');
-  db.conta = { sal, hash: hashSenha(String(senha), sal), criada: agora() };
-  banco.gravarJa();
-  return { ok: true };
-}, true);
-rota('POST', '/api/entrar', async (req) => {
-  const ip = req.socket.remoteAddress;
-  const t = tentativas.get(ip) || { n: 0, ate: 0 };
-  if (t.ate > Date.now()) throw erro(429, 'Muitas tentativas. Espere um minuto.');
-  const { senha, aparelho = {} } = await corpo(req);
-  if (!db.conta) throw erro(409, 'Crie a senha primeiro');
-  const ok = crypto.timingSafeEqual(Buffer.from(hashSenha(String(senha || ''), db.conta.sal), 'hex'), Buffer.from(db.conta.hash, 'hex'));
-  if (!ok) { t.n++; if (t.n >= 5) { t.ate = Date.now() + 60000; t.n = 0; } tentativas.set(ip, t); throw erro(401, 'Senha incorreta'); }
-  tentativas.delete(ip);
-  const apId = aparelho.id && /^[a-f0-9]{16}$/.test(aparelho.id) ? aparelho.id : id();
-  db.aparelhos[apId] = { id: apId, nome: String(aparelho.nome || 'Aparelho').slice(0, 60), plataforma: String(aparelho.plataforma || 'web').slice(0, 20), visto: agora() };
-  const token = crypto.randomBytes(32).toString('base64url');
-  db.sessoes[token] = { aparelho: apId, criada: agora(), visto: agora() };
-  banco.gravar();
-  return { token, aparelho: apId };
-}, true);
-rota('POST', '/api/sair', (req, s) => { delete db.sessoes[s.token]; banco.gravar(); return { ok: true }; });
+rota('GET', '/api/situacao', () => ({ versao: VERSAO, configurado: true, nome: 'Calivix' }), true);
 rota('GET', '/api/estado', (req, s) => estado(s));
 rota('GET', '/api/chave-adb', () => ({ jwk: db.chaveAdb }));
 rota('GET', '/api/claude', () => ({ token: db.ajustes.tokenClaude }));
@@ -506,31 +478,45 @@ rota('GET', '/api/eventos', (req, s, p, res) => {
   return undefined;
 });
 
-const servidor = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  res.setHeader('access-control-allow-origin', '*');
-  res.setHeader('access-control-allow-headers', 'authorization, content-type, mcp-session-id, mcp-protocol-version');
-  res.setHeader('access-control-allow-methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+// Atende /tvs/api/..., /mcp e /launcher.apk; devolve false para o resto (vídeos, Ao vivo, interface do player).
+// rotear() também atende /api/controle/... do player e do app Calivix Remote (mesmas rotas, sem o prefixo).
+async function rotear(req, res, caminho, sessao) {
+  for (const r of rotas) {
+    if (r.metodo !== req.method) continue;
+    const m = caminho.match(r.re);
+    if (!m) continue;
+    const s = r.publica ? null : sessao && aparelhoDe(sessao);
+    if (!r.publica && !s) throw erro(401, 'Entre com a senha do Calivix');
+    const out = await r.fn(req, s, m.groups || {}, res);
+    if (out !== undefined) json(res, 200, out);
+    return true;
+  }
+  return false;
+}
+async function tratar(req, res, url, sessao) {
   try {
-    if (url.pathname === '/mcp') return await tratarMcp(req, res, { db, banco, novaTarefa, tentarNoServidor, DADOS, VERSAO, avisar, corpo, guardarArquivo, cadastrarTv, salvarPreset, aplicarPreset, listarArquivos, presetDaTv, parearTv });
-    if (url.pathname === '/launcher.apk' && fs.existsSync(APK_LAUNCHER)) { res.writeHead(200, { 'content-type': TIPOS['.apk'] }); return fs.createReadStream(APK_LAUNCHER).pipe(res); }
-    if (!url.pathname.startsWith('/api/')) return estatico(req, res, url.pathname);
-    for (const r of rotas) {
-      if (r.metodo !== req.method) continue;
-      const m = url.pathname.match(r.re);
-      if (!m) continue;
-      const s = r.publica ? null : sessaoDe(req);
-      if (!r.publica && !s) throw erro(401, 'Entre com a senha');
-      const out = await r.fn(req, s, m.groups || {}, res);
-      if (out !== undefined) json(res, 200, out);
-      return;
+    if (url.pathname === '/mcp') {
+      res.setHeader('access-control-allow-origin', '*');
+      res.setHeader('access-control-allow-headers', 'authorization, content-type, mcp-session-id, mcp-protocol-version');
+      res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS');
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return true; }
+      await tratarMcp(req, res, { db, banco, novaTarefa, tentarNoServidor, DADOS, VERSAO, avisar, corpo, guardarArquivo, cadastrarTv, salvarPreset, aplicarPreset, listarArquivos, presetDaTv, parearTv });
+      return true;
     }
-    throw erro(404, 'Rota não encontrada');
+    if (url.pathname === '/launcher.apk' && fs.existsSync(APK_LAUNCHER)) { res.writeHead(200, { 'content-type': TIPOS['.apk'] }); fs.createReadStream(APK_LAUNCHER).pipe(res); return true; }
+    if (url.pathname === '/tvs') { res.writeHead(302, { location: '/tvs/' + url.search }); res.end(); return true; }
+    if (url.pathname.startsWith('/tvs/api/')) {
+      if (!(await rotear(req, res, url.pathname.slice(4), sessao))) throw erro(404, 'Rota não encontrada');
+      return true;
+    }
+    if (url.pathname.startsWith('/tvs/')) { estatico(req, res, url.pathname.slice(4)); return true; }
+    return false;
   } catch (e) {
     if (!res.headersSent) json(res, e.status || 500, { erro: e.message });
     if (!e.status) console.error(e);
+    return true;
   }
-});
-servidor.listen(PORTA, '0.0.0.0', () => console.log(`Calivix ${VERSAO} em http://0.0.0.0:${PORTA} (dados em ${DADOS})`));
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { banco.gravarJa(); process.exit(0); });
+}
+
+return { tratar, rotear, controle, gravarJa: banco.gravarJa, versao: VERSAO };
+}

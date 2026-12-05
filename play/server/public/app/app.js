@@ -1,4 +1,4 @@
-// Calivix Play — o player dos seus vídeos para computador (Mac e Windows), iPhone, iPad e navegador.
+// Calivix — o player dos seus vídeos para computador (Mac e Windows), iPhone, iPad e navegador.
 // A página vem do próprio servidor (sempre a versão mais nova); os apps de Mac/Windows/iPhone/iPad
 // são só a moldura dela. A sessão fica num cookie, que vale também para o vídeo, a legenda e a miniatura.
 'use strict';
@@ -76,7 +76,7 @@ const quando = (iso) => {
 // ---------- entrada ----------
 async function iniciar() {
   let s;
-  try { s = await api('/api/situacao'); } catch (e) { $('#app').innerHTML = `<div class="entrada"><h1>Calivix Play</h1><p class="erro">O servidor não respondeu (${h(e.message)}).</p><button class="b" onclick="location.reload()">Tentar de novo</button></div>`; return; }
+  try { s = await api('/api/situacao'); } catch (e) { $('#app').innerHTML = `<div class="entrada"><h1>Calivix</h1><p class="erro">O servidor não respondeu (${h(e.message)}).</p><button class="b" onclick="location.reload()">Tentar de novo</button></div>`; return; }
   if (!s.configurado) return telaEntrada(true);
   try { eu = (await api('/api/sessao')).aparelho; } catch { return; }
   await carregarCatalogo();
@@ -86,8 +86,8 @@ async function iniciar() {
 function telaEntrada(criar = false) {
   pararPlayer();
   $('#app').innerHTML = `<div class="entrada">
-    <div class="marca"><img src="/icone.png" alt=""><div><h1>Calivix Play</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
-    <p class="fraco">${criar ? 'Crie a senha que os seus aparelhos vão usar para entrar.' : 'Entre com a senha do Calivix Play.'}</p>
+    <div class="marca"><img src="/icone.png" alt=""><div><h1>Calivix</h1><div class="fraco">Seus vídeos, em qualquer tela</div></div></div>
+    <p class="fraco">${criar ? 'Crie a senha que os seus aparelhos vão usar para entrar.' : 'Entre com a senha do Calivix.'}</p>
     <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" enterkeyhint="go">
     ${criar ? '<label for="senha2">Repita a senha</label><input id="senha2" type="password" autocomplete="new-password">' : ''}
     <label for="aparelho">Nome deste aparelho</label><input id="aparelho" value="${h(aparelhoPadrao())}" autocomplete="off">
@@ -102,6 +102,9 @@ function telaEntrada(criar = false) {
     try {
       const r = await api(criar ? '/api/configurar' : '/api/entrar', 'POST', { senha, aparelho: $('#aparelho').value.trim() || aparelhoPadrao() });
       try { localStorage.setItem('play.token', r.token); } catch {}
+      // a página das TVs (/tvs/) manda entrar aqui e volta depois
+      const voltar = new URLSearchParams(location.search).get('voltar');
+      if (voltar && /^\/tvs\/[\w/#-]*$/.test(voltar)) { location.href = voltar; return; }
       iniciar();
     } catch (e) { $('#e').textContent = e.message; $('#ok').disabled = false; }
   };
@@ -136,16 +139,17 @@ function desenhar() {
   if (andamento.length) abas.push(['continuar', 'Continuar']);
   abas.push(['todos', 'Todos'], ['pastas', 'Pastas']);
   abas.push(['aovivo', 'Ao vivo']); // Na Mão (placa neste aparelho) e No Ar (placas do Umbrel)
+  abas.push(['tvs', 'TVs']); // ajustes e controle das TVs (outra página: /tvs/)
   for (const c of cat.categorias) abas.push(['c:' + c.id, c.nome]);
   if (!abas.some(([k]) => k === aba)) aba = andamento.length ? 'continuar' : 'todos';
   $('#app').innerHTML = `<header>
-      <div class="topo"><img src="/icone.png" alt=""><h1>Calivix Play</h1>
+      <div class="topo"><img src="/icone.png" alt=""><h1>Calivix</h1>
         <div class="busca"><input id="busca" type="search" placeholder="Buscar" value="${h(busca)}" enterkeyhint="search"></div>
         <button class="icone" id="ajustes" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
       <div class="abas">${abas.map(([k, n]) => `<button class="aba ${k === aba ? 'on' : ''}" data-aba="${h(k)}">${h(n)}</button>`).join('')}</div>
     </header><main><div id="agora"></div><div id="lista"></div></main>`;
-  document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { aba = b.dataset.aba; pref.set('aba', aba); pastaAtual = null; desenhar(); });
+  document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { if (b.dataset.aba === 'tvs') { location.href = '/tvs/'; return; } aba = b.dataset.aba; pref.set('aba', aba); pastaAtual = null; desenhar(); });
   $('#busca').oninput = (e) => { busca = e.target.value; desenharLista(); };
   $('#ajustes').onclick = abrirAjustes;
   desenharAgora();
@@ -163,7 +167,7 @@ function desenharLista() {
   if (!el) return;
   if (aba === 'aovivo' && !busca.trim()) return AoVivo.desenharAba(el);
   if (!cat.videos.length) {
-    el.innerHTML = `<div class="vazio"><p>Nenhum vídeo ainda.</p><p class="fraco">Escolha as pastas dos seus vídeos na página de gestão do Calivix Play no Umbrel.</p><a class="b" href="/" style="text-decoration:none;display:inline-block">Abrir a gestão das pastas</a></div>`;
+    el.innerHTML = `<div class="vazio"><p>Nenhum vídeo ainda.</p><p class="fraco">Escolha as pastas dos seus vídeos na página de gestão do Calivix no Umbrel.</p><a class="b" href="/" style="text-decoration:none;display:inline-block">Abrir a gestão das pastas</a></div>`;
     return;
   }
   let lista;

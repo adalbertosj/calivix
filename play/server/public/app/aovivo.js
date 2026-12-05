@@ -1,4 +1,4 @@
-// Calivix Play — aba "Ao vivo", em duas partes:
+// Calivix — aba "Ao vivo", em duas partes:
 //  • Na Mão: imagem e som de uma placa de captura USB ligada a ESTE aparelho. A placa aparece para o sistema
 //    como uma câmera (UVC) e um microfone (UAC). As resoluções que ela entrega de verdade são detectadas e a
 //    imagem vai direto para a tela, com o menor atraso possível (sem passar pelo servidor). Os nomes dados às
@@ -137,7 +137,7 @@ const AoVivo = (() => {
     if (!disponivel()) {
       el.innerHTML = /iPhone|iPod/.test(navigator.userAgent)
         ? `<div class="vazio"><p>O iPhone não aceita placa de captura.</p><p class="fraco">Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`
-        : `<div class="vazio"><p>Este navegador não deixa usar uma placa de captura aqui.</p><p class="fraco">Use o app do Calivix Play no Mac, no Windows ou no iPad com a placa ligada no USB (no navegador, a página precisa estar no endereço https da Tailnet). Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`;
+        : `<div class="vazio"><p>Este navegador não deixa usar uma placa de captura aqui.</p><p class="fraco">Use o app do Calivix no Mac, no Windows ou no iPad com a placa ligada no USB (no navegador, a página precisa estar no endereço https da Tailnet). Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`;
       return;
     }
     el.innerHTML = '<div class="vazio">Procurando placas de captura…</div>';
@@ -150,7 +150,7 @@ const AoVivo = (() => {
         <button class="b p" id="liberar">Procurar placa de captura</button><p class="erro" id="erroAo"></p></div></div>`;
       $('#liberar', el).onclick = async () => {
         try { await liberar(); desenharNaMao(el); }
-        catch (e) { $('#erroAo', el).textContent = e?.name === 'NotAllowedError' ? 'Sem permissão para usar a placa. No Mac: Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone › Calivix Play.' : (e?.name === 'NotFoundError' ? 'Nenhuma placa de captura ou câmera encontrada. Confira o cabo USB.' : String(e?.message || e)); }
+        catch (e) { $('#erroAo', el).textContent = e?.name === 'NotAllowedError' ? 'Sem permissão para usar a placa. No Mac: Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone › Calivix.' : (e?.name === 'NotFoundError' ? 'Nenhuma placa de captura ou câmera encontrada. Confira o cabo USB.' : String(e?.message || e)); }
       };
       return;
     }
@@ -206,7 +206,7 @@ const AoVivo = (() => {
       } catch (e) {
         selModo.innerHTML = '<option>—</option>';
         $('#infoAo', el).textContent = e?.name === 'NotReadableError' ? 'A placa está sendo usada por outro programa (OBS, Zoom…). Feche-o e tente de novo.'
-          : e?.name === 'NotAllowedError' ? 'Sem permissão para usar a placa. No Mac: Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone › ligue o Calivix Play.'
+          : e?.name === 'NotAllowedError' ? 'Sem permissão para usar a placa. No Mac: Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone › ligue o Calivix.'
           : 'Não deu para abrir a placa: ' + (e?.message || e);
       } finally { detectando = false; }
     };

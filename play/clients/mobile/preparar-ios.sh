@@ -17,7 +17,7 @@ $B -c "Add :NSAppTransportSecurity dict" "$PL"
 $B -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PL"
 $B -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true" "$PL"
 $B -c "Delete :NSLocalNetworkUsageDescription" "$PL" 2>/dev/null || true
-$B -c "Add :NSLocalNetworkUsageDescription string 'Falar com o servidor do Calivix Play na rede de casa.'" "$PL"
+$B -c "Add :NSLocalNetworkUsageDescription string 'Falar com o servidor do Calivix na rede de casa.'" "$PL"
 # aba Ao vivo: imagem e som da placa de captura USB (iPad)
 $B -c "Delete :NSCameraUsageDescription" "$PL" 2>/dev/null || true
 $B -c "Add :NSCameraUsageDescription string 'Mostrar a imagem da placa de captura de vídeo na aba Ao vivo.'" "$PL"
@@ -26,7 +26,7 @@ $B -c "Add :NSMicrophoneUsageDescription string 'Tocar o som da placa de captura
 $B -c "Delete :UIBackgroundModes" "$PL" 2>/dev/null || true
 $B -c "Add :UIBackgroundModes array" "$PL"
 $B -c "Add :UIBackgroundModes:0 string audio" "$PL"
-$B -c "Set :CFBundleDisplayName 'Calivix Play'" "$PL" 2>/dev/null || $B -c "Add :CFBundleDisplayName string 'Calivix Play'" "$PL"
+$B -c "Set :CFBundleDisplayName 'Calivix'" "$PL" 2>/dev/null || $B -c "Add :CFBundleDisplayName string 'Calivix'" "$PL"
 $B -c "Set :ITSAppUsesNonExemptEncryption false" "$PL" 2>/dev/null || $B -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"
 
 # vídeo com som mesmo com a chave do silencioso ligada, e continuando em segundo plano (AirPlay/PiP)
@@ -40,7 +40,7 @@ open(p,'w').write(s)
 PY
 fi
 
-# versão do app = versão do Calivix Play; o número da compilação sobe sozinho (TestFlight exige)
+# versão do app = versão do Calivix; o número da compilação sobe sozinho (TestFlight exige)
 PROJ="ios/App/App.xcodeproj/project.pbxproj"
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSAO;/g" "$PROJ"
 BUILD="$(date +%y%m%d%H%M)"

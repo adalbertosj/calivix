@@ -3,10 +3,10 @@
 //   claude mcp add --transport http calivix https://<servidor>/mcp --header "Authorization: Bearer <token>"
 import fs from 'node:fs';
 import path from 'node:path';
-import { ACOES } from '../public/core/executor.js';
-import { LOJA } from '../public/core/tv.js';
-import { RECURSOS } from '../public/core/tv.js';
-import { descreverPreset } from '../public/core/presets.js';
+import { ACOES } from '../../public/tvs/core/executor.js';
+import { LOJA } from '../../public/tvs/core/tv.js';
+import { RECURSOS } from '../../public/tvs/core/tv.js';
+import { descreverPreset } from '../../public/tvs/core/presets.js';
 
 const FERRAMENTAS = [
   { name: 'calivix_listar_tvs', description: 'Lista as TVs cadastradas no Calivix com modelo, rede, endereço, situação do launcher e tarefas pendentes.', inputSchema: { type: 'object', properties: {} } },
@@ -154,7 +154,7 @@ export async function tratarMcp(req, res, ctx) {
         return { content: [{ type: 'image', data: fs.readFileSync(f).toString('base64'), mimeType: 'image/png' }, { type: 'text', text: `Captura de ${t.capturaEm || 'data desconhecida'}` }] };
       }
       case 'calivix_catalogo': {
-        const cat = JSON.parse(fs.readFileSync(new URL('../public/core/catalogo.json', import.meta.url), 'utf8'));
+        const cat = JSON.parse(fs.readFileSync(new URL('../../public/tvs/core/catalogo.json', import.meta.url), 'utf8'));
         if (a.id) { const i = cat.itens.find((x) => x.id === a.id); if (!i) throw new Error('Lista não encontrada'); return texto(i); }
         const q = String(a.busca || '').toLowerCase();
         return texto(cat.itens.filter((i) => !q || (i.id + ' ' + i.titulo + ' ' + i.plataformas.join(' ')).toLowerCase().includes(q)).slice(0, 30).map((i) => ({ id: i.id, titulo: i.titulo, so: i.so, pacotes: i.pacotes.length })));

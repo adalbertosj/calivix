@@ -217,9 +217,11 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     banco.gravar(); mudou(id); return { ok: true };
   }
 
+  const situacao = () => ({ aparelhos: lista(), teclas: Object.keys(TECLAS), atalhos: ATALHOS });
+
   // Rotas: registra em /api/controle/... no roteador do servidor.
   function rotas(rota, corpo) {
-    rota('GET', '/api/controle', () => ({ aparelhos: lista(), teclas: Object.keys(TECLAS), atalhos: ATALHOS }));
+    rota('GET', '/api/controle', () => situacao());
     rota('POST', '/api/controle', async (req) => cadastrar(await corpo(req)));
     rota('GET', '/api/controle/:id', (req, s, { id }) => publico(exigir(id).id));
     rota('PATCH', '/api/controle/:id', async (req, s, { id }) => alterar(id, await corpo(req)));
@@ -231,5 +233,5 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/app', async (req, s, { id }) => abrir(id, (await corpo(req)).app));
   }
 
-  return { rotas, lista, tecla, abrir, publico };
+  return { rotas, lista, tecla, abrir, publico, situacao };
 }
