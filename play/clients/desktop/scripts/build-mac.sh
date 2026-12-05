@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 RAIZ="$(cd ../../.. && pwd)"
 VERSAO="$(node -p "require('./package.json').version")"
-NOME="Calivix"; ARQ="Calivix-Play"; # ARQ: nome do .dmg (os apps até a 0.4.10 só se atualizam com Calivix-Play-*) CONFIG=(); DIST="dist.nosync"; MARCA_DMG="$RAIZ/marca/play/dmg"
+# ARQ: nome do .dmg (os apps até a 0.4.10 só se atualizam com Calivix-Play-*)
+NOME="Calivix"; ARQ="Calivix-Play"; CONFIG=(); DIST="dist.nosync"; MARCA_DMG="$RAIZ/marca/play/dmg"
 
 npx electron-builder --mac ${CONFIG[@]+"${CONFIG[@]}"}
 APP_ORIG="$DIST/mac-universal/$NOME.app"
