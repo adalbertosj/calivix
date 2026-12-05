@@ -1,4 +1,4 @@
-// "No Ar": placas de captura ligadas no USB do Umbrel, transmitidas para todos os aparelhos do Calivix Play.
+// "No Ar": placas de captura ligadas no USB do Umbrel, transmitidas para todos os aparelhos do Calivix.
 // Quem lê a placa e transmite é o go2rtc (outro contêiner, na rede do próprio Umbrel, para o WebRTC chegar
 // direto aos aparelhos pela rede de casa ou pela Tailnet). O servidor só descobre as placas, guarda os nomes
 // e a qualidade (valem para todos os aparelhos) e diz ao go2rtc como ler cada placa. O ffmpeg de uma placa
@@ -35,9 +35,9 @@ const DEGRAUS = [
 // vagas/<n>.cmd (e para sozinha quando o comando muda; quem estiver assistindo reconecta com o novo).
 const VAGAS = 8;
 const SCRIPT_VAGA = `#!/bin/sh
-# Gerado pelo Calivix Play: roda o ffmpeg da placa desta vaga (vagas/<n>.cmd); se o comando mudar, para.
+# Gerado pelo Calivix: roda o ffmpeg da placa desta vaga (vagas/<n>.cmd); se o comando mudar, para.
 arq="/config/vagas/$1.cmd"
-[ -s "$arq" ] || { echo "Calivix Play: nenhuma placa na vaga $1" >&2; exit 1; }
+[ -s "$arq" ] || { echo "Calivix: nenhuma placa na vaga $1" >&2; exit 1; }
 # som: algumas placas (MacroSilicon) voltam com a captura desligada ("Digital In") toda vez que são religadas
 som="/config/vagas/$1.som"
 if [ -s "$som" ] && command -v amixer >/dev/null 2>&1; then
@@ -58,8 +58,8 @@ done
 wait $pid
 `;
 const SCRIPT_DEGRAU = `#!/bin/sh
-# Gerado pelo Calivix Play: versão mais leve (degrau $2) da placa da vaga $1, feita a partir da imagem da vaga.
-[ -s "/config/vagas/$1.cmd" ] || { echo "Calivix Play: nenhuma placa na vaga $1" >&2; exit 1; }
+# Gerado pelo Calivix: versão mais leve (degrau $2) da placa da vaga $1, feita a partir da imagem da vaga.
+[ -s "/config/vagas/$1.cmd" ] || { echo "Calivix: nenhuma placa na vaga $1" >&2; exit 1; }
 case "$2" in
 ${DEGRAUS.map((d, i) => `  ${i + 1}) alt=${d.altura}; kb=${d.kbps};;`).join('\n')}
   *) exit 1;;
@@ -82,7 +82,7 @@ const HLS_DEGRAUS = [
 ];
 const HLS_DEGRAUS_CPU = HLS_DEGRAUS.filter((d) => d.altura <= 720); // sem placa de vídeo: menos trabalho
 const SCRIPT_HLS = `#!/bin/sh
-# Gerado pelo Calivix Play: liga o ffmpeg do modo Estável de cada vaga enquanto alguém assiste (hls/<n>.pedido
+# Gerado pelo Calivix: liga o ffmpeg do modo Estável de cada vaga enquanto alguém assiste (hls/<n>.pedido
 # renovado há menos de 30 s) e desliga quando ninguém mais pede ou quando o comando muda.
 d=/config/hls
 mkdir -p $d
@@ -133,7 +133,7 @@ export function criarAoVivo({ dados, db, gravar }) {
   if (!/^[\w-]{20,}$/.test(senha)) { senha = crypto.randomBytes(24).toString('base64url'); fs.writeFileSync(arqSenha, senha, { mode: 0o600 }); }
   const auth = 'Basic ' + Buffer.from('calivix:' + senha).toString('base64');
   const yaml = [
-    '# Gerado pelo Calivix Play (aba Ao vivo › No Ar). Não edite: é refeito sempre que o servidor começa.',
+    '# Gerado pelo Calivix (aba Ao vivo › No Ar). Não edite: é refeito sempre que o servidor começa.',
     'api:',
     `  listen: ":${PORTA_API}"`,
     '  username: "calivix"',
@@ -420,7 +420,7 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   async function lista() {
     let fontes;
-    try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix Play no Umbrel.', fontes: [] }; }
+    try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix no Umbrel.', fontes: [] }; }
     const st = await streams();
     return {
       disponivel: true,

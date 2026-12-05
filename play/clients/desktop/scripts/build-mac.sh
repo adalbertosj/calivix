@@ -1,13 +1,12 @@
 #!/bin/bash
 # Gera o Calivix.app (Apple Silicon e Intel), assina (Developer ID + notarização) e cria
-# o instalador Calivix-Play-<versão>.dmg — mesmo padrão do Calivix, Benilab e OmniView: janela com a arte
+# o instalador Calivix-<versão>.dmg — mesmo padrão do Calivix, Benilab e OmniView: janela com a arte
 # (marca/play/dmg/fundo.png), ícones grandes, seta para Aplicativos e ícone próprio do disco.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RAIZ="$(cd ../../.. && pwd)"
 VERSAO="$(node -p "require('./package.json').version")"
-# ARQ: nome do .dmg (os apps até a 0.4.10 só se atualizam com Calivix-Play-*)
-NOME="Calivix"; ARQ="Calivix-Play"; CONFIG=(); DIST="dist.nosync"; MARCA_DMG="$RAIZ/marca/play/dmg"
+NOME="Calivix"; ARQ="Calivix"; CONFIG=(); DIST="dist.nosync"; MARCA_DMG="$RAIZ/marca/play/dmg"
 
 npx electron-builder --mac ${CONFIG[@]+"${CONFIG[@]}"}
 APP_ORIG="$DIST/mac-universal/$NOME.app"

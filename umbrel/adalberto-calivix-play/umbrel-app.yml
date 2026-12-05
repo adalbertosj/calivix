@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.0"
+version: "2.0.1"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  O Calivix e o Calivix Play viraram um app só, o Calivix: vídeos, Ao vivo e TVs com uma senha só (a do Calivix Play) e apps de Mac, Windows, iPhone/iPad e Android que se atualizam sozinhos. As TVs ficam na aba TVs do app e em /tvs/ no navegador. O controle remoto não precisa mais ser ligado ao Calivix. Depois de atualizar, os dados das TVs do app Calivix antigo são trazidos para cá (com a mesma chave ADB, as TVs não pedem permissão de novo) e o app Calivix antigo pode ser desinstalado.
+  O nome Calivix Play sai de vez: o servidor, os instaladores (Calivix-2.0.1) e a pasta de dados do app de Mac passam a se chamar só Calivix. Os apps se atualizam sozinhos e continuam com o mesmo endereço e a mesma sessão.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

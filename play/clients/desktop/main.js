@@ -16,9 +16,14 @@ const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
 let janela = null;
 let saindo = false;
 // testes: dados separados do app de uso (só quando a variável PLAY_DADOS é passada)
-// A pasta de dados continua a do Calivix Play (endereço do servidor, sessão, janela): o nome do app mudou na 2.0.0,
-// e "Calivix" era a pasta do app antigo das TVs (outro app, que sai de uso).
-app.setPath('userData', process.env.PLAY_DADOS || path.join(app.getPath('appData'), 'Calivix Play'));
+// Pasta de dados "Calivix" (endereço do servidor, sessão, janela). Até a 2.0.0 ela se chamava "Calivix Play":
+// na primeira vez, a pasta antiga muda de nome e nada se perde.
+const DADOS_APP = path.join(app.getPath('appData'), 'Calivix');
+const DADOS_VELHOS = path.join(app.getPath('appData'), 'Calivix Play');
+if (!process.env.PLAY_DADOS && !fs.existsSync(DADOS_APP) && fs.existsSync(DADOS_VELHOS)) {
+  try { fs.renameSync(DADOS_VELHOS, DADOS_APP); } catch {}
+}
+app.setPath('userData', process.env.PLAY_DADOS || (fs.existsSync(DADOS_APP) || !fs.existsSync(DADOS_VELHOS) ? DADOS_APP : DADOS_VELHOS));
 
 function lerConfig() { try { return JSON.parse(fs.readFileSync(CONFIG(), 'utf8')); } catch { return {}; } }
 function gravarConfig(c) { fs.mkdirSync(path.dirname(CONFIG()), { recursive: true }); fs.writeFileSync(CONFIG(), JSON.stringify(c, null, 2)); }
@@ -132,7 +137,7 @@ ipcMain.handle('servidor:testar', async (_e, endereco) => {
   const origem = normalizar(endereco);
   const r = await net.fetch(`${origem}/api/situacao`, { signal: AbortSignal.timeout(8000) }).catch((e) => { throw new Error(`Sem resposta de ${origem} (${e.message})`); });
   const j = await r.json().catch(() => ({}));
-  if (j.marca !== 'Calivix' && j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix`);
+  if (j.marca !== 'Calivix' && j.nome !== 'Calivix' && j.nome !== 'Calivix Play') throw new Error(`${origem} não é um servidor do Calivix`);
   return { origem, versao: j.versao };
 });
 ipcMain.handle('servidor:usar', async (_e, origem) => {
@@ -155,7 +160,7 @@ ipcMain.handle('atualizar', async (_e, { url, token, sha256, arquivo }) => {
   if (!app.isPackaged) throw new Error('a atualização só funciona no app instalado');
   const s = servidor();
   if (!s || !url?.startsWith(s + '/api/apps/baixar/')) throw new Error('Endereço da atualização inválido');
-  // os instaladores ainda se chamam Calivix-Play-* (os apps até a 0.4.10 só aceitam esse nome); Calivix-* também vale
+  // os instaladores se chamam Calivix-* (até a 2.0.0, Calivix-Play-*: os dois valem)
   const re = process.platform === 'win32' ? /^Calivix-(Play-)?Instalador-\d+\.\d+\.\d+\.exe$/ : /^Calivix-(Play-)?\d+\.\d+\.\d+\.dmg$/;
   if (!re.test(arquivo || '')) throw new Error('Arquivo de atualização inválido');
   atualizando = true;
@@ -164,7 +169,7 @@ ipcMain.handle('atualizar', async (_e, { url, token, sha256, arquivo }) => {
     if (!res.ok) throw new Error(`o servidor respondeu ${res.status}`);
     const dados = Buffer.from(await res.arrayBuffer());
     if (crypto.createHash('sha256').update(dados).digest('hex') !== sha256) throw new Error('o arquivo baixado veio diferente do esperado');
-    const dir = path.join(app.getPath('temp'), 'calivix-play-atualizacao');
+    const dir = path.join(app.getPath('temp'), 'calivix-atualizacao');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     const baixado = path.join(dir, arquivo);

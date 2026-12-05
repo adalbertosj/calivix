@@ -67,7 +67,7 @@ const TIPOS = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mkv': 'video/x-matro
 // A cada versão, os instaladores vão para <dados>/apps; o app pergunta se há versão mais nova e baixa daqui.
 const APPS = path.join(DADOS, 'apps');
 const INSTALADORES = {
-  // até a 0.4.10 os instaladores se chamavam Calivix-Play-*; a partir da 2.0.0, Calivix-*
+  // até a 2.0.0 os instaladores se chamavam Calivix-Play-*; a partir da 2.0.1, Calivix-*
   windows: /^Calivix-(?:Play-)?Instalador-(\d+\.\d+\.\d+)\.exe$/,
   mac: /^Calivix-(?:Play-)?(\d+\.\d+\.\d+)\.dmg$/,
   android: /^Calivix-(?:Play-)?(\d+\.\d+\.\d+)\.apk$/,
@@ -151,9 +151,8 @@ function validarPasta(c) {
 // ---------- rotas ----------
 async function api(req, res, url) {
   const p = url.pathname, m = req.method;
-  // nome 'Calivix Play': os apps de Mac/Windows até a 0.4.10 só aceitam um servidor com esse nome (e é por ele
-  // que chega a atualização para a 2.0.0); marca é o nome do app desde a 2.0.0
-  if (p === '/api/situacao') return json(res, 200, { versao: VERSAO, configurado: !!db.senha, nome: 'Calivix Play', marca: 'Calivix' });
+  // marca: os apps de Mac/Windows 2.0.0 reconhecem o servidor por ela (ou pelo nome)
+  if (p === '/api/situacao') return json(res, 200, { versao: VERSAO, configurado: !!db.senha, nome: 'Calivix', marca: 'Calivix' });
 
   if (p === '/api/configurar' && m === 'POST') {
     if (db.senha) return erro(res, 409, 'A senha já foi criada');

@@ -1,7 +1,7 @@
 {
   "name": "calivix-desktop",
   "productName": "Calivix",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Calivix para macOS e Windows",
   "main": "main.js",
@@ -71,7 +71,7 @@
       "shortcutName": "Calivix",
       "installerIcon": "build/instalador.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "Calivix-Play-Instalador-${version}.${ext}",
+      "artifactName": "Calivix-Instalador-${version}.${ext}",
       "language": "1046",
       "multiLanguageInstaller": false,
       "include": "scripts/instalador.nsh"

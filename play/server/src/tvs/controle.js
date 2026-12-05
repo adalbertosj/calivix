@@ -22,7 +22,7 @@ export const ATALHOS = [
   { pacote: 'com.disney.disneyplus', nome: 'Disney+' },
   { pacote: 'com.wbd.stream', nome: 'Max' },
   { pacote: 'com.apple.atve.androidtv.appletv', nome: 'Apple TV' },
-  { pacote: 'com.calivix.play', nome: 'Calivix Play' },
+  { pacote: 'com.calivix.play', nome: 'Calivix' },
 ];
 
 export function criarControle({ db, banco, avisar, erro, conectarAdb }) {

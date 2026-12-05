@@ -1,4 +1,4 @@
-// Banco do Calivix Play: um JSON só, gravado com atraso curto e de forma atômica (arquivo temporário + rename).
+// Banco do Calivix: um JSON só, gravado com atraso curto e de forma atômica (arquivo temporário + rename).
 import fs from 'node:fs';
 import path from 'node:path';
 

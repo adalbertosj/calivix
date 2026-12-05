@@ -70,7 +70,7 @@ final class Atualizador {
                 int id = pi.createSession(p);
                 MessageDigest sha = MessageDigest.getInstance("SHA-256");
                 try (PackageInstaller.Session s = pi.openSession(id)) {
-                    try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("calivix-play.apk", 0, info.optLong("tamanho", -1))) {
+                    try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("calivix.apk", 0, info.optLong("tamanho", -1))) {
                         byte[] buf = new byte[1 << 16]; int n;
                         while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); sha.update(buf, 0, n); }
                         s.fsync(out);

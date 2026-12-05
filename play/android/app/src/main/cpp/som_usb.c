@@ -1,4 +1,4 @@
-// Calivix Play — som da placa de captura USB (UAC). O Android da box não cria a entrada de áudio da
+// Calivix — som da placa de captura USB (UAC). O Android da box não cria a entrada de áudio da
 // placa, e a API Java do USB não faz transferências "isócronas" (as do áudio). Aqui elas são feitas
 // direto pelo usbdevfs, no descritor de arquivo de uma UsbDeviceConnection só do som.
 #include <jni.h>

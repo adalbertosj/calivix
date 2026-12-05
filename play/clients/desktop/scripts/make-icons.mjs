@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const marca = path.resolve(here, '../../../marca/play');
 const saida = path.join(here, 'build');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'calivix-play-icon-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'calivix-icon-'));
 const render = (svg, size, out) => execFileSync('rsvg-convert', ['-w', String(size), '-h', String(size), path.join(marca, svg), '-o', out]);
 
 // macOS: iconset → icns

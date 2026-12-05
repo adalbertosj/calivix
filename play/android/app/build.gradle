@@ -10,8 +10,8 @@ android {
         applicationId 'com.calivix.play'
         minSdk 26
         targetSdk 34
-        versionCode 20
-        versionName '2.0.0'
+        versionCode 21
+        versionName '2.0.1'
         // som da placa de captura (código nativo): só os processadores ARM das boxes
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
@@ -20,7 +20,7 @@ android {
         cmake {
             path 'src/main/cpp/CMakeLists.txt'; version '3.22.1'
             // fora do iCloud, como o resto da compilação
-            buildStagingDirectory "${System.getProperty('user.home')}/Library/Caches/calivix-play/cxx"
+            buildStagingDirectory "${System.getProperty('user.home')}/Library/Caches/calivix-app/cxx"
         }
     }
 
