@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.2"
+version: "2.0.3"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto mais rápido: nas TVs pelo ADB cada tecla chega em poucos milissegundos (antes levava cerca de 1 s). Teclado do computador e do iPad (botão Ativado, vale mesmo com o controle fechado) e botão Teclado para digitar nos campos da TV. Esquecer aparelho na lista do controle; a mesma TV cadastrada duas vezes vira uma só. Com o controle aberto, a imagem encolhe para caber inteira ao lado dele; na box, passa para o modo Ao vivo enquanto o controle está aberto.
+  Correção da 2.0.2: no player do No Ar os botões voltam a funcionar e o controle remoto volta a abrir nos apps. No iPhone em pé, os botões do player quebram em linhas e não saem mais da tela.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

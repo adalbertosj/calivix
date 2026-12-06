@@ -32,7 +32,9 @@ const Controle = (() => {
 
   let C = null; // painel aberto: { el, placa, sit, atual, aba, timer, ... }
   // Teclado físico: vale com o painel aberto ou, com ele fechado, enquanto o player do No Ar estiver aberto (placa).
-  const T = { ativo: pref.get('controle.teclado', true), placa: null, sit: null, quando: 0, buf: '', timer: null, fila: Promise.resolve() };
+  // (a preferência é lida na hora de usar: o pref do app só existe depois que app.js carrega)
+  const T = { _ativo: null, placa: null, sit: null, quando: 0, buf: '', timer: null, fila: Promise.resolve() };
+  const ativo = () => (T._ativo ??= pref.get('controle.teclado', true));
   const visiveis = (sit) => (sit?.aparelhos || []).filter((a) => !a.oculto);
 
   const vibrar = () => { try { navigator.vibrate?.(8); } catch {} };
@@ -119,7 +121,7 @@ const Controle = (() => {
     if (s) alvoTeclado().then((a) => digitar(s, a));
   }
   function aoTeclar(e) {
-    if (!T.ativo || !(C || T.placa) || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (!ativo() || !(C || T.placa) || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.modal')) return;
     let tecla = null, texto = null;
     if (e.altKey) tecla = TECLAS_ALT[e.code] || null;
@@ -135,10 +137,10 @@ const Controle = (() => {
   /** O player do No Ar avisa qual placa está aberta (null ao fechar): o teclado vale mesmo com o painel fechado. */
   function atalhos(placa) { T.placa = placa; T.sit = null; }
   function alternarTeclado() {
-    T.ativo = !T.ativo; pref.set('controle.teclado', T.ativo);
+    T._ativo = !ativo(); pref.set('controle.teclado', T._ativo);
     const b = C?.el.querySelector('[data-teclado]');
-    if (b) { b.classList.toggle('on', T.ativo); b.textContent = T.ativo ? 'Ativado' : 'Desativado'; }
-    aviso(T.ativo ? 'Teclado ativado: o que você digitar vai para a TV, mesmo com o controle fechado.' : 'Teclado desativado: as teclas voltam a valer só para o app.');
+    if (b) { b.classList.toggle('on', ativo()); b.textContent = ativo() ? 'Ativado' : 'Desativado'; }
+    aviso(ativo() ? 'Teclado ativado: o que você digitar vai para a TV, mesmo com o controle fechado.' : 'Teclado desativado: as teclas voltam a valer só para o app.');
   }
   function abrirApp(app) {
     const a = atual(); if (!a) return;
@@ -162,7 +164,7 @@ const Controle = (() => {
     const el = C.el;
     const topo = `<div class="ctlTopo">
         <div class="ctlAbas"><button class="aba ${C.aba === 'controle' ? 'on' : ''}" data-aba="controle">Controle</button><button class="aba ${C.aba === 'aparelhos' ? 'on' : ''}" data-aba="aparelhos">Aparelhos</button></div>
-        <button class="ctlAtivado ${T.ativo ? 'on' : ''}" data-teclado title="Teclado do computador ou do iPad: com Ativado, as setas, o Enter e o que você digitar vão para a TV, mesmo com o controle fechado">${T.ativo ? 'Ativado' : 'Desativado'}</button>
+        <button class="ctlAtivado ${ativo() ? 'on' : ''}" data-teclado title="Teclado do computador ou do iPad: com Ativado, as setas, o Enter e o que você digitar vão para a TV, mesmo com o controle fechado">${ativo() ? 'Ativado' : 'Desativado'}</button>
         <button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`;
     let corpo;
     if (!C.sit) corpo = `<div class="vazio"><p>Não deu para abrir o controle.</p><p class="fraco">${h(C.erro || '')}</p><button class="b" data-tentar>Tentar de novo</button></div>`;
