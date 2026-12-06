@@ -160,6 +160,14 @@ struct ControleView: View {
             }.buttonStyle(.plain)
             Spacer()
             if let a = m.atual, a.pronto {
+                Menu {
+                    Picker("Disposição do controle", selection: Binding(get: { m.disposicao ?? "" }, set: { m.disposicao = $0.isEmpty ? nil : $0 })) {
+                        Text("Automática (\(Modelo.disposicoes.first { $0.id == m.disposicaoAutomatica }?.nome ?? ""))").tag("")
+                        ForEach(Modelo.disposicoes, id: \.id) { d in Text(d.nome).tag(d.id) }
+                    }
+                } label: {
+                    Image(systemName: "square.grid.2x2").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
+                }.foregroundStyle(Cor.fraco).accessibilityLabel("Disposição do controle")
                 Button { m.tecladoAtivo.toggle(); focoTeclado = m.tecladoAtivo } label: {
                     Label(m.tecladoAtivo ? "Ativado" : "Desativado", systemImage: "keyboard").font(.footnote.bold())
                         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -191,6 +199,112 @@ struct ControleView: View {
     // Deitado (altura compacta): Voltar/Início/Menu/Play viram uma coluna ao lado do volume.
     @Environment(\.verticalSizeClass) private var alturaClasse
     @ViewBuilder private func controle(_ a: Aparelho) -> some View {
+        switch m.disposicaoAtual {
+        case "classico": classico(a)
+        case "jogo": jogo(a)
+        default: toque(a)
+        }
+    }
+
+    // Botões: direcional redondo e uma grade de botões (deitado: o direcional à esquerda, a grade à direita)
+    @ViewBuilder private func classico(_ a: Aparelho) -> some View {
+        let deitado = alturaClasse == .compact
+        VStack(spacing: deitado ? 8 : 12) {
+            if digitando { caixaTexto }
+            if deitado {
+                HStack(spacing: 16) { dpad(max: 260); grade(baixo: true) }
+            } else {
+                dpad(max: 250)
+                grade(baixo: false)
+            }
+            listaApps(a, deitado: deitado)
+        }
+    }
+    private func grade(baixo: Bool) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: baixo); tecla("HOME", "house", alto: baixo); tecla("MENU", "line.3.horizontal", alto: baixo) }
+            HStack(spacing: 8) { tecla("VOL_DOWN", "speaker.minus", alto: baixo); tecla("MUTE", "speaker.slash", alto: baixo); tecla("VOL_UP", "speaker.plus", alto: baixo) }
+            HStack(spacing: 8) { tecla("CH_DOWN", "", texto: "CH−", alto: baixo); tecla("PLAY_PAUSE", "playpause", alto: baixo); tecla("CH_UP", "", texto: "CH+", alto: baixo) }
+            HStack(spacing: 8) { tecla("REWIND", "backward", alto: baixo); tecla("INPUT", "tv", alto: baixo); tecla("FORWARD", "forward", alto: baixo) }
+            HStack(spacing: 8) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: baixo) }
+        }
+    }
+    // Videogame: Voltar/Início/Menu | direcional | volume, e as outras teclas embaixo (deitado: dois lados)
+    @ViewBuilder private func jogo(_ a: Aparelho) -> some View {
+        let deitado = alturaClasse == .compact
+        VStack(spacing: deitado ? 8 : 12) {
+            if digitando { caixaTexto }
+            if deitado {
+                HStack(spacing: 16) {
+                    VStack(spacing: 8) {
+                        dpad(max: 230)
+                        HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal") }
+                    }
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("CH_UP", "", texto: "CH+", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }
+                        HStack(spacing: 8) { tecla("MUTE", "speaker.slash", alto: true); tecla("REWIND", "backward", alto: true); tecla("FORWARD", "forward", alto: true) }
+                        HStack(spacing: 8) { tecla("VOL_DOWN", "speaker.minus", alto: true); tecla("CH_DOWN", "", texto: "CH−", alto: true); tecla("INPUT", "tv", alto: true) }
+                        HStack(spacing: 8) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: true) }
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    VStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true) }.frame(width: 56)
+                    dpad(max: 260)
+                    VStack(spacing: 8) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("MUTE", "speaker.slash", alto: true); tecla("VOL_DOWN", "speaker.minus", alto: true) }.frame(width: 56)
+                }.frame(maxHeight: 280)
+                HStack(spacing: 8) { tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+"); tecla("REWIND", "backward"); tecla("PLAY_PAUSE", "playpause"); tecla("FORWARD", "forward") }
+                HStack(spacing: 8) { tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape") }
+            }
+            listaApps(a, deitado: deitado)
+        }
+    }
+    // Direcional redondo: as quatro setas (repetem segurando) e o OK no meio
+    private func dpad(max: CGFloat) -> some View {
+        GeometryReader { g in
+            let t = min(g.size.width, g.size.height)
+            ZStack {
+                Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.linha))
+                VStack(spacing: 0) {
+                    seta("UP", "chevron.up", t)
+                    HStack(spacing: 0) {
+                        seta("LEFT", "chevron.left", t)
+                        BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
+                            Text("OK").font(.system(size: t * 0.09, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
+                                .background(Cor.cartao2, in: Circle()).overlay(Circle().stroke(Cor.linha))
+                        }
+                        seta("RIGHT", "chevron.right", t)
+                    }
+                    seta("DOWN", "chevron.down", t)
+                }
+            }
+            .frame(width: t, height: t).position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .aspectRatio(1, contentMode: .fit).frame(maxWidth: max, maxHeight: max)
+    }
+    private func seta(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
+        BotaoTecla(repete: true, acao: { m.tecla(t) }) {
+            Image(systemName: i).font(.system(size: tam * 0.1, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+        }
+    }
+    @ViewBuilder private func listaApps(_ a: Aparelho, deitado: Bool) -> some View {
+        if let apps = a.apps, !apps.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(apps, id: \.pacote) { app in
+                        Button { m.abrir(app.pacote) } label: {
+                            Text(app.nome).font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
+                                .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // Toque: a superfície de deslizar com o volume ao lado
+    @ViewBuilder private func toque(_ a: Aparelho) -> some View {
         let deitado = alturaClasse == .compact
         VStack(spacing: deitado ? 8 : 12) {
             if digitando { caixaTexto }
@@ -211,19 +325,7 @@ struct ControleView: View {
                 tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+")
                 tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape")
             }
-            if let apps = a.apps, !apps.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(apps, id: \.pacote) { app in
-                            Button { m.abrir(app.pacote) } label: {
-                                Text(app.nome).font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
-                                    .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                }.fixedSize(horizontal: false, vertical: true)
-            }
+            listaApps(a, deitado: deitado)
         }
     }
 
@@ -297,7 +399,9 @@ struct ControleView: View {
     private func tecla(_ t: String, _ i: String, texto: String? = nil, alto: Bool = false) -> some View {
         BotaoTecla(repete: repete.contains(t), acao: { m.tecla(t) }) {
             Group {
-                if let texto { Text(texto).font(.subheadline.bold()) } else { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
+                if let texto, !i.isEmpty { Label(texto, systemImage: i).font(.subheadline.bold()) }
+                else if let texto { Text(texto).font(.subheadline.bold()) }
+                else { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
             }
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: alto ? .infinity : 44)
             .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))

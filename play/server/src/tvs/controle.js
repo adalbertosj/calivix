@@ -251,12 +251,29 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     });
   }
   // Seta de mouse na TV (superfície de toque do controle): pelo teclado virtual, que cria um mouse na TV.
-  // b: { dx, dy } move; roda: rola; botao: 'clique' | 'direito' | 'apertar' | 'soltar'; fim: tira a seta.
+  // b: { dx, dy } move; { x, y } (0 a 1, fração da tela) leva a seta até o ponto; roda: rola;
+  // botao: 'clique' | 'direito' | 'apertar' | 'soltar'; zerar: acerta a posição (volta ao canto); fim: tira a seta.
+  const tamanhos = new Map(); // id → [largura, altura] da tela da TV
+  async function tamanho(id, adb) {
+    if (tamanhos.has(id)) return tamanhos.get(id);
+    let t = [1920, 1080];
+    try {
+      const s = await adb.shell('wm size', 8000);
+      const m = /Override size:\s*(\d+)x(\d+)/.exec(s) || /Physical size:\s*(\d+)x(\d+)/.exec(s);
+      if (m) t = [Number(m[1]), Number(m[2])];
+    } catch {}
+    tamanhos.set(id, t);
+    return t;
+  }
   function mouse(id, b = {}) {
     const n = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
     const dx = n(b.dx, 4000), dy = n(b.dy, 4000), roda = n(b.roda, 20);
+    const fr = (v) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(1, Number(v))));
+    const x = fr(b.x), y = fr(b.y);
     const linhas = [];
-    if (dx || dy) linhas.push(`m ${dx} ${dy}`);
+    if (b.zerar) linhas.push('h');
+    if (x !== null && y !== null) linhas.push({ x, y });
+    else if (dx || dy) linhas.push(`m ${dx} ${dy}`);
     if (roda) linhas.push(`w ${roda}`);
     if (b.botao === 'clique') linhas.push('b 1', 'b 0');
     else if (b.botao === 'direito') linhas.push('b 2', 'b 0');
@@ -265,9 +282,12 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (b.fim) linhas.push('M');
     if (!linhas.length) return { ok: true };
     return usar(id, async (c) => {
-      const t = await tecladoDe(c, await adbDe(id, c));
+      const adb = await adbDe(id, c);
+      const t = await tecladoDe(c, adb);
       if (!t) throw erro(409, 'Esta TV não aceita o mouse do controle (sem /dev/uhid)');
-      await t.enviar(linhas.join('\n') + '\n');
+      const [L, A] = typeof linhas[0] === 'object' ? await tamanho(id, adb) : [0, 0];
+      const texto = linhas.map((l) => (typeof l === 'object' ? `z ${L} ${A}\na ${Math.round(l.x * (L - 1))} ${Math.round(l.y * (A - 1))}` : l));
+      await t.enviar(texto.join('\n') + '\n');
     });
   }
 

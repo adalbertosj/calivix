@@ -1,0 +1,69 @@
+/* Calivix — disposições do controle remoto (Botões, Toque, Videogame) e o mouse sobre a imagem da TV.
+   Usado pelo player (index.html) e pelo controle avulso da box (controle.html). */
+.controle .ctlDispB{flex:none}.controle .ctlDispB svg{width:20px;height:20px}
+.controle .ctlMenu{position:absolute;z-index:5;min-width:200px;pointer-events:auto;background:var(--cartao2);border:1px solid var(--linha);border-radius:14px;padding:6px;box-shadow:0 10px 30px #0009;display:flex;flex-direction:column;gap:2px}
+.controle .ctlMenu>.fraco{padding:4px 10px;font-size:12px}
+.controle .ctlMenu button{background:none;border:0;border-radius:10px;padding:9px 10px;text-align:left;color:var(--texto)}
+.controle .ctlMenu button:hover{background:#ffffff10}
+.controle .ctlMenu button.on{background:#f59e0b22;color:var(--acento);font-weight:600}
+
+/* direcional redondo */
+.controle .ctlDpad{position:relative;width:200px;height:200px;border-radius:50%;background:var(--cartao);border:1px solid var(--linha);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);overflow:hidden;flex:none}
+.controle .ctlDpad .ctlB{border:0;border-radius:0;background:none;height:auto;min-width:0}
+.controle .ctlDpad .ctlB.apertado{background:#ffffff14}
+.controle .ctlDpad .cima{grid-area:1/2}.controle .ctlDpad .esq{grid-area:2/1}.controle .ctlDpad .dir{grid-area:2/3}.controle .ctlDpad .baixo{grid-area:3/2}
+.controle .ctlDpad .ok{grid-area:2/2;border-radius:50%;margin:4px;background:var(--cartao2);border:1px solid var(--linha);font-size:17px}
+
+.controle .ctlGrade{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}
+.controle .ctlGrade .ctlB{min-width:0;height:44px}
+.controle .largo2{grid-column:span 2}.controle .largo3{grid-column:span 3}
+.controle .ctlRatoB{display:flex!important;gap:6px;align-items:center;justify-content:center}
+.controle .ctlRatoB span{font-size:13px}
+.controle .ctlRatoB.on{background:#22d3ee22;border-color:var(--ok);color:var(--ok)}
+
+/* Botões */
+.controle .ctlP1{display:flex;flex-direction:column;align-items:center;gap:12px}
+/* Videogame (em pé) */
+.controle .ctlP3{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:stretch}
+.controle .ctlCol{display:flex;flex-direction:column;gap:6px}
+.controle .ctlCol .ctlB{flex:1;min-width:0;height:auto;min-height:44px}
+.controle .ctlP3Dpad{display:grid;place-items:center;min-width:0}
+.controle .ctlP3 .ctlDpad{width:100%;max-width:200px;height:auto;aspect-ratio:1}
+.controle .ctlLinhaB{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.controle .ctlLinhaB .ctlB{min-width:0}
+
+@media (max-height:500px){
+  .controle .ctlP1{flex-direction:row;align-items:center;gap:10px}
+  .controle .ctlP1 .ctlDpad{width:150px;height:150px}
+  .controle .ctlP1 .ctlGrade{flex:1}
+  .controle .ctlGrade .ctlB{height:34px}
+  .controle .ctlP3 .ctlDpad{max-width:150px}
+  .controle .ctlCol .ctlB{min-height:34px}
+  .controle .ctlLinhaB .ctlB{height:36px}
+}
+
+/* Videogame com o celular deitado: o controle fica dos dois lados da imagem */
+@media (pointer:coarse) and (max-height:500px) and (min-aspect-ratio:1/1){
+  #player.comControle.ctlLados .controle{left:0;right:0;width:auto;background:none;border:0;padding:0;pointer-events:none;overflow:visible;touch-action:auto}
+  #player.ctlLados .ctlLadoE,#player.ctlLados .ctlLadoD{position:absolute;top:0;bottom:0;pointer-events:auto;background:#0b1022f5;display:flex;flex-direction:column;gap:8px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box}
+  #player.ctlLados .ctlLadoE{left:0;width:calc(186px + var(--esq));padding:calc(6px + var(--topo)) 10px calc(8px + var(--baixo)) calc(10px + var(--esq));border-right:1px solid var(--linha)}
+  #player.ctlLados .ctlLadoD{right:0;width:calc(232px + var(--dir));padding:calc(6px + var(--topo)) calc(10px + var(--dir)) calc(8px + var(--baixo)) 10px;border-left:1px solid var(--linha)}
+  #player.comControle.ctlLados video{left:calc(186px + var(--esq));width:calc(100% - 418px - var(--esq) - var(--dir))}
+  #player.comControle.ctlLados .barraTopo{left:calc(186px + var(--esq));right:calc(232px + var(--dir))}
+  #player.comControle.ctlLados .estado{left:50%}
+  .controle .ctlTopoLados{display:flex;gap:4px;align-items:center;justify-content:space-between;margin:0}
+  .controle .ctlTopoLados .ctlAtivado{margin:0;padding:4px 9px;font-size:12px}
+  .controle .ctlLadoE .ctlP3Dpad{flex:1;min-height:0}
+  .controle .ctlLadoE .ctlDpad{width:min(166px,calc(100vh - 150px));height:auto;aspect-ratio:1}
+  .controle .ctlTrio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .controle .ctlTrio .ctlB,.controle .ctlLadoD .ctlGrade .ctlB{height:36px;min-width:0}
+  .controle .ctlLadoD .ctlNome{font-size:15px}
+  .controle .ctlLadoD .ctlB{min-width:40px;height:40px}
+}
+
+/* mouse do aparelho sobre a imagem da TV */
+#player .ctlCamada{position:absolute;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.controle .ctlTopo{gap:6px}
+.controle .ctlTopo .aba{padding:5px 10px}
+.controle .ctlTopo .ctlAtivado{padding:5px 9px}
+.controle .ctlTopo .icone{padding:6px}

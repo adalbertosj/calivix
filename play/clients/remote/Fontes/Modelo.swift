@@ -2,6 +2,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import GameController
 
 @MainActor
 final class Modelo: ObservableObject {
@@ -86,6 +87,28 @@ final class Modelo: ObservableObject {
         }
     }
     func vibrar() { toque.impactOccurred(intensity: 0.6) }
+
+    // ---------- disposição do controle ----------
+    /// Botões (direcional redondo), Toque (superfície de deslizar) ou Videogame (direcional no meio). nil = automática:
+    /// Toque no iPhone; no iPad, Toque, e Botões enquanto um teclado físico estiver ligado.
+    static let disposicoes: [(id: String, nome: String)] = [("classico", "Botões"), ("toque", "Toque"), ("jogo", "Videogame")]
+    @Published var disposicao: String? = UserDefaults.standard.string(forKey: "disposicao") {
+        didSet { UserDefaults.standard.set(disposicao, forKey: "disposicao") }
+    }
+    @Published var tecladoFisico = GCKeyboard.coalesced != nil
+    private var observadores: [NSObjectProtocol] = []
+    var disposicaoAutomatica: String {
+        UIDevice.current.userInterfaceIdiom == .pad && tecladoFisico ? "classico" : "toque"
+    }
+    var disposicaoAtual: String { disposicao ?? disposicaoAutomatica }
+    init() {
+        let nc = NotificationCenter.default
+        for nome in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            observadores.append(nc.addObserver(forName: nome, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.tecladoFisico = GCKeyboard.coalesced != nil }
+            })
+        }
+    }
     // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV)
     private var rdx = 0.0, rdy = 0.0, rroda = 0.0, rbotoes: [String] = [], rfim = false, rindo = false, ralvo: String?
     func rato(dx: Double = 0, dy: Double = 0, roda: Double = 0, botao: String? = nil, fim: Bool = false) {

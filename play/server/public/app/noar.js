@@ -271,14 +271,16 @@ const NoAr = (() => {
         return;
       }
       // com o painel do controle remoto aberto, a imagem inteira cabe no espaço que sobra (ao lado ou em cima dele)
-      let W = caixa.clientWidth, H = caixa.clientHeight;
+      let W = caixa.clientWidth, H = caixa.clientHeight, x0 = 0;
       const painel = caixa.querySelector(':scope > .controle');
-      if (painel) { if (painel.offsetTop > 0) H = painel.offsetTop; else W = painel.offsetLeft; }
+      const ladoE = painel?.querySelector(':scope > .ctlLadoE'), ladoD = painel?.querySelector(':scope > .ctlLadoD');
+      if (painel?.classList.contains('lados') && ladoE && ladoD) { x0 = ladoE.offsetWidth; W = ladoD.offsetLeft - x0; } // controle dos dois lados da imagem
+      else if (painel) { if (painel.offsetTop > 0) H = painel.offsetTop; else W = painel.offsetLeft; }
       const w0 = video.videoWidth, h0 = video.videoHeight;
       if (!W || !H || !w0 || !h0) { video.removeAttribute('style'); return; }
       const fx = ligado ? mx : 0, fy = ligado ? my : 0;
       const s = Math.min(W / (w0 * (1 - 2 * fx)), H / (h0 * (1 - 2 * fy)));
-      Object.assign(video.style, { position: 'absolute', left: W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
+      Object.assign(video.style, { position: 'absolute', left: x0 + W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
     }
 
     // Ao girar o iPhone/iPad, o "resize" chega antes de a tela terminar de se rearrumar (e o painel do controle

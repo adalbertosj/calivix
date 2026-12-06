@@ -14,7 +14,10 @@
 //   c <uso>          aperta e solta a tecla de mídia <uso> (HID, página de consumo)
 //   C <uso> / u      aperta / solta a tecla de mídia
 //   t <uso> <mods>   tecla no teclado de texto (mods: bits do Shift etc.)
-//   m <dx> <dy>      move a seta do mouse (pixels relativos)
+//   a <x> <y>        leva a seta do mouse até o pixel (x, y) da tela da TV (posição absoluta)
+//   z <larg> <alt>   tamanho da tela da TV (para limitar a posição; padrão 1920x1080)
+//   h                volta a seta ao canto (acerta a posição, caso algo mais tenha movido a seta)
+//   m <dx> <dy>      move a seta do mouse (pixels relativos, a partir de onde ela está)
 //   b <botões>       botões do mouse apertados (1 = esquerdo, 2 = direito, 0 = nenhum)
 //   w <n>            rolagem (positivo = para cima)
 //   M                tira o mouse (a seta some)
@@ -50,7 +53,8 @@ static const unsigned char DESC_MOUSE[] = {
   0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00,
   0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02, // 3 botões
   0x95, 0x01, 0x75, 0x05, 0x81, 0x01,
-  0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06, // x, y, roda
+  0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x16, 0x01, 0x80, 0x26, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x02, 0x81, 0x06, // x, y (16 bits)
+  0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,                                     // roda
   0xC0, 0xC0,
 };
 
@@ -83,28 +87,62 @@ static void tecla(int fd, int uso) { unsigned char r[2] = { 1, (unsigned char)us
 static void midia(int fd, int uso) { unsigned char r[3] = { 2, uso & 0xFF, (uso >> 8) & 0xFF }; relato(fd, r, 3); }
 static void texto(int fd, int uso, int mods) { unsigned char r[8] = { (unsigned char)mods, 0, (unsigned char)uso, 0, 0, 0, 0, 0 }; relato(fd, r, 8); }
 
-static void mouse(int fd, int botoes, int dx, int dy, int roda) {
-  // passos de no máximo 127 (o relato tem um byte com sinal)
-  do {
-    int x = dx > 127 ? 127 : dx < -127 ? -127 : dx, y = dy > 127 ? 127 : dy < -127 ? -127 : dy;
-    unsigned char r[4] = { (unsigned char)botoes, (unsigned char)(signed char)x, (unsigned char)(signed char)y, (unsigned char)(signed char)roda };
-    relato(fd, r, 4);
-    dx -= x; dy -= y; roda = 0;
-  } while (dx || dy);
+// Relato do mouse: botões, x e y (16 bits) e roda.
+static void relatoMouse(int fd, int botoes, int dx, int dy, int roda) {
+  unsigned char r[6] = { (unsigned char)botoes, dx & 0xFF, (dx >> 8) & 0xFF, dy & 0xFF, (dy >> 8) & 0xFF, (unsigned char)(signed char)roda };
+  relato(fd, r, 6);
+}
+
+// A seta na posição certa, sem a aceleração do Android: ele só acelera quando os movimentos chegam a menos de
+// 40 ms um do outro (com mais tempo, ele considera a seta parada e o movimento seguinte vai 1 para 1).
+// Então os movimentos saem de 50 em 50 ms, cada um de uma vez até o ponto pedido: a seta da TV vai exatamente
+// para onde a seta do aparelho que controla está (ela começa num canto conhecido: o de cima à esquerda).
+#define INTERVALO 50
+static int rato = -1, botoes = 0, larg = 1920, alt = 1080;
+static long posX = 0, posY = 0, alvoX = 0, alvoY = 0;
+static long ultimoMov = 0, usoRato = 0;
+
+static int criarRato(void) {
+  if (rato >= 0) return rato;
+  rato = criar("Calivix Remote (mouse)", DESC_MOUSE, sizeof DESC_MOUSE, 0xCA13);
+  if (rato < 0) return -1;
+  botoes = 0;
+  relatoMouse(rato, 0, -32767, -32767, 0); // para o canto de cima à esquerda
+  posX = posY = alvoX = alvoY = 0;
+  ultimoMov = agora_ms();
+  return rato;
+}
+static void tirarRato(void) { if (rato >= 0) { desfazer(rato); rato = -1; botoes = 0; } }
+// leva a seta até o alvo, se já deu o intervalo (espera = 1: espera o intervalo, para um clique sair no lugar certo)
+static void seguir(int espera) {
+  if (rato < 0 || (alvoX == posX && alvoY == posY)) return;
+  long falta = ultimoMov + INTERVALO - agora_ms();
+  if (falta > 0) { if (!espera) return; usleep(falta * 1000); }
+  long dx = alvoX - posX, dy = alvoY - posY;
+  if (dx > 32767) dx = 32767; if (dx < -32767) dx = -32767;
+  if (dy > 32767) dy = 32767; if (dy < -32767) dy = -32767;
+  relatoMouse(rato, botoes, (int)dx, (int)dy, 0);
+  posX += dx; posY += dy; ultimoMov = agora_ms();
+}
+static void mirar(long x, long y) {
+  alvoX = x < 0 ? 0 : x > larg - 1 ? larg - 1 : x;
+  alvoY = y < 0 ? 0 : y > alt - 1 ? alt - 1 : y;
 }
 
 int main(void) {
   int ctl = criar("Calivix Remote", DESC_CONTROLE, sizeof DESC_CONTROLE, 0xCA11);
   if (ctl < 0) return 1;
   int txt = -1; long usoTxt = 0;
-  int rato = -1, botoes = 0; long usoRato = 0;
   printf("pronto\n"); fflush(stdout);
   char linha[64]; size_t n = 0;
   struct pollfd p[1] = { { 0, POLLIN, 0 } };
   for (;;) {
-    int r = poll(p, 1, 1000);
+    int espera = 1000;
+    if (rato >= 0 && (alvoX != posX || alvoY != posY)) { long f = ultimoMov + INTERVALO - agora_ms(); espera = f > 0 ? (int)f : 0; }
+    int r = poll(p, 1, espera);
+    seguir(0);
     if (txt >= 0 && agora_ms() - usoTxt > 30000) { desfazer(txt); txt = -1; }
-    if (rato >= 0 && agora_ms() - usoRato > 120000) { desfazer(rato); rato = -1; botoes = 0; }
+    if (rato >= 0 && agora_ms() - usoRato > 120000) tirarRato();
     if (r <= 0) continue;
     char c;
     ssize_t lido = read(0, &c, 1);
@@ -127,21 +165,30 @@ int main(void) {
         usoTxt = agora_ms();
         texto(txt, a, b); usleep(8000); texto(txt, 0, 0); usleep(4000);
         break;
-      case 'm': case 'b': case 'w':
-        if (rato < 0) { rato = criar("Calivix Remote (mouse)", DESC_MOUSE, sizeof DESC_MOUSE, 0xCA13); botoes = 0; }
+      case 'z': if (a > 0 && b > 0) { larg = a; alt = b; } break;
+      case 'h':
         if (rato < 0) break;
+        { long f = ultimoMov + INTERVALO - agora_ms(); if (f > 0) usleep(f * 1000); }
+        relatoMouse(rato, botoes, -32767, -32767, 0);
+        posX = posY = 0; ultimoMov = agora_ms();
+        seguir(0);
+        break;
+      case 'a': case 'm': case 'b': case 'w':
+        if (criarRato() < 0) break;
         usoRato = agora_ms();
-        if (cmd == 'm') mouse(rato, botoes, a, b, 0);
-        else if (cmd == 'b') { botoes = a & 7; mouse(rato, botoes, 0, 0, 0); }
-        else mouse(rato, botoes, 0, 0, a);
+        if (cmd == 'a') mirar(a, b);
+        else if (cmd == 'm') mirar(alvoX + a, alvoY + b);
+        else if (cmd == 'b') { seguir(1); botoes = a & 7; relatoMouse(rato, botoes, 0, 0, 0); }
+        else { seguir(1); relatoMouse(rato, botoes, 0, 0, a); }
+        seguir(0);
         break;
       case 'M':
-        if (rato >= 0) { desfazer(rato); rato = -1; botoes = 0; }
+        tirarRato();
         break;
     }
   }
   if (txt >= 0) desfazer(txt);
-  if (rato >= 0) desfazer(rato);
+  tirarRato();
   desfazer(ctl);
   return 0;
 }
