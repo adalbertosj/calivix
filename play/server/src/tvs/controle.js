@@ -5,11 +5,41 @@
 //     "adb" (input keyevent pela depuração, para aparelhos sem o serviço de controle; mais lento).
 // As conexões ficam abertas enquanto alguém usa o controle e fecham sozinhas depois de 10 min parado.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { credenciais } from './adb-tls.js';
 import { Pareamento, ConexaoRemoto, novaChaveRemoto, TECLAS } from './remoto-v2.js';
 import { sondarPorta } from './transporte-node.js';
 
 const OCIOSO = 10 * 60000;
+
+// Teclado virtual na TV (calivix-teclas, ver play/server/teclas): pelo ADB, cada "input keyevent" leva ~1 s
+// numa TV box; com ele a tecla chega em poucos milissegundos. Nome com a impressão do arquivo: versão nova = envio novo.
+const TECLADO = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'calivix-teclas'));
+const TECLADO_NA_TV = '/data/local/tmp/calivix-teclas-' + crypto.createHash('sha256').update(TECLADO).digest('hex').slice(0, 8);
+// Tecla do controle -> [tipo, uso HID]: 'k' teclado (setas, Enter, números) ou 'c' consumo (mídia, voltar, início)
+const HID = {
+  UP: ['k', 0x52], DOWN: ['k', 0x51], LEFT: ['k', 0x50], RIGHT: ['k', 0x4F], OK: ['k', 0x28], ENTER: ['k', 0x28], DEL: ['k', 0x2A],
+  NUM_0: ['k', 0x27], NUM_1: ['k', 0x1E], NUM_2: ['k', 0x1F], NUM_3: ['k', 0x20], NUM_4: ['k', 0x21], NUM_5: ['k', 0x22],
+  NUM_6: ['k', 0x23], NUM_7: ['k', 0x24], NUM_8: ['k', 0x25], NUM_9: ['k', 0x26],
+  BACK: ['c', 0x224], HOME: ['c', 0x223], MENU: ['c', 0x40], VOL_UP: ['c', 0xE9], VOL_DOWN: ['c', 0xEA], MUTE: ['c', 0xE2],
+  POWER: ['c', 0x30], PLAY_PAUSE: ['c', 0xCD], STOP: ['c', 0xB7], NEXT: ['c', 0xB5], PREV: ['c', 0xB6],
+  REWIND: ['c', 0xB4], FORWARD: ['c', 0xB3], CH_UP: ['c', 0x9C], CH_DOWN: ['c', 0x9D], SEARCH: ['c', 0x221], GUIDE: ['c', 0x8D], CAPTIONS: ['c', 0x61],
+};
+// Texto: caractere -> [uso HID, Shift] (teclado americano; acentos saem sem o acento)
+const TEXTO = (() => {
+  const m = {};
+  'abcdefghijklmnopqrstuvwxyz'.split('').forEach((c, i) => { m[c] = [0x04 + i, 0]; m[c.toUpperCase()] = [0x04 + i, 2]; });
+  '1234567890'.split('').forEach((c, i) => { m[c] = [0x1E + i, 0]; });
+  '!@#$%^&*()'.split('').forEach((c, i) => { m[c] = [0x1E + i, 2]; });
+  const par = { ' ': 0x2C, '-': 0x2D, '=': 0x2E, '[': 0x2F, ']': 0x30, '\\': 0x31, ';': 0x33, "'": 0x34, '`': 0x35, ',': 0x36, '.': 0x37, '/': 0x38 };
+  const shift = { '_': 0x2D, '+': 0x2E, '{': 0x2F, '}': 0x30, '|': 0x31, ':': 0x33, '"': 0x34, '~': 0x35, '<': 0x36, '>': 0x37, '?': 0x38 };
+  for (const [c, u] of Object.entries(par)) m[c] = [u, 0];
+  for (const [c, u] of Object.entries(shift)) m[c] = [u, 2];
+  m['\n'] = [0x28, 0]; m['\t'] = [0x2B, 0];
+  return m;
+})();
 const NOME_V = /^[\w .\-()À-ÿ]{1,60}$/;
 const PACOTE_RE = /^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/;
 
@@ -45,7 +75,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       tvId: tv ? id : null, tipo: tv?.tipo || 'tv',
       metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
-      apps: appsDe(tv), visto: tv?.visto || null,
+      apps: appsDe(tv), visto: tv?.visto || null, oculto: !!f?.oculto,
     };
   }
   // Sem escolha guardada: ADB quando o Calivix sabe que o aparelho não tem o serviço de controle do Google
@@ -67,7 +97,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const f = ficha(id);
     if (!f) return null;
     const c = conexoes.get(id);
-    return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id) };
+    return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id),
+      oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb') };
   }
   const lista = () => [...new Set([...Object.keys(db.tvs), ...Object.keys(fichas)])].map(publico).filter(Boolean)
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
@@ -107,7 +138,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     c = { usado: Date.now(), estado: null };
     c.abrindo = (async () => {
       try {
-        if (f.metodo === 'adb') c.adb = await abrirAdb(id, f); else c.v2 = await abrirV2(id, f);
+        if (f.metodo === 'adb') { c.adb = await abrirAdb(id, f); tecladoDe(c, c.adb); } else c.v2 = await abrirV2(id, f);
         if (c.v2) c.estado = { ...c.v2.estado };
         conexoes.set(id, c); return c;
       } catch (e) { conexoes.delete(id); throw e; } finally { c.abrindo = null; mudou(id); }
@@ -118,8 +149,48 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   function fecharConexao(id) {
     const c = conexoes.get(id); if (!c) return;
     conexoes.delete(id);
+    try { c.teclado?.fechar(); } catch {}
     try { c.v2?.fechar(); } catch {}
     try { c.adb?.fechar(); } catch {}
+    try { c.adbTexto?.fechar(); } catch {}
+  }
+
+  // Abre (uma vez por conexão) o teclado virtual na TV. Sem ele (TV sem /dev/uhid), fica o "input keyevent".
+  function tecladoDe(c, adb) {
+    if (c.teclado && !c.teclado.caiu) return Promise.resolve(c.teclado);
+    if (c.semTeclado) return Promise.resolve(null);
+    return (c.tecladoAbrindo ||= abrirTeclado(c, adb).finally(() => { c.tecladoAbrindo = null; }));
+  }
+  async function abrirTeclado(c, adb) {
+    try {
+      const existe = (await adb.shell(`[ -x ${TECLADO_NA_TV} ] && echo sim`, 10000)).includes('sim');
+      if (!existe) {
+        await adb.shell('rm -f /data/local/tmp/calivix-teclas-*', 10000);
+        await adb.enviarArquivo(TECLADO, TECLADO_NA_TV, 0o755);
+      }
+      const f = await adb.abrir('exec:' + TECLADO_NA_TV);
+      const dec = new TextDecoder(); let saida = '';
+      const espera = (async () => { while (!saida.includes('pronto')) saida += dec.decode(await f.fila.ler(1)); })();
+      await Promise.race([espera, new Promise((_, rej) => setTimeout(() => rej(new Error(saida.trim() || 'sem resposta')), 6000))]);
+      const enc = new TextEncoder();
+      const t = { caiu: false, enviar: (linhas) => f.escrever(enc.encode(linhas)), fechar: () => f.fechar() };
+      (async () => { try { for (;;) await f.fila.ler(1); } catch {} t.caiu = true; })();
+      c.teclado = t;
+      return t;
+    } catch (e) {
+      console.log('[controle] teclado virtual indisponível, fica o input keyevent:', e.message);
+      c.semTeclado = true;
+      return null;
+    }
+  }
+  // Conexão ADB para o texto: a do controle (método ADB) ou uma à parte, para TVs que usam o v2.
+  async function adbDe(id, c) {
+    if (c.adb) return c.adb;
+    if (c.adbTexto) return c.adbTexto;
+    const f = exigir(id);
+    if (!f.tvId) throw erro(400, `${f.nome} não é uma TV do Calivix: sem ADB, não dá para digitar`);
+    c.adbTexto = await conectarAdb(db.tvs[f.tvId]);
+    return c.adbTexto;
   }
   setInterval(() => { for (const [id, c] of conexoes) if (!c.abrindo && Date.now() - c.usado > OCIOSO) { fecharConexao(id); mudou(id); } }, 60000);
   setInterval(() => { for (const [id, p] of pareamentos) if (Date.now() - p.em > 5 * 60000) { p.p.fechar(); pareamentos.delete(id); mudou(id); } }, 30000);
@@ -146,9 +217,28 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (!['curto', 'apertar', 'soltar'].includes(acao)) acao = 'curto';
     return usar(id, async (c) => {
       if (c.v2) return c.v2.tecla(nome, acao);
+      const hid = HID[nome];
+      const t = hid && await tecladoDe(c, c.adb);
+      if (t) {
+        const [tipo, uso] = hid;
+        const linha = acao === 'apertar' ? `${tipo.toUpperCase()} ${uso}` : acao === 'soltar' ? (tipo === 'k' ? 'U' : 'u') : `${tipo} ${uso}`;
+        try { return await t.enviar(linha + '\n'); } catch { t.caiu = true; }
+      }
       if (acao === 'soltar') return;
       const k = TECLAS[nome] ?? Number(nome);
       await c.adb.shell(`input keyevent ${acao === 'apertar' ? '--longpress ' : ''}${k}`, 10000);
+    });
+  }
+  // Digita um texto no campo que estiver com o foco na TV (pelo teclado virtual; sem ele, "input text").
+  function texto(id, s) {
+    s = String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 500);
+    if (!s) throw erro(400, 'Texto vazio');
+    return usar(id, async (c) => {
+      const adb = await adbDe(id, c);
+      const t = await tecladoDe(c, adb);
+      if (t) return t.enviar([...s].map((ch) => TEXTO[ch]).filter(Boolean).map(([u, m]) => `t ${u} ${m}\n`).join(''));
+      const limpo = s.replace(/[^\w .,@-]/g, '').replace(/ /g, '%s');
+      if (limpo) await adb.shell(`input text '${limpo}'`, 15000);
     });
   }
   function abrir(id, app) {
@@ -205,6 +295,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     exigir(id);
     const f = (fichas[id] ||= {});
     if (b.metodo !== undefined) { if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
+    if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
     if (!db.tvs[id]) {
       if (b.nome !== undefined) { if (!NOME_V.test(String(b.nome).trim())) throw erro(400, 'Nome inválido'); f.nome = String(b.nome).trim(); }
       if (b.ip !== undefined) { f.ip = String(b.ip).trim(); f.hostV2 = null; }
@@ -231,7 +322,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/codigo', async (req, s, { id }) => confirmarPareamento(id, (await corpo(req)).codigo));
     rota('POST', '/api/controle/:id/tecla', async (req, s, { id }) => { const b = await corpo(req); return tecla(id, String(b.tecla || ''), b.acao); });
     rota('POST', '/api/controle/:id/app', async (req, s, { id }) => abrir(id, (await corpo(req)).app));
+    rota('POST', '/api/controle/:id/texto', async (req, s, { id }) => texto(id, (await corpo(req)).texto));
   }
 
-  return { rotas, lista, tecla, abrir, publico, situacao };
+  return { rotas, lista, tecla, abrir, texto, publico, situacao };
 }

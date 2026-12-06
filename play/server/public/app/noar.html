@@ -27,7 +27,35 @@ const q = new URLSearchParams(location.search);
 const video = document.querySelector('video');
 const gl = q.get('gl') === '1';
 const box = window.CalivixBox || null; // ponte com o app da box (Android)
-video.muted = q.get('mudo') === '1';
+let somLigado = q.get('mudo') !== '1';
+video.muted = !somLigado;
+// Sincronia (box): o som da box chega antes da imagem; o som passa por uma espera (Web Audio) de &sinc= segundos.
+let sinc = Math.max(0, Math.min(3, Number(q.get('sinc')) || 0));
+const S = { ctx: null, fonte: null, espera: null, ganho: null, fluxo: null };
+function aplicarSom() {
+  const fluxo = video.srcObject;
+  const comEspera = sinc > 0 && fluxo && fluxo.getAudioTracks?.().length;
+  if (!comEspera) {
+    if (S.fonte) { try { S.fonte.disconnect(); } catch {} S.fonte = null; S.fluxo = null; }
+    video.muted = !somLigado; return;
+  }
+  try {
+    if (!S.ctx) {
+      S.ctx = new AudioContext({ latencyHint: 'playback' });
+      S.espera = S.ctx.createDelay(3); S.ganho = S.ctx.createGain();
+      S.espera.connect(S.ganho); S.ganho.connect(S.ctx.destination);
+    }
+    if (S.fluxo !== fluxo) {
+      if (S.fonte) try { S.fonte.disconnect(); } catch {}
+      S.fonte = S.ctx.createMediaStreamSource(fluxo); S.fonte.connect(S.espera); S.fluxo = fluxo;
+    }
+    S.espera.delayTime.value = sinc;
+    S.ganho.gain.value = somLigado ? 1 : 0;
+    S.ctx.resume().catch(() => {});
+    video.muted = true; // o som sai pelo Web Audio, com a espera
+  } catch { video.muted = !somLigado; }
+}
+['loadedmetadata', 'playing'].forEach((ev) => video.addEventListener(ev, aplicarSom));
 const estado = (m) => {
   if (!gl) document.getElementById('estado').textContent = m || '';
   try { box?.estado(m || ''); } catch {}
@@ -39,13 +67,14 @@ const conexao = NoAr.conectar(video, q.get('fonte'), {
   adaptar: q.get('auto') === '1',
   aoEstado: estado,
   aoTocar: () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} },
-  aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); },
+  aoBloqueio: () => { video.muted = true; video.play().catch(() => {}); aplicarSom(); },
 });
 if (q.get('rapido') === '1') conexao.rapido(true);
 video.addEventListener('resize', () => { try { box?.tocando(video.videoWidth, video.videoHeight); } catch {} });
 // chamados pelo app da box
 window.calivix = {
-  som(ligado) { video.muted = !ligado; if (ligado) video.play().catch(() => {}); },
+  som(ligado) { somLigado = !!ligado; aplicarSom(); if (ligado) video.play().catch(() => {}); },
+  sincronia(seg) { sinc = Math.max(0, Math.min(3, Number(seg) || 0)); aplicarSom(); },
   recorte(ligado) { corte.ligar(!!ligado); },
   religar() { conexao.religar(); },
   nivel(n) { conexao.nivel(n); }, // diagnóstico: 0 = qualidade escolhida, 1–3 = mais leves

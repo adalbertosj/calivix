@@ -131,7 +131,12 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .controle .ctlApp{background:var(--cartao2);border:1px solid var(--linha);border-radius:12px;padding:10px 8px;font-weight:600;font-size:14px}
 .controle .ctlApp:active{transform:scale(.97)}
 .controle .ctlDica{font-size:12px;margin:0}
-@media (pointer:coarse){.controle .ctlDica{display:none}}
+.controle .ctlTopo .icone{flex:none}.controle .ctlTopo .icone svg{width:22px;height:22px}
+.controle .ctlAtivado{flex:none;margin-left:auto;background:var(--cartao);border:1px solid var(--linha);border-radius:99px;padding:5px 11px;font-size:13px;color:var(--fraco)}
+.controle .ctlAtivado.on{background:#22d3ee22;border-color:var(--ok);color:var(--ok);font-weight:600}
+.controle .ctlTeclar{display:flex;gap:8px;padding:0 16px;flex:none!important;max-width:none!important}.controle .ctlTeclar.on{background:#f59e0b33;border-color:var(--acento)}
+.controle .ctlTexto p{margin:6px 0 0;font-size:12px}
+@media (pointer:coarse) and (max-width:700px){.controle .ctlDica{display:none}}
 .controle .ctlLista{display:flex;flex-direction:column;gap:8px}
 .controle *{min-width:0;box-sizing:border-box}.controle .fraco{overflow-wrap:anywhere}
 /* iPhone/iPad: campo com letra menor que 16 px faz o Safari ampliar a página ao tocar nele (e ela fica larga) */

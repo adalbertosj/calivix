@@ -15,6 +15,10 @@ struct Aparelho: Codable, Identifiable, Equatable {
     var conectado: Bool?
     var estado: Estado?
     var hosts: [String]?
+    /// "Esquecido": fora da lista do controle (dá para mostrar de novo)
+    var oculto: Bool?
+    /// Aceita texto (TVs do Calivix, pelo ADB)
+    var texto: Bool?
     /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
     var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
     var pronto: Bool { metodo == "adb" || pareadoEm != nil }
@@ -89,6 +93,8 @@ final class Api {
     func aparelho(_ id: String) async throws -> Aparelho { try await chamar("GET", "/api/controle/\(id)") }
     func tecla(_ id: String, _ tecla: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/tecla", ["tecla": tecla]) }
     func abrir(_ id: String, app: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/app", ["app": app]) }
+    func digitar(_ id: String, _ texto: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/texto", ["texto": texto]) }
+    func esquecer(_ id: String, _ oculto: Bool) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["oculto": oculto]) }
     func conectar(_ id: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/conectar") }
     func parear(_ id: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/parear", espera: 30) }
     func codigo(_ id: String, _ c: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/codigo", ["codigo": c], espera: 30) }

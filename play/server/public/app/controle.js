@@ -18,13 +18,22 @@ const Controle = (() => {
     input: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+    teclado: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
   // teclas que repetem enquanto o dedo fica no botão
   const REPETE = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT', 'VOL_UP', 'VOL_DOWN', 'CH_UP', 'CH_DOWN', 'REWIND', 'FORWARD']);
-  const ATALHOS_TECLADO = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Backspace: 'BACK', h: 'HOME', m: 'MUTE', '+': 'VOL_UP', '=': 'VOL_UP', '-': 'VOL_DOWN', ' ': 'PLAY_PAUSE', PageUp: 'CH_UP', PageDown: 'CH_DOWN' };
+  // Teclado do computador / do iPad (com o botão Ativado ligado, mesmo com o painel fechado): as letras viram
+  // texto no campo da TV; estas teclas viram botões do controle. Com Option/Alt: as do controle que não têm tecla.
+  const TECLAS_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Escape: 'BACK', Backspace: 'DEL',
+    Home: 'HOME', PageUp: 'CH_UP', PageDown: 'CH_DOWN', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
+    MediaPlayPause: 'PLAY_PAUSE', MediaTrackNext: 'NEXT', MediaTrackPrevious: 'PREV', ContextMenu: 'MENU' };
+  const TECLAS_ALT = { KeyH: 'HOME', KeyM: 'MUTE', KeyB: 'BACK', KeyN: 'MENU', ArrowUp: 'VOL_UP', ArrowDown: 'VOL_DOWN', Space: 'PLAY_PAUSE', ArrowLeft: 'REWIND', ArrowRight: 'FORWARD' };
 
   let C = null; // painel aberto: { el, placa, sit, atual, aba, timer, ... }
+  // Teclado físico: vale com o painel aberto ou, com ele fechado, enquanto o player do No Ar estiver aberto (placa).
+  const T = { ativo: pref.get('controle.teclado', true), placa: null, sit: null, quando: 0, buf: '', timer: null, fila: Promise.resolve() };
+  const visiveis = (sit) => (sit?.aparelhos || []).filter((a) => !a.oculto);
 
   const vibrar = () => { try { navigator.vibrate?.(8); } catch {} };
   const atual = () => C?.sit?.aparelhos?.find((a) => a.id === C.atual) || null;
@@ -32,11 +41,14 @@ const Controle = (() => {
 
   // Escolhe o aparelho: o ligado à placa, senão o último usado, senão o primeiro pareado.
   function escolher() {
-    const l = C.sit.aparelhos || [];
-    const daPlaca = C.placa && (C.sit.noAr || []).find((x) => x.placa === C.placa)?.aparelho;
+    C.atual = escolhido(C.sit, C.placa, C.atual);
+  }
+  function escolhido(sit, placa, agora) {
+    const l = visiveis(sit);
+    const daPlaca = placa && (sit.noAr || []).find((x) => x.placa === placa)?.aparelho;
     const ultimo = pref.get('controle.aparelho', null);
     const ok = (id) => id && l.some((a) => a.id === id);
-    C.atual = ok(C.atual) ? C.atual : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
+    return ok(agora) ? agora : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
   }
 
   async function carregar() {
@@ -57,17 +69,11 @@ const Controle = (() => {
     el.innerHTML = '<div class="ctlCarregando fraco">Abrindo o controle…</div>';
     carregar();
     C.timer = setInterval(atualizarEstado, 5000);
-    C.teclado = (e) => {
-      if (!C || C.aba !== 'controle' || /input|select|textarea/i.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = ATALHOS_TECLADO[e.key];
-      if (t) { e.preventDefault(); enviar(t); }
-    };
-    document.addEventListener('keydown', C.teclado);
     aoMudar?.(true);
   }
   function fechar() {
     if (!C) return;
-    clearInterval(C.timer); document.removeEventListener('keydown', C.teclado);
+    clearInterval(C.timer);
     C.el.remove(); C.player.classList.remove('comControle');
     const f = C.aoMudar; C = null; f?.(false);
   }
@@ -82,18 +88,65 @@ const Controle = (() => {
     } catch {}
   }
 
-  async function enviar(tecla, acao) {
-    const a = atual();
+  // Tudo o que vai para a TV passa por uma fila só: as teclas e o texto chegam na ordem em que foram dados.
+  const naFila = (fn) => (T.fila = T.fila.catch(() => {}).then(fn));
+  function enviar(tecla, acao, a = atual()) {
     if (!a) return;
     vibrar();
-    try { await api(`/api/controle/${a.id}/tecla`, 'POST', { tecla, ...(acao ? { acao } : {}) }); marcar(true); }
-    catch (e) { marcar(false, e.message); }
+    return naFila(async () => {
+      try { await api(`/api/controle/${a.id}/tecla`, 'POST', { tecla, ...(acao ? { acao } : {}) }); marcar(true); }
+      catch (e) { marcar(false, e.message); }
+    });
   }
-  async function abrirApp(app) {
+  function digitar(texto, a = atual()) {
+    if (!a || !texto) return;
+    return naFila(async () => {
+      try { await api(`/api/controle/${a.id}/texto`, 'POST', { texto }); marcar(true); }
+      catch (e) { marcar(false, e.message); }
+    });
+  }
+
+  // ---------- teclado físico ----------
+  async function alvoTeclado() {
+    if (C?.sit?.ligado) return atual();
+    if (!T.sit || Date.now() - T.quando > 30000) { try { T.sit = await api('/api/controle'); T.quando = Date.now(); } catch { return null; } }
+    const id = escolhido(T.sit, T.placa, null);
+    return visiveis(T.sit).find((a) => a.id === id && pronto(a)) || null;
+  }
+  function soltarTexto() {
+    clearTimeout(T.timer); T.timer = null;
+    const s = T.buf; T.buf = '';
+    if (s) alvoTeclado().then((a) => digitar(s, a));
+  }
+  function aoTeclar(e) {
+    if (!T.ativo || !(C || T.placa) || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.modal')) return;
+    let tecla = null, texto = null;
+    if (e.altKey) tecla = TECLAS_ALT[e.code] || null;
+    else if (TECLAS_FISICAS[e.key]) tecla = TECLAS_FISICAS[e.key];
+    else if (e.key.length === 1) texto = e.key;
+    if (!tecla && !texto) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (texto) { T.buf += texto; clearTimeout(T.timer); T.timer = setTimeout(soltarTexto, 60); return; }
+    soltarTexto();
+    alvoTeclado().then((a) => a && enviar(tecla, null, a));
+  }
+  document.addEventListener('keydown', aoTeclar, true);
+  /** O player do No Ar avisa qual placa está aberta (null ao fechar): o teclado vale mesmo com o painel fechado. */
+  function atalhos(placa) { T.placa = placa; T.sit = null; }
+  function alternarTeclado() {
+    T.ativo = !T.ativo; pref.set('controle.teclado', T.ativo);
+    const b = C?.el.querySelector('[data-teclado]');
+    if (b) { b.classList.toggle('on', T.ativo); b.textContent = T.ativo ? 'Ativado' : 'Desativado'; }
+    aviso(T.ativo ? 'Teclado ativado: o que você digitar vai para a TV, mesmo com o controle fechado.' : 'Teclado desativado: as teclas voltam a valer só para o app.');
+  }
+  function abrirApp(app) {
     const a = atual(); if (!a) return;
     vibrar();
-    try { await api(`/api/controle/${a.id}/app`, 'POST', { app }); marcar(true); }
-    catch (e) { marcar(false, e.message); }
+    return naFila(async () => {
+      try { await api(`/api/controle/${a.id}/app`, 'POST', { app }); marcar(true); }
+      catch (e) { marcar(false, e.message); }
+    });
   }
   function marcar(ok, msg) {
     const s = C?.el.querySelector('.ctlSit');
@@ -109,6 +162,7 @@ const Controle = (() => {
     const el = C.el;
     const topo = `<div class="ctlTopo">
         <div class="ctlAbas"><button class="aba ${C.aba === 'controle' ? 'on' : ''}" data-aba="controle">Controle</button><button class="aba ${C.aba === 'aparelhos' ? 'on' : ''}" data-aba="aparelhos">Aparelhos</button></div>
+        <button class="ctlAtivado ${T.ativo ? 'on' : ''}" data-teclado title="Teclado do computador ou do iPad: com Ativado, as setas, o Enter e o que você digitar vão para a TV, mesmo com o controle fechado">${T.ativo ? 'Ativado' : 'Desativado'}</button>
         <button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`;
     let corpo;
     if (!C.sit) corpo = `<div class="vazio"><p>Não deu para abrir o controle.</p><p class="fraco">${h(C.erro || '')}</p><button class="b" data-tentar>Tentar de novo</button></div>`;
@@ -118,6 +172,7 @@ const Controle = (() => {
     el.innerHTML = topo + `<div class="ctlCorpo">${corpo}</div>`;
     el.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { C.aba = b.dataset.aba; desenhar(); });
     el.querySelector('[data-fechar]').onclick = fechar;
+    el.querySelector('[data-teclado]').onclick = alternarTeclado;
     el.querySelector('[data-tentar]')?.addEventListener('click', carregar);
     if (C.sit && !C.sit.ligado) ligarTelaLigar();
     else if (C.sit && (C.aba === 'aparelhos' || !pronto(atual()))) ligarAparelhos();
@@ -163,7 +218,7 @@ const Controle = (() => {
   const btn = (tecla, icone, rotulo, extra = '') => `<button class="ctlB ${extra}" data-t="${tecla}" aria-label="${h(rotulo)}" title="${h(rotulo)}">${icone ? ic(icone) : h(rotulo)}</button>`;
   function telaControle() {
     const a = atual();
-    const outros = C.sit.aparelhos.length > 1;
+    const outros = visiveis(C.sit).length > 1;
     return `<div class="ctlAparelho">
         <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
         <div class="ctlSit fraco">${h(situacao(a))}</div>
@@ -181,8 +236,10 @@ const Controle = (() => {
         <div class="ctlPar"><span>Canal</span>${btn('CH_DOWN', 'down', 'Canal −')}${btn('CH_UP', 'up', 'Canal +')}</div>
       </div>
       <div class="ctlLinha">${btn('REWIND', 'rew', 'Voltar o vídeo')}${btn('PLAY_PAUSE', 'play', 'Play/pausa')}${btn('FORWARD', 'ff', 'Avançar o vídeo')}${btn('INPUT', 'input', 'Entrada (HDMI)')}${btn('SETTINGS', 'settings', 'Configurações')}</div>
+      ${a.texto ? `<div class="ctlLinha"><button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}<span>Teclado</span></button></div>
+      <div class="ctlTexto" ${C.digitando ? '' : 'hidden'}><input id="ctlTexto" placeholder="Digite: o texto vai para a TV" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"><p class="fraco">Vai letra por letra para o campo selecionado na TV (acentos saem sem o acento). Enter confirma.</p></div>` : ''}
       ${a.apps?.length ? `<div class="ctlApps">${a.apps.map((x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`).join('')}</div>` : ''}
-      <p class="fraco ctlDica">No computador: setas, Enter (OK), Backspace (voltar), H (início), + e − (volume), M (mudo), espaço (play/pausa).</p>`;
+      <p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Esc (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>`;
   }
   function ligarControle() {
     const el = C.el;
@@ -199,6 +256,29 @@ const Controle = (() => {
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     el.querySelectorAll('[data-app]').forEach((b) => b.onclick = () => abrirApp(b.dataset.app));
+    // Teclado da tela (iPhone, iPad, box): cada letra digitada vai na hora; apagar vira Backspace na TV
+    const caixa = el.querySelector('.ctlTexto'), inp = el.querySelector('#ctlTexto');
+    el.querySelector('[data-digitar]')?.addEventListener('click', () => {
+      C.digitando = !C.digitando; caixa.hidden = !C.digitando;
+      el.querySelector('[data-digitar]').classList.toggle('on', C.digitando);
+      if (C.digitando) inp.focus(); else inp.blur();
+    });
+    if (inp) {
+      let antes = '';
+      inp.addEventListener('input', () => {
+        const agora = inp.value;
+        let i = 0; while (i < antes.length && i < agora.length && antes[i] === agora[i]) i++;
+        const apagar = antes.length - i, novo = agora.slice(i);
+        for (let k = 0; k < apagar; k++) enviar('DEL');
+        if (novo) digitar(novo);
+        antes = agora;
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); enviar('ENTER'); inp.value = ''; antes = ''; }
+        else if (e.key === 'Backspace' && !inp.value) enviar('DEL');
+      });
+      if (C.digitando) setTimeout(() => inp.focus(), 50);
+    }
     el.querySelector('[data-trocar]')?.addEventListener('click', () => { C.aba = 'aparelhos'; desenhar(); });
   }
 
@@ -212,7 +292,7 @@ const Controle = (() => {
   }
 
   function telaAparelhos() {
-    const l = C.sit.aparelhos || [];
+    const l = visiveis(C.sit), ocultos = (C.sit.aparelhos || []).filter((a) => a.oculto);
     const daPlaca = C.placa && (C.sit.noAr || []).find((x) => x.placa === C.placa);
     return `<div class="ctlLista">${l.map((a) => {
         const usar = pronto(a);
@@ -225,7 +305,8 @@ const Controle = (() => {
             ${usar ? `<button class="b p" data-usar="${a.id}">Controlar</button>` : ''}
             ${a.metodo === 'v2' ? `<button class="b" data-parear="${a.id}">${a.pareadoEm ? 'Parear de novo' : 'Parear'}</button>` : ''}
             ${daPlaca && daPlaca.aparelho !== a.id ? `<button class="b" data-placa="${a.id}" title="O aparelho ligado no HDMI da placa ${h(daPlaca.nome)}">Ligado nesta placa</button>` : ''}
-            ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV (rápido). ADB: pela depuração (mais lento), para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : `<button class="b x" data-tirar="${a.id}">Tirar</button>`}
+            ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV. ADB: pela depuração, para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : ''}
+            ${a.tvId ? `<button class="b x" data-esquecer="${a.id}" title="Some desta lista (a TV continua no Calivix). Dá para mostrar de novo embaixo.">Esquecer</button>` : `<button class="b x" data-tirar="${a.id}">Tirar</button>`}
           </div>
           <div class="ctlPareio" id="par-${a.id}" hidden>
             <p class="fraco">Digite o código de 6 caracteres que apareceu na tela de ${h(a.nome)}:</p>
@@ -233,6 +314,9 @@ const Controle = (() => {
             <div class="erro"></div>
           </div></div>`;
       }).join('') || '<p class="fraco">Nenhum aparelho. As TVs cadastradas no Calivix aparecem aqui sozinhas.</p>'}</div>
+      ${ocultos.length ? `<details class="ctlNovo"><summary>Esquecidos (${ocultos.length})</summary>${ocultos.map((a) => `<div class="ctlItem"><div class="ctlItemT"><b>${h(a.nome)}</b>
+          <div class="fraco">${h([a.local, enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="linha"><button class="b" data-lembrar="${a.id}">Mostrar de novo</button></div></div>`).join('')}</details>` : ''}
       <details class="ctlNovo"><summary>Adicionar outro aparelho</summary>
         <p class="fraco">Para Android TV / Google TV que não estão no Calivix. O "controle pelo celular" precisa estar ligado nele.</p>
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
@@ -268,6 +352,14 @@ const Controle = (() => {
       try { await api('/api/controle/' + a.id, 'PATCH', { metodo: a.metodo === 'v2' ? 'adb' : 'v2' }); await recarregar(); }
       catch (e) { aviso(e.message); }
     });
+    el.querySelectorAll('[data-esquecer]').forEach((b) => b.onclick = async () => {
+      const a = C.sit.aparelhos.find((x) => x.id === b.dataset.esquecer);
+      if (!confirm(`Esquecer ${a?.nome || 'este aparelho'}? Ele some da lista do controle (a TV continua no Calivix) e dá para mostrar de novo em "Esquecidos".`)) return;
+      try { await api('/api/controle/' + a.id, 'PATCH', { oculto: true }); if (C.atual === a.id) C.atual = null; await recarregar(); } catch (e) { aviso(e.message); }
+    });
+    el.querySelectorAll('[data-lembrar]').forEach((b) => b.onclick = async () => {
+      try { await api('/api/controle/' + b.dataset.lembrar, 'PATCH', { oculto: false }); await recarregar(); } catch (e) { aviso(e.message); }
+    });
     el.querySelectorAll('[data-tirar]').forEach((b) => b.onclick = async () => {
       if (!confirm('Tirar este aparelho do controle remoto?')) return;
       try { await api('/api/controle/' + b.dataset.tirar, 'DELETE'); await recarregar(); } catch (e) { aviso(e.message); }
@@ -278,5 +370,5 @@ const Controle = (() => {
     };
   }
 
-  return { abrir, fechar, aberto };
+  return { abrir, fechar, aberto, atalhos };
 })();

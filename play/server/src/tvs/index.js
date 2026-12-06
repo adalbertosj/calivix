@@ -132,7 +132,7 @@ function aplicarRelato(tvId, r, quem) {
 // Quem segura o objeto removido acha o que ficou em .juntadaA.
 function juntarMesmaTv(lida) {
   if (!lida.serial) return lida;
-  const mesmas = Object.values(db.tvs).filter((x) => x.serial === lida.serial)
+  const mesmas = Object.values(db.tvs).filter((x) => (x.serial || x.sondagem?.serial) === lida.serial)
     .sort((a, b) => String(a.criadaEm || '').localeCompare(String(b.criadaEm || '')));
   if (mesmas.length < 2) return lida;
   const fica = mesmas[0];
@@ -142,12 +142,33 @@ function juntarMesmaTv(lida) {
   }
   for (const sai of mesmas.slice(1)) {
     for (const tar of db.tarefas) if (tar.tvId === sai.id) tar.tvId = fica.id;
+    // o que o cadastro que sai sabe de mais recente (leitura, apps, captura) passa para o que fica
+    if (String(sai.visto || '') > String(fica.visto || '')) {
+      for (const k of ['sondagem', 'inventario', 'registro', 'rede', 'visto', 'vistoPor']) if (sai[k]) fica[k] = sai[k];
+      const cap = path.join(DADOS, 'capturas', sai.id + '.png');
+      if (fs.existsSync(cap)) { fs.renameSync(cap, path.join(DADOS, 'capturas', fica.id + '.png')); fica.capturaEm = sai.capturaEm || fica.capturaEm; }
+    }
+    // a ficha do controle remoto (método, pareamento, oculto) vai junto
+    const ctl = db.controle?.aparelhos;
+    if (ctl?.[sai.id]) { ctl[fica.id] ||= ctl[sai.id]; delete ctl[sai.id]; }
     fs.rmSync(path.join(DADOS, 'capturas', sai.id + '.png'), { force: true });
     delete db.tvs[sai.id]; sai.juntadaA = fica.id;
     console.log(`[tvs] ${sai.nome} (${sai.id}) juntada a ${fica.nome} (${fica.id}): mesmo número de série`);
   }
   banco.gravar(); avisar('tvs', { tvId: fica.id });
   return fica;
+}
+
+// Na partida: junta os cadastros repetidos que já existem (ex.: a BTV cadastrada de novo quando mudou de IP).
+// O mais recente dá o endereço; o mais antigo fica com o id.
+{
+  const porSerie = {};
+  for (const t of Object.values(db.tvs)) { const s = t.serial || t.sondagem?.serial; if (s) (porSerie[s] ||= []).push(t); }
+  for (const l of Object.values(porSerie)) if (l.length > 1) {
+    const lida = l.sort((a, b) => String(b.visto || '').localeCompare(String(a.visto || '')))[0];
+    lida.serial ||= lida.sondagem?.serial;
+    juntarMesmaTv(lida);
+  }
 }
 
 // Por onde o servidor alcança a TV agora: { ip, porta } ou null. TV com Tailscale (100.x) vem primeiro.

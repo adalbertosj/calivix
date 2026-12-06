@@ -351,7 +351,8 @@ const AoVivo = (() => {
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; salvar('mudoAr', V.mudo); botaoSom(); };
     $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
     // controle remoto: a imagem já vem sem reserva no navegador (atraso baixo); rapido() vale para quem adapta
-    const controle = () => Controle.abrir(el, { placa: f.id, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); } });
+    const controle = () => Controle.abrir(el, { placa: f.id, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); V?.corte?.ajustar(); } });
+    Controle.atalhos(f.id); // teclado do computador/iPad vai para a TV (botão Ativado), mesmo com o painel fechado
     $('#ctlAo', el).onclick = controle;
     if (pref.get('aovivo.controleAberto', false)) controle(); // estava aberto da última vez
     video.ondblclick = () => $('#telaAo', el).click();
@@ -481,6 +482,7 @@ const AoVivo = (() => {
 
   function fechar() {
     if (!V) return;
+    Controle.atalhos(null);
     if (V.el.querySelector('.controle')) { pref.set('aovivo.controleAberto', true); Controle.fechar(); }
     else if (V.el.querySelector('#ctlAo')) pref.set('aovivo.controleAberto', false);
     Miniatura.sair(V.video);

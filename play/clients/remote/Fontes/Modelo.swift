@@ -16,7 +16,18 @@ final class Modelo: ObservableObject {
     private var timer: Timer?
     private let toque = UIImpactFeedbackGenerator(style: .light)
 
-    var aparelhos: [Aparelho] { situacao?.aparelhos ?? [] }
+    var aparelhos: [Aparelho] { (situacao?.aparelhos ?? []).filter { $0.oculto != true } }
+    var esquecidos: [Aparelho] { (situacao?.aparelhos ?? []).filter { $0.oculto == true } }
+    /// Teclado físico (iPad com teclado): com Ativado, setas, Enter e o que for digitado vão para a TV
+    @Published var tecladoAtivo = UserDefaults.standard.object(forKey: "teclado") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(tecladoAtivo, forKey: "teclado") }
+    }
+    /// Tudo vai para a TV em fila: as teclas e o texto chegam na ordem em que foram dados
+    private var fila: Task<Void, Never>?
+    private func naFila(_ f: @escaping () async -> Void) {
+        let antes = fila
+        fila = Task { await antes?.value; await f() }
+    }
     /// A placa no ar (alguém assistindo) com um aparelho ligado nela.
     var noAr: PlacaNoAr? {
         let l = situacao?.noAr ?? []
@@ -55,9 +66,21 @@ final class Modelo: ObservableObject {
     func tecla(_ t: String) {
         guard let a = atual else { return }
         toque.impactOccurred()
+        naFila {
+            do { try await Api.shared.tecla(a.id, t); if self.aviso != nil { self.aviso = nil } }
+            catch { self.aviso = error.localizedDescription; await self.atualizar(silencioso: true) }
+        }
+    }
+    func digitar(_ s: String) {
+        guard let a = atual, !s.isEmpty else { return }
+        naFila {
+            do { try await Api.shared.digitar(a.id, s) } catch { self.aviso = error.localizedDescription }
+        }
+    }
+    func esquecer(_ a: Aparelho, _ sim: Bool) {
         Task {
-            do { try await Api.shared.tecla(a.id, t); if aviso != nil { aviso = nil } }
-            catch { aviso = error.localizedDescription; await atualizar(silencioso: true) }
+            do { try await Api.shared.esquecer(a.id, sim); if sim && escolhido == a.id { escolhido = nil }; await atualizar() }
+            catch { aviso = error.localizedDescription }
         }
     }
     func abrir(_ app: String) {

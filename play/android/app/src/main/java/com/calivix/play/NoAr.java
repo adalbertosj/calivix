@@ -58,6 +58,7 @@ public class NoAr extends Activity {
     private View barra;
     private FrameLayout raiz;
     private WebView painel; // controle remoto (Calivix Remote), ao lado da imagem
+    private android.view.SurfaceView telaPrincipal; // a imagem na tela da box (encolhe para o painel caber ao lado)
     private TextView botaoCtl;
     private Monitor monitor;
     private boolean aberto, somLigado, faixas;
@@ -74,7 +75,14 @@ public class NoAr extends Activity {
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
         faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
         estavel = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.estavel", true);
-        adiantoUs = getSharedPreferences("play", MODE_PRIVATE).getInt("aovivo.sincronia", 0) * 1000L;
+        // 0,7 s por padrão: na box o som chega antes da imagem (o usuário mediu esse valor)
+        adiantoUs = getSharedPreferences("play", MODE_PRIVATE).getInt("aovivo.sincronia", 700) * 1000L;
+        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
+        if (estavel && pr.getBoolean("aovivo.controle", false) && !pr.getBoolean("aovivo.manterEstavel", false)) {
+            // abre com o controle: já começa no Ao vivo (volta ao Estável quando o controle fechar)
+            estavel = false;
+            pr.edit().putBoolean("aovivo.estavel", false).putBoolean("aovivo.estavelAntes", true).apply();
+        }
         montarTela();
         telaCheia();
         if (getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.controle", false)) abrirControle();
@@ -96,7 +104,7 @@ public class NoAr extends Activity {
 
     private void carregar() {
         if (estavel) { if (player != null && aberto) tocarHls(); return; }
-        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1" + (painel != null ? "&rapido=1" : ""));
+        if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1" + (painel != null ? "&rapido=1" : "") + "&sinc=" + (adiantoUs / 1000) / 1000.0);
     }
 
     // ---------- modo Estável (HLS pelo player dos vídeos) ----------
@@ -181,11 +189,14 @@ public class NoAr extends Activity {
         adiantoUs = prox * 1000L;
         getSharedPreferences("play", MODE_PRIVATE).edit().putInt("aovivo.sincronia", prox).apply();
         botaoSinc.setText(textoSinc());
-        android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do Umbrel." : "Imagem adiantada " + textoSinc().substring(11) + " em relação ao som.", android.widget.Toast.LENGTH_SHORT).show();
+        if (!estavel) js("window.calivix && calivix.sincronia(" + prox / 1000.0 + ")");
+        android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do Umbrel." : "Som " + textoSinc().substring(11) + " depois, para ficar junto da imagem.", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void alternarModo() {
-        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.estavel", !estavel).apply();
+        // escolha do usuário: com o controle aberto, o Estável fica até fechar o controle
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.estavel", !estavel)
+            .remove("aovivo.estavelAntes").putBoolean("aovivo.manterEstavel", painel != null && !estavel).apply();
         recreate();
     }
 
@@ -251,7 +262,8 @@ public class NoAr extends Activity {
     private void montarTela() {
         raiz = new FrameLayout(this);
         raiz.setBackgroundColor(Color.BLACK);
-        raiz.addView(telaDoProjetor(this), new FrameLayout.LayoutParams(-1, -1));
+        telaPrincipal = telaDoProjetor(this);
+        raiz.addView(telaPrincipal, new FrameLayout.LayoutParams(-1, -1));
         // um toque na imagem mostra os botões
         View toque = new View(this);
         toque.setOnClickListener(v -> mostrarBarra());
@@ -286,7 +298,7 @@ public class NoAr extends Activity {
         adicionar(topo, botaoModo);
         botaoSinc = pilula(textoSinc());
         botaoSinc.setOnClickListener(v -> alternarSinc());
-        botaoSinc.setVisibility(estavel ? View.VISIBLE : View.GONE); // no Ao vivo quem sincroniza é a página
+        // nos dois modos: no Estável a imagem adianta pelo relógio do player; no Ao vivo a página atrasa o som
         adicionar(topo, botaoSinc);
         botaoCtl = pilula("Controle remoto");
         botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
@@ -433,15 +445,24 @@ public class NoAr extends Activity {
     // 300 ms do modo automático (a TV responde aos botões na hora).
     private void abrirControle() {
         if (painel != null) return;
+        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
+        // No modo Estável a imagem chega uns segundos depois: com o controle aberto, passa para o Ao vivo
+        // (responde na hora) e volta para o Estável quando o controle fecha.
+        if (estavel && !pr.getBoolean("aovivo.manterEstavel", false)) {
+            pr.edit().putBoolean("aovivo.estavel", false).putBoolean("aovivo.estavelAntes", true).putBoolean("aovivo.controle", true).apply();
+            android.widget.Toast.makeText(this, "Com o controle aberto, a imagem vai pelo modo Ao vivo, que responde na hora. Ao fechar o controle, volta para o Estável.", android.widget.Toast.LENGTH_LONG).show();
+            recreate();
+            return;
+        }
         painel = criarWeb(this, new PonteControle());
         painel.setBackgroundColor(0xf20b1022);
         painel.setFocusable(true);
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte));
         js("window.calivix && calivix.rapido(true)");
-        if (estavel) android.widget.Toast.makeText(this, "No modo Estável a imagem chega uns segundos depois dos botões. Toque em Modo para o Ao vivo, que responde na hora.", android.widget.Toast.LENGTH_LONG).show();
         botaoCtl.setText("Controle remoto ✓");
         margemBarra(dp(360));
+        margemImagem(dp(360));
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", true).apply();
     }
     private void fecharControle() {
@@ -452,7 +473,17 @@ public class NoAr extends Activity {
         js("window.calivix && calivix.rapido(false)");
         botaoCtl.setText("Controle remoto");
         margemBarra(0);
-        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", false).apply();
+        margemImagem(0);
+        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
+        boolean volta = pr.getBoolean("aovivo.estavelAntes", false);
+        pr.edit().putBoolean("aovivo.controle", false).remove("aovivo.manterEstavel").remove("aovivo.estavelAntes").apply();
+        if (volta) { pr.edit().putBoolean("aovivo.estavel", true).apply(); recreate(); }
+    }
+    /** A imagem da tela da box encolhe (mantendo a proporção) para o painel ficar ao lado, sem cobrir nada. */
+    private void margemImagem(int m) {
+        if (telaPrincipal == null) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) telaPrincipal.getLayoutParams();
+        lp.rightMargin = m; telaPrincipal.setLayoutParams(lp);
     }
     /** A barra de cima fica só sobre a imagem (o painel ocupa a direita). */
     private void margemBarra(int m) {

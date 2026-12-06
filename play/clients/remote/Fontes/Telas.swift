@@ -111,6 +111,10 @@ struct Redondo: View {
 struct ControleView: View {
     @EnvironmentObject var m: Modelo
     @State private var escolher = false
+    @State private var digitando = false
+    @State private var texto = ""
+    @FocusState private var focoTexto: Bool
+    @FocusState private var focoTeclado: Bool
     private let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "REWIND", "FORWARD"]
 
     var body: some View {
@@ -120,6 +124,12 @@ struct ControleView: View {
                 aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
             } else if let a = m.atual, a.pronto {
                 ScrollView { controle(a).padding(.horizontal, 20).padding(.bottom, 24) }
+                    // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
+                    .focusable(m.tecladoAtivo && !digitando)
+                    .focused($focoTeclado)
+                    .focusEffectDisabled()
+                    .onKeyPress(phases: .down) { k in teclaFisica(k) }
+                    .onAppear { focoTeclado = true }
             } else if m.situacao != nil {
                 aviso("Nenhum aparelho pronto.", "Escolha um aparelho e pareie: a TV mostra um código para você digitar aqui.") { escolher = true }
             } else if let e = m.erro {
@@ -150,6 +160,12 @@ struct ControleView: View {
             }.buttonStyle(.plain)
             Spacer()
             if let a = m.atual, a.pronto {
+                Button { m.tecladoAtivo.toggle(); focoTeclado = m.tecladoAtivo } label: {
+                    Label(m.tecladoAtivo ? "Ativado" : "Desativado", systemImage: "keyboard").font(.footnote.bold())
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(m.tecladoAtivo ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
+                        .overlay(Capsule().stroke(m.tecladoAtivo ? Cor.acento : Cor.linha))
+                }.buttonStyle(.plain).foregroundStyle(m.tecladoAtivo ? Cor.acento : Cor.fraco)
                 BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 48) }
             }
         }
@@ -181,6 +197,7 @@ struct ControleView: View {
                 tecla("REWIND", "backward", tam: 48); tecla("FORWARD", "forward", tam: 48)
                 tecla("INPUT", "tv", tam: 48); tecla("SETTINGS", "gearshape", tam: 48)
             }
+            if a.texto == true { caixaTexto }
             if let apps = a.apps, !apps.isEmpty {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     ForEach(apps, id: \.pacote) { app in
@@ -193,6 +210,49 @@ struct ControleView: View {
                 }
             }
         }
+    }
+
+    // Teclado da tela: cada letra vai na hora para o campo selecionado na TV; apagar vira Backspace na TV
+    @ViewBuilder private var caixaTexto: some View {
+        VStack(spacing: 8) {
+            Button { digitando.toggle(); focoTexto = digitando; if !digitando { texto = "" } } label: {
+                Label("Teclado", systemImage: "keyboard").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(digitando ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(digitando ? Cor.acento : Cor.linha))
+            }.buttonStyle(.plain)
+            if digitando {
+                TextField("Digite: o texto vai para a TV", text: $texto)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.send)
+                    .padding(12).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 10))
+                    .focused($focoTexto)
+                    .onChange(of: texto) { antes, agora in
+                        let a = Array(antes), n = Array(agora)
+                        var i = 0
+                        while i < a.count && i < n.count && a[i] == n[i] { i += 1 }
+                        for _ in 0..<(a.count - i) { m.tecla("DEL") }
+                        if i < n.count { m.digitar(String(n[i...])) }
+                    }
+                    .onSubmit { m.tecla("ENTER"); texto = ""; focoTexto = true }
+                Text("Acentos saem sem o acento. Enter confirma na TV.").font(.caption).foregroundStyle(Cor.fraco)
+            }
+        }
+    }
+
+    private func teclaFisica(_ k: KeyPress) -> KeyPress.Result {
+        guard m.tecladoAtivo, !digitando, !k.modifiers.contains(.command), !k.modifiers.contains(.control) else { return .ignored }
+        if k.modifiers.contains(.option) {
+            let alt: [KeyEquivalent: String] = [.upArrow: "VOL_UP", .downArrow: "VOL_DOWN", .leftArrow: "REWIND", .rightArrow: "FORWARD", .space: "PLAY_PAUSE"]
+            let letras: [String: String] = ["h": "HOME", "m": "MUTE", "b": "BACK", "n": "MENU"]
+            if let t = alt[k.key] ?? letras[k.key.character.lowercased()] { m.tecla(t); return .handled }
+            return .ignored
+        }
+        let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
+                                             .return: "OK", .escape: "BACK", .delete: "DEL", .home: "HOME", .pageUp: "CH_UP", .pageDown: "CH_DOWN"]
+        if let t = mapa[k.key] { m.tecla(t); return .handled }
+        if m.atual?.texto == true, !k.characters.isEmpty, k.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
+            m.digitar(k.characters); return .handled
+        }
+        return .ignored
     }
 
     private var dpad: some View {
@@ -250,8 +310,26 @@ struct AparelhosView: View {
                         linha(a, detalhe: "Ligado na placa \(p.nome)")
                     }
                 }
-                Section("Aparelhos") {
-                    ForEach(m.aparelhos) { a in linha(a, detalhe: [a.local, a.modelo, a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")) }
+                Section {
+                    ForEach(m.aparelhos) { a in
+                        linha(a, detalhe: [a.local, a.modelo, a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                            .swipeActions { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }
+                            .contextMenu { Button("Esquecer", systemImage: "eye.slash", role: .destructive) { m.esquecer(a, true) } }
+                    }
+                } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a esquerda (ou toque e segure) para esquecê-lo: ele some desta lista e a TV continua no Calivix.") }
+                if !m.esquecidos.isEmpty {
+                    Section("Esquecidos") {
+                        ForEach(m.esquecidos) { a in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(a.nome).bold()
+                                    Text([a.local, a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")).font(.footnote).foregroundStyle(Cor.fraco)
+                                }
+                                Spacer()
+                                Button("Mostrar de novo") { m.esquecer(a, false) }.buttonStyle(.bordered).font(.footnote)
+                            }
+                        }
+                    }
                 }
                 if m.escolhido != nil {
                     Section { Button("Seguir o que está no ar") { m.usar(nil); fechar() } }

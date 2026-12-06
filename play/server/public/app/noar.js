@@ -260,11 +260,15 @@ const NoAr = (() => {
         if (k !== avisado) { avisado = k; op.aoCorte(fx, fy); }
         return;
       }
-      const W = caixa.clientWidth, H = caixa.clientHeight, w0 = video.videoWidth, h0 = video.videoHeight;
+      // com o painel do controle remoto aberto, a imagem inteira cabe no espaço que sobra (ao lado ou em cima dele)
+      let W = caixa.clientWidth, H = caixa.clientHeight;
+      const painel = caixa.querySelector(':scope > .controle');
+      if (painel) { if (painel.offsetTop > 0) H = painel.offsetTop; else W = painel.offsetLeft; }
+      const w0 = video.videoWidth, h0 = video.videoHeight;
       if (!W || !H || !w0 || !h0) { video.removeAttribute('style'); return; }
       const fx = ligado ? mx : 0, fy = ligado ? my : 0;
       const s = Math.min(W / (w0 * (1 - 2 * fx)), H / (h0 * (1 - 2 * fy)));
-      Object.assign(video.style, { position: 'absolute', left: '50%', top: '50%', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
+      Object.assign(video.style, { position: 'absolute', left: W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
     }
 
     const aoMudar = () => aplicar();
@@ -274,6 +278,8 @@ const NoAr = (() => {
     timer = setInterval(() => { if (ligado) medir(); }, 250);
     return {
       ligar(v) { ligado = v; if (!v) { mx = my = 0; medidas = []; } aplicar(); },
+      /** O espaço da imagem mudou (painel do controle aberto ou fechado). */
+      ajustar() { requestAnimationFrame(aplicar); },
       get ligado() { return ligado; },
       parar() { clearInterval(timer); window.removeEventListener('resize', aoMudar); video.removeEventListener('resize', aoMudar); video.removeAttribute('style'); },
     };
