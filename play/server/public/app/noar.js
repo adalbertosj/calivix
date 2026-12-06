@@ -22,13 +22,15 @@ const NoAr = (() => {
    * da placa; com a rede folgada por um tempo, tenta voltar para a melhor. A troca é feita sem tela preta
    * (a imagem nova só entra quando já está chegando) e o último nível bom fica guardado para a próxima vez.
    */
+  const RESERVA = 300, RESERVA_RAPIDO = 150; // ms de imagem guardados no aparelho (com o controle aberto: menos)
   function conectar(video, id, op = {}) {
     let pc = null, antigo = null, fechado = false, tentativas = 0, timerRe = null, vigia = null, prox = null;
     const estado = (m) => op.aoEstado?.(m);
     const chave = 'noar.nivel.' + id;
     let niveis = 1; // quantos níveis a placa tem (vem do servidor)
     let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
-    let rapido = false; // controle remoto aberto: sem reserva no aparelho, a imagem responde aos botões
+    let rapido = false; // controle remoto aberto: reserva menor no aparelho, a imagem responde logo aos botões
+    let fpsAlvo = 30; // quadros por segundo que a placa manda (vem do servidor)
     let bloqueioSubir = 0, esperaSubir = 60000; // depois de uma subida que não deu certo, espera mais para tentar de novo
 
     function fecharPc(p) { try { p?.close(); } catch {} }
@@ -53,6 +55,7 @@ const NoAr = (() => {
         const j = await (await fetch('/api/aovivo', { credentials: 'same-origin', headers: op.token ? { authorization: 'Bearer ' + op.token } : {} })).json();
         const f = (j.fontes || []).find((x) => x.id === id);
         if (f?.niveis?.length) niveis = f.niveis.length;
+        if (f?.modo?.fps) fpsAlvo = Number(f.modo.fps) || 30;
       } catch {}
       if (nivel >= niveis) nivel = niveis - 1;
     }
@@ -79,8 +82,9 @@ const NoAr = (() => {
       p.addTransceiver('video', { direction: 'recvonly' });
       p.addTransceiver('audio', { direction: 'recvonly' });
       const fluxo = new MediaStream();
-      // com a rede do celular, um pouco mais de reserva no aparelho: os pacotes chegam em rajadas
-      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = rapido ? 0 : 300; } catch {} };
+      // com a rede do celular, um pouco mais de reserva no aparelho: os pacotes chegam em rajadas. Com o controle
+      // aberto a reserva é menor, mas não zero: sem nenhuma, cada rajada vira um quadro pulado (imagem aos trancos)
+      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = rapido ? RESERVA_RAPIDO : RESERVA; } catch {} };
       p.ontrack = (e) => {
         fluxo.addTrack(e.track);
         reserva();
@@ -143,12 +147,12 @@ const NoAr = (() => {
       let ant = null, ruins = 0, bons = 0, rttMin = Infinity, inicio = Date.now();
       vigia = setInterval(async () => {
         if (p !== pc) return;
-        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0;
+        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0, pulados = 0, decodif = 0;
         try {
           const st = await p.getStats();
           let par = null;
           st.forEach((s) => {
-            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; }
+            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; pulados = s.framesDropped || 0; decodif = s.totalDecodeTime || 0; }
             if (s.type === 'transport' && s.selectedCandidatePairId) par = s.selectedCandidatePairId;
           });
           // ida e volta pelo par de endereços em uso (as verificações do WebRTC passam pela mesma fila do vídeo)
@@ -162,12 +166,18 @@ const NoAr = (() => {
         if (!op.adaptar || antigo) return;
         // medida da rede (a cada 1,5 s)
         if (rtt != null) rttMin = Math.min(rttMin, rtt);
-        const novo = { recebidos, perdidos, quadros };
+        const novo = { recebidos, perdidos, quadros, pulados, decodif };
         if (ant && Date.now() - inicio > 4000) {
           const dr = novo.recebidos - ant.recebidos, dp = Math.max(0, novo.perdidos - ant.perdidos);
           const perda = dr + dp > 0 ? dp / (dr + dp) : 0;
           const filaCheia = rtt != null && rtt > Math.max(0.35, rttMin * 3 + 0.1);
-          const ruim = filaCheia || perda > 0.03 || (fps > 0 && fps < 12);
+          // aparelho sem fôlego para decodificar (box que decodifica o vídeo do WebRTC no processador): demora para
+          // decodificar cada quadro, joga quadros fora ou mostra bem menos quadros do que a placa manda
+          const dq = novo.quadros - ant.quadros, dPul = Math.max(0, novo.pulados - ant.pulados);
+          const msQuadro = dq > 0 ? ((novo.decodif - ant.decodif) * 1000) / dq : 0;
+          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08) || (fps > 0 && fps < fpsAlvo * 0.75);
+          if (semFolego) esperaSubir = Math.max(esperaSubir, 600000); // não volta logo para a imagem pesada
+          const ruim = filaCheia || perda > 0.03 || semFolego;
           const folgado = (rtt == null || rtt < Math.max(0.15, rttMin * 1.6)) && perda < 0.005;
           ruins = ruim ? ruins + 1 : 0;
           bons = folgado ? bons + 1 : 0;
@@ -183,10 +193,10 @@ const NoAr = (() => {
       fechar() { fechado = true; limpar(); video.srcObject = null; },
       religar() { tentativas = 0; niveis = 1; esperaSubir = 60000; ligar(); },
       get nivelAtual() { return nivel; },
-      /** Atraso baixo (controle remoto aberto): tira a reserva de 300 ms do modo adaptar. */
+      /** Atraso baixo (controle remoto aberto): reserva menor no modo adaptar. */
       rapido(on) {
         rapido = !!on;
-        for (const x of [pc, antigo]) if (x) for (const r of x.getReceivers()) try { r.jitterBufferTarget = rapido || !op.adaptar ? 0 : 300; } catch {}
+        for (const x of [pc, antigo]) if (x) for (const r of x.getReceivers()) try { r.jitterBufferTarget = !op.adaptar ? 0 : rapido ? RESERVA_RAPIDO : RESERVA; } catch {}
       },
       /** Troca o nível na mão (diagnóstico). */
       nivel(n) { trocar(Number(n)); },
@@ -271,17 +281,29 @@ const NoAr = (() => {
       Object.assign(video.style, { position: 'absolute', left: W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
     }
 
+    // Ao girar o iPhone/iPad, o "resize" chega antes de a tela terminar de se rearrumar (e o painel do controle
+    // muda de baixo para o lado): mede de novo quando a caixa ou o painel mudam de tamanho e mais um pouco depois.
     const aoMudar = () => aplicar();
-    window.addEventListener('resize', aoMudar);
+    let tGiro = [];
+    const aoGirar = () => { aplicar(); tGiro.forEach(clearTimeout); tGiro = [150, 400, 900].map((ms) => setTimeout(aplicar, ms)); };
+    const obs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => requestAnimationFrame(aplicar)) : null;
+    obs?.observe(caixa);
+    window.addEventListener('resize', aoGirar);
+    window.addEventListener('orientationchange', aoGirar);
+    window.visualViewport?.addEventListener('resize', aoGirar);
     video.addEventListener('resize', aoMudar);
     video.addEventListener('loadedmetadata', aoMudar);
     timer = setInterval(() => { if (ligado) medir(); }, 250);
     return {
       ligar(v) { ligado = v; if (!v) { mx = my = 0; medidas = []; } aplicar(); },
       /** O espaço da imagem mudou (painel do controle aberto ou fechado). */
-      ajustar() { requestAnimationFrame(aplicar); },
+      ajustar() {
+        const painel = caixa.querySelector(':scope > .controle');
+        if (painel && obs) obs.observe(painel);
+        requestAnimationFrame(aplicar); setTimeout(aplicar, 300);
+      },
       get ligado() { return ligado; },
-      parar() { clearInterval(timer); window.removeEventListener('resize', aoMudar); video.removeEventListener('resize', aoMudar); video.removeAttribute('style'); },
+      parar() { clearInterval(timer); obs?.disconnect(); tGiro.forEach(clearTimeout); window.removeEventListener('resize', aoGirar); window.removeEventListener('orientationchange', aoGirar); window.visualViewport?.removeEventListener('resize', aoGirar); video.removeEventListener('resize', aoMudar); video.removeAttribute('style'); },
     };
   }
 

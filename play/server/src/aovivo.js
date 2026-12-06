@@ -464,6 +464,14 @@ export function criarAoVivo({ dados, db, gravar }) {
     return (await lista()).fontes.find((x) => x.id === id);
   }
 
+  // Um quadro (JPEG) da imagem da placa agora: para descobrir qual aparelho está ligado no HDMI dela.
+  async function quadro(id) {
+    await fonte(id);
+    if (!A.vagas[id]) throw Object.assign(new Error('Placa sem vaga no transmissor'), { status: 409 });
+    const r = await g2('/api/frame.jpeg?src=' + nomeStream(id), { espera: 12000 });
+    return Buffer.from(await r.arrayBuffer());
+  }
+
   // WebRTC: o aparelho manda a oferta (SDP); o go2rtc responde direto com os endereços dele (rede de casa e Tailnet)
   // nivel: 0 = a qualidade escolhida; 1, 2, 3 = degraus mais leves (os aparelhos com internet fraca pedem)
   async function webrtc(id, oferta, nivel = 0) {
@@ -482,5 +490,5 @@ export function criarAoVivo({ dados, db, gravar }) {
     }
   }
 
-  return { lista, alterar, webrtc, hls };
+  return { lista, alterar, webrtc, hls, quadro };
 }

@@ -195,6 +195,27 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   setInterval(() => { for (const [id, c] of conexoes) if (!c.abrindo && Date.now() - c.usado > OCIOSO) { fecharConexao(id); mudou(id); } }, 60000);
   setInterval(() => { for (const [id, p] of pareamentos) if (Date.now() - p.em > 5 * 60000) { p.p.fechar(); pareamentos.delete(id); mudou(id); } }, 30000);
 
+  // Foto da tela (PNG) e se está ligada, de uma TV do Calivix, pelo ADB (a conexão do controle, se já estiver aberta), para
+  // descobrir em qual placa de captura ela está ligada. Os aparelhos escondidos ficam de fora.
+  const candidatos = () => Object.keys(db.tvs).filter((id) => !fichas[id]?.oculto);
+  async function tela(id, ms = 10000) {
+    const t = db.tvs[id];
+    if (!t) return null;
+    const c = conexoes.get(id);
+    let adb = c?.adb || c?.adbTexto, proprio = false;
+    if (!adb) { adb = await conectarAdb(t); proprio = true; }
+    try {
+      // desligada (em espera) não manda imagem pelo HDMI: nem tira a foto
+      const energia = await adb.shell('dumpsys power | grep -m1 -o "mWakefulness=[A-Za-z]*"', ms);
+      const acordada = !/Asleep|Dozing/i.test(energia);
+      if (!acordada) return { png: null, acordada, tipo: t.tipo || 'tv' };
+      const png = Buffer.from(await adb.exec('screencap -p', ms));
+      // vídeo tocando (sessão de mídia no estado 3): quando a foto sai preta, é o vídeo que não aparece nela
+      const tocando = /[1-9]/.test(await adb.shell('dumpsys media_session | grep -c "state=PlaybackState {state=3"', ms).catch(() => '0'));
+      return { png, acordada, tocando, tipo: t.tipo || 'tv' };
+    } finally { if (proprio) try { adb.fechar(); } catch {} }
+  }
+
   // ---------- ações ----------
   // Mantém o comando em ordem por aparelho (uma tecla não passa a outra).
   const filas = new Map();
@@ -325,5 +346,5 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/texto', async (req, s, { id }) => texto(id, (await corpo(req)).texto));
   }
 
-  return { rotas, lista, tecla, abrir, texto, publico, situacao };
+  return { rotas, lista, tecla, abrir, texto, publico, situacao, candidatos, tela };
 }

@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.3"
+version: "2.0.4"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Correção da 2.0.2: no player do No Ar os botões voltam a funcionar e o controle remoto volta a abrir nos apps. No iPhone em pé, os botões do player quebram em linhas e não saem mais da tela.
+  O controle remoto descobre sozinho qual aparelho está ligado na placa que você está vendo (compara a imagem da placa com a tela de cada TV), em todos os apps. No iPhone, a imagem e o controle se reenquadram ao girar entre em pé e deitado. Na box, o Ao vivo vira o modo padrão, fica mais fluido com o controle aberto e passa para 720p sozinho quando a box não dá conta de 1080p.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

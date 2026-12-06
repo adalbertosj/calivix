@@ -1,6 +1,6 @@
 {
   "name": "calivix-mobile",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "private": true,
   "description": "Calivix para iPhone e iPad (Capacitor): a interface vem do servidor",
   "type": "module",

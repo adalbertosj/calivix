@@ -53,6 +53,22 @@ const Controle = (() => {
     return ok(agora) ? agora : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
   }
 
+  // Descobre sozinho o aparelho ligado na placa aberta: o servidor compara a imagem da placa com a tela de cada
+  // TV e guarda o resultado na placa (vale para todos os apps). Uma vez por minuto por placa, em segundo plano.
+  const detectados = new Map(); // placa -> quando
+  async function detectar(placa) {
+    if (!placa || Date.now() - (detectados.get(placa) || 0) < 60000) return;
+    detectados.set(placa, Date.now());
+    let r;
+    try { r = await api('/api/controle/detectar/' + encodeURIComponent(placa), 'POST'); } catch { return; }
+    if (!r?.aparelho) return;
+    if (T.placa === placa) T.sit = null; // o teclado físico escolhe de novo
+    if (!C || C.placa !== placa || !C.sit) return;
+    const n = (C.sit.noAr ||= []).find((x) => x.placa === placa);
+    if (n) n.aparelho = r.aparelho;
+    if (!C.manual && C.atual !== r.aparelho && visiveis(C.sit).some((a) => a.id === r.aparelho)) { C.atual = r.aparelho; desenhar(); }
+  }
+
   async function carregar() {
     try { C.sit = await api('/api/controle'); C.erro = null; }
     catch (e) { C.erro = e.message; C.sit = C.sit || null; }
@@ -70,6 +86,7 @@ const Controle = (() => {
     C = { el, player, placa, aoMudar, aba: 'controle', sit: null, atual: null };
     el.innerHTML = '<div class="ctlCarregando fraco">Abrindo o controle…</div>';
     carregar();
+    detectar(placa);
     C.timer = setInterval(atualizarEstado, 5000);
     aoMudar?.(true);
   }
@@ -135,7 +152,7 @@ const Controle = (() => {
   }
   document.addEventListener('keydown', aoTeclar, true);
   /** O player do No Ar avisa qual placa está aberta (null ao fechar): o teclado vale mesmo com o painel fechado. */
-  function atalhos(placa) { T.placa = placa; T.sit = null; }
+  function atalhos(placa) { T.placa = placa; T.sit = null; detectar(placa); }
   function alternarTeclado() {
     T._ativo = !ativo(); pref.set('controle.teclado', T._ativo);
     const b = C?.el.querySelector('[data-teclado]');
@@ -329,7 +346,7 @@ const Controle = (() => {
   function ligarAparelhos() {
     const el = C.el;
     const recarregar = async () => { await carregar(); };
-    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.atual = b.dataset.usar; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
+    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
     el.querySelectorAll('[data-parear]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.parear, caixa = el.querySelector('#par-' + id);
       b.disabled = true; b.textContent = 'Pedindo o código…';
@@ -340,13 +357,13 @@ const Controle = (() => {
       const id = b.dataset.codigo, caixa = el.querySelector('#par-' + id), inp = caixa.querySelector('input');
       const ir = async () => {
         b.disabled = true;
-        try { await api(`/api/controle/${id}/codigo`, 'POST', { codigo: inp.value }); C.atual = id; pref.set('controle.aparelho', id); C.aba = 'controle'; aviso('Pareado. O controle está pronto.'); await recarregar(); }
+        try { await api(`/api/controle/${id}/codigo`, 'POST', { codigo: inp.value }); C.atual = id; C.manual = true; pref.set('controle.aparelho', id); C.aba = 'controle'; aviso('Pareado. O controle está pronto.'); await recarregar(); }
         catch (e) { caixa.querySelector('.erro').textContent = e.message; b.disabled = false; }
       };
       b.onclick = ir; inp.onkeydown = (e) => { if (e.key === 'Enter') ir(); };
     });
     el.querySelectorAll('[data-placa]').forEach((b) => b.onclick = async () => {
-      try { await api('/api/aovivo/' + C.placa, 'PATCH', { controle: b.dataset.placa }); C.atual = b.dataset.placa; await recarregar(); }
+      try { await api('/api/aovivo/' + C.placa, 'PATCH', { controle: b.dataset.placa }); C.atual = b.dataset.placa; C.manual = true; await recarregar(); }
       catch (e) { aviso(e.message); }
     });
     el.querySelectorAll('[data-metodo]').forEach((b) => b.onclick = async () => {
@@ -367,7 +384,7 @@ const Controle = (() => {
       try { await api('/api/controle/' + b.dataset.tirar, 'DELETE'); await recarregar(); } catch (e) { aviso(e.message); }
     });
     el.querySelector('#novoOk').onclick = async () => {
-      try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; await recarregar(); }
+      try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; C.manual = true; await recarregar(); }
       catch (e) { el.querySelector('#novoErro').textContent = e.message; }
     };
   }

@@ -74,7 +74,12 @@ public class NoAr extends Activity {
         try { dados = new JSONObject(getIntent().getStringExtra("json")); } catch (Exception e) { dados = new JSONObject(); }
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
         faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
-        estavel = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.estavel", true);
+        // 2.0.4: o Ao vivo passa a ser o padrão na box (som e imagem juntos, controle quase na hora); quem estava
+        // no Estável passa uma vez para o Ao vivo. Depois disso vale a escolha do usuário no botão de modo.
+        android.content.SharedPreferences pr0 = getSharedPreferences("play", MODE_PRIVATE);
+        if (!pr0.getBoolean("aovivo.padraoAoVivo", false))
+            pr0.edit().putBoolean("aovivo.padraoAoVivo", true).putBoolean("aovivo.estavel", false).remove("aovivo.estavelAntes").remove("aovivo.manterEstavel").apply();
+        estavel = pr0.getBoolean("aovivo.estavel", false);
         // 0,7 s por padrão: na box o som chega antes da imagem (o usuário mediu esse valor)
         adiantoUs = getSharedPreferences("play", MODE_PRIVATE).getInt("aovivo.sincronia", 700) * 1000L;
         android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
