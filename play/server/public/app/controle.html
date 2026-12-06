@@ -74,6 +74,43 @@ html,body{margin:0;height:100%;background:var(--fundo);color:var(--texto);font:1
 .controle .ctlNovo summary,.controle details summary{cursor:pointer;margin:4px 0}
 .controle .ctlRodape{margin-top:auto;padding-top:8px}.controle .ctlLink{background:none;border:0;padding:0;color:var(--ok);font-size:13px}
 .controle .ctlLigar h3{margin:4px 0 6px}
+/* superfície de toque (deslizar = setas ou seta do mouse) com volume ao lado: tudo cabe sem rolar */
+.controle .ctlCorpo{gap:10px}
+.controle .ctlB{height:44px;min-width:44px}
+.controle .ctlAparelho{grid-template-columns:1fr auto auto;column-gap:8px}
+.controle .ctlAparelho .ctlTeclar{grid-row:1/3;grid-column:2;padding:0;width:44px;min-width:44px}
+.controle .ctlAparelho .ctlPower{grid-row:1/3;grid-column:3;width:44px}
+.controle .ctlMeio{flex:1;display:grid;grid-template-columns:1fr 52px;grid-template-rows:1fr auto;grid-template-areas:"toque vol" "nav nav";gap:8px;min-height:0}
+.controle .ctlToque{grid-area:toque;position:relative;min-height:150px;border-radius:22px;background:var(--cartao);border:1px solid var(--linha);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab;transition:background .08s}
+.controle .ctlToque.apertado{background:#1a2350}
+.controle .ctlToque.mouse{border-color:#22d3ee66}
+.controle .ctlToqueDica{color:var(--fraco);font-size:12px;text-align:center;line-height:1.55;pointer-events:none;padding:30px 10px 6px}
+.controle .ctlModo{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;background:var(--fundo);border:1px solid var(--linha);border-radius:99px;padding:2px;z-index:1}
+.controle .ctlModo button{display:flex;align-items:center;gap:4px;background:none;border:0;border-radius:99px;padding:4px 10px;font-size:12px;color:var(--fraco);white-space:nowrap}
+.controle .ctlModo button svg{width:14px;height:14px}
+.controle .ctlModo button.on{background:var(--cartao2);color:var(--texto);font-weight:600}
+.controle .ctlVol{grid-area:vol;display:flex;flex-direction:column;gap:6px}
+.controle .ctlVol .ctlB{flex:1;width:100%;min-width:0;height:auto;min-height:40px}
+.controle .ctlNav{grid-area:nav;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.controle .ctlMais{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.controle .ctlNav .ctlB,.controle .ctlMais .ctlB{min-width:0}
+.controle .ctlApps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none;touch-action:pan-x}
+.controle .ctlApps::-webkit-scrollbar{display:none}
+.controle .ctlApps .ctlApp{flex:none;padding:8px 12px;white-space:nowrap}
+/* painel baixo (iPhone deitado): superfície, volume e Voltar/Início/Menu/Play lado a lado */
+@media (max-height:500px){
+  .controle .ctlCorpo{gap:6px}
+  .controle .ctlB{height:36px}
+  .controle .ctlMeio{grid-template-columns:1fr 44px 44px;grid-template-rows:1fr;grid-template-areas:"toque vol nav";gap:6px}
+  .controle .ctlNav{grid-template-columns:1fr;grid-auto-rows:1fr}
+  .controle .ctlNav .ctlB{height:auto}
+  .controle .ctlToque{min-height:110px}
+  .controle .ctlToqueDica{padding-top:28px;font-size:11px}
+  .controle .ctlDica{display:none}
+  .controle .ctlTopo{margin-bottom:2px}
+  .controle .ctlSit{min-height:0;font-size:12px}
+  .controle .ctlApps .ctlApp{padding:6px 10px;font-size:13px}
+}
 </style>
 </head>
 <body>

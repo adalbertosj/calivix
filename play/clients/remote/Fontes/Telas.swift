@@ -123,7 +123,7 @@ struct ControleView: View {
             if let s = m.situacao, !s.ligado {
                 aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
             } else if let a = m.atual, a.pronto {
-                ScrollView { controle(a).padding(.horizontal, 20).padding(.bottom, 24) }
+                controle(a).padding(.horizontal, 16).padding(.bottom, 10)
                     // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
                     .focusable(m.tecladoAtivo && !digitando)
                     .focused($focoTeclado)
@@ -166,10 +166,15 @@ struct ControleView: View {
                         .background(m.tecladoAtivo ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
                         .overlay(Capsule().stroke(m.tecladoAtivo ? Cor.acento : Cor.linha))
                 }.buttonStyle(.plain).foregroundStyle(m.tecladoAtivo ? Cor.acento : Cor.fraco)
-                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 48) }
+                if a.texto == true {
+                    Button { digitando.toggle(); focoTexto = digitando; if !digitando { texto = "" } } label: {
+                        Redondo(icone: "keyboard", cor: digitando ? Cor.acento.opacity(0.3) : Cor.cartao2, tam: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Teclado")
+                }
+                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44) }
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10).background(Cor.fundo)
+        .padding(.horizontal, 16).padding(.vertical, 8).background(Cor.fundo)
     }
     private var situacao: String {
         var p: [String] = []
@@ -182,59 +187,93 @@ struct ControleView: View {
         return p.isEmpty ? "Pronto" : p.joined(separator: " · ")
     }
 
+    // Superfície de toque (deslizar = setas ou a seta do mouse) com volume ao lado: tudo na tela, sem rolar.
+    // Deitado (altura compacta): Voltar/Início/Menu/Play viram uma coluna ao lado do volume.
+    @Environment(\.verticalSizeClass) private var alturaClasse
     @ViewBuilder private func controle(_ a: Aparelho) -> some View {
-        VStack(spacing: 22) {
-            dpad.padding(.top, 8)
-            HStack(spacing: 28) {
-                tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal")
-            }
-            HStack(alignment: .center, spacing: 28) {
-                par("VOL", menos: ("VOL_DOWN", "speaker.minus"), mais: ("VOL_UP", "speaker.plus"))
-                VStack(spacing: 18) { tecla("MUTE", "speaker.slash"); tecla("PLAY_PAUSE", "playpause") }
-                par("CANAL", menos: ("CH_DOWN", "chevron.down"), mais: ("CH_UP", "chevron.up"))
-            }
-            HStack(spacing: 20) {
-                tecla("REWIND", "backward", tam: 48); tecla("FORWARD", "forward", tam: 48)
-                tecla("INPUT", "tv", tam: 48); tecla("SETTINGS", "gearshape", tam: 48)
-            }
-            if a.texto == true { caixaTexto }
-            if let apps = a.apps, !apps.isEmpty {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    ForEach(apps, id: \.pacote) { app in
-                        Button { m.abrir(app.pacote) } label: {
-                            Text(app.nome).font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 14)
-                                .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
-                        }.buttonStyle(.plain)
-                    }
+        let deitado = alturaClasse == .compact
+        VStack(spacing: deitado ? 8 : 12) {
+            if digitando { caixaTexto }
+            HStack(spacing: 8) {
+                superficie(a)
+                VStack(spacing: 8) {
+                    tecla("VOL_UP", "speaker.plus", alto: true); tecla("MUTE", "speaker.slash", alto: true); tecla("VOL_DOWN", "speaker.minus", alto: true)
+                }.frame(width: 56)
+                if deitado {
+                    VStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }.frame(width: 56)
                 }
+            }
+            if !deitado {
+                HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal"); tecla("PLAY_PAUSE", "playpause") }
+            }
+            HStack(spacing: 8) {
+                tecla("REWIND", "backward"); tecla("FORWARD", "forward")
+                tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+")
+                tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape")
+            }
+            if let apps = a.apps, !apps.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(apps, id: \.pacote) { app in
+                            Button { m.abrir(app.pacote) } label: {
+                                Text(app.nome).font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
+                                    .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
+    private func superficie(_ a: Aparelho) -> some View {
+        let mouse = a.mouse == true && m.modoMouse
+        return ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 24).fill(Cor.cartao)
+                .overlay(RoundedRectangle(cornerRadius: 24).stroke(mouse ? Color.cyan.opacity(0.45) : Cor.linha))
+            SuperficieToque(mouse: mouse, aoSeta: { m.tecla($0) }, aoMouse: { dx, dy in m.rato(dx: dx, dy: dy) },
+                            aoBotao: { m.vibrar(); m.rato(botao: $0) }, aoRolar: { passo in if mouse { m.rato(roda: passo) } else { m.tecla(passo > 0 ? "UP" : "DOWN") } })
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+            VStack(spacing: 6) {
+                if a.mouse == true {
+                    HStack(spacing: 0) {
+                        modo("Setas", "hand.point.up", ativo: !mouse) { m.modoMouse = false }
+                        modo("Mouse", "cursorarrow", ativo: mouse) { m.modoMouse = true }
+                    }.padding(2).background(Cor.fundo, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
+                }
+                Spacer()
+                Text(mouse ? "Deslize: move a seta\nToque: clique · dois dedos: rolar\nSegure e arraste: arrastar" : "Deslize: move a seleção\nToque: OK · dois dedos: rolar")
+                    .font(.caption).foregroundStyle(Cor.fraco).multilineTextAlignment(.center).allowsHitTesting(false)
+                Spacer()
+            }.padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 110, maxHeight: .infinity)
+    }
+    private func modo(_ t: String, _ i: String, ativo: Bool, acao: @escaping () -> Void) -> some View {
+        Button(action: acao) {
+            Label(t, systemImage: i).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
+                .background(ativo ? Cor.cartao2 : Color.clear, in: Capsule())
+                .foregroundStyle(ativo ? Color.white : Cor.fraco)
+        }.buttonStyle(.plain)
+    }
+
     // Teclado da tela: cada letra vai na hora para o campo selecionado na TV; apagar vira Backspace na TV
     @ViewBuilder private var caixaTexto: some View {
-        VStack(spacing: 8) {
-            Button { digitando.toggle(); focoTexto = digitando; if !digitando { texto = "" } } label: {
-                Label("Teclado", systemImage: "keyboard").font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(digitando ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(digitando ? Cor.acento : Cor.linha))
-            }.buttonStyle(.plain)
-            if digitando {
-                TextField("Digite: o texto vai para a TV", text: $texto)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.send)
-                    .padding(12).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 10))
-                    .focused($focoTexto)
-                    .onChange(of: texto) { antes, agora in
-                        let a = Array(antes), n = Array(agora)
-                        var i = 0
-                        while i < a.count && i < n.count && a[i] == n[i] { i += 1 }
-                        for _ in 0..<(a.count - i) { m.tecla("DEL") }
-                        if i < n.count { m.digitar(String(n[i...])) }
-                    }
-                    .onSubmit { m.tecla("ENTER"); texto = ""; focoTexto = true }
-                Text("Acentos saem sem o acento. Enter confirma na TV.").font(.caption).foregroundStyle(Cor.fraco)
-            }
+        VStack(spacing: 4) {
+            TextField("Digite: o texto vai para a TV", text: $texto)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.send)
+                .padding(12).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 10))
+                .focused($focoTexto)
+                .onChange(of: texto) { antes, agora in
+                    let a = Array(antes), n = Array(agora)
+                    var i = 0
+                    while i < a.count && i < n.count && a[i] == n[i] { i += 1 }
+                    for _ in 0..<(a.count - i) { m.tecla("DEL") }
+                    if i < n.count { m.digitar(String(n[i...])) }
+                }
+                .onSubmit { m.tecla("ENTER"); texto = ""; focoTexto = true }
+            Text("Acentos saem sem o acento. Enter confirma na TV.").font(.caption).foregroundStyle(Cor.fraco)
         }
     }
 
@@ -255,34 +294,15 @@ struct ControleView: View {
         return .ignored
     }
 
-    private var dpad: some View {
-        let d: CGFloat = 250
-        return ZStack {
-            Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.grad, lineWidth: 3))
-            seta("UP", "chevron.up").offset(y: -d * 0.33)
-            seta("DOWN", "chevron.down").offset(y: d * 0.33)
-            seta("LEFT", "chevron.left").offset(x: -d * 0.33)
-            seta("RIGHT", "chevron.right").offset(x: d * 0.33)
-            BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
-                Text("OK").font(.title2.bold()).frame(width: 96, height: 96).background(Cor.cartao2, in: Circle()).overlay(Circle().stroke(Cor.linha))
+    private func tecla(_ t: String, _ i: String, texto: String? = nil, alto: Bool = false) -> some View {
+        BotaoTecla(repete: repete.contains(t), acao: { m.tecla(t) }) {
+            Group {
+                if let texto { Text(texto).font(.subheadline.bold()) } else { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
             }
-        }.frame(width: d, height: d)
-    }
-    private func seta(_ t: String, _ i: String) -> some View {
-        BotaoTecla(repete: true, acao: { m.tecla(t) }) {
-            Image(systemName: i).font(.system(size: 26, weight: .bold)).frame(width: 70, height: 70)
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: alto ? .infinity : 44)
+            .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
         }
-    }
-    private func tecla(_ t: String, _ i: String, tam: CGFloat = 56) -> some View {
-        BotaoTecla(repete: repete.contains(t), acao: { m.tecla(t) }) { Redondo(icone: i, tam: tam) }
-    }
-    private func par(_ rotulo: String, menos: (String, String), mais: (String, String)) -> some View {
-        VStack(spacing: 6) {
-            BotaoTecla(repete: true, acao: { m.tecla(mais.0) }) { Image(systemName: mais.1).font(.title3.bold()).frame(width: 60, height: 54) }
-            Text(rotulo).font(.caption2.bold()).foregroundStyle(Cor.fraco)
-            BotaoTecla(repete: true, acao: { m.tecla(menos.0) }) { Image(systemName: menos.1).font(.title3.bold()).frame(width: 60, height: 54) }
-        }
-        .padding(.vertical, 6).background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
     }
     private func aviso(_ t: String, _ d: String, acao: (() -> Void)? = nil) -> some View {
         VStack(spacing: 10) {
@@ -379,6 +399,80 @@ struct AparelhosView: View {
         Task {
             do { _ = try await Api.shared.codigo(id, codigo); pareando = nil; await m.atualizar(); m.usar(m.aparelhos.first { $0.id == id }); fechar() }
             catch { pareando = nil; erro = error.localizedDescription }
+        }
+    }
+}
+
+// ---------- superfície de toque ----------
+/// Setas: cada trecho deslizado vira uma seta (na direção que mais andou); um toque é o OK.
+/// Mouse: a seta do mouse na TV acompanha o dedo (com aceleração); toque = clique; segurar e arrastar = arrastar.
+/// Dois dedos: rolar (setas para cima/baixo, ou a roda do mouse).
+struct SuperficieToque: UIViewRepresentable {
+    var mouse: Bool
+    var aoSeta: (String) -> Void
+    var aoMouse: (Double, Double) -> Void
+    var aoBotao: (String) -> Void
+    var aoRolar: (Double) -> Void
+
+    func makeCoordinator() -> Coord { Coord() }
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(); v.backgroundColor = .clear; v.isMultipleTouchEnabled = true
+        let c = context.coordinator
+        let um = UIPanGestureRecognizer(target: c, action: #selector(Coord.um(_:))); um.maximumNumberOfTouches = 1
+        let dois = UIPanGestureRecognizer(target: c, action: #selector(Coord.dois(_:))); dois.minimumNumberOfTouches = 2
+        let tap = UITapGestureRecognizer(target: c, action: #selector(Coord.toque(_:)))
+        let segura = UILongPressGestureRecognizer(target: c, action: #selector(Coord.segura(_:))); segura.minimumPressDuration = 0.45
+        [um, dois, tap, segura].forEach { v.addGestureRecognizer($0) }
+        return v
+    }
+    func updateUIView(_ v: UIView, context: Context) { context.coordinator.dono = self }
+
+    final class Coord: NSObject {
+        var dono: SuperficieToque?
+        private let passo: CGFloat = 34
+        private var ancora = CGPoint.zero, ultimo = CGPoint.zero, rola: CGFloat = 0, arrastando = false
+        @objc func um(_ g: UIPanGestureRecognizer) {
+            guard let d = dono, let v = g.view else { return }
+            let p = g.translation(in: v)
+            if g.state == .began { ancora = .zero; ultimo = .zero }
+            guard g.state == .changed else { return }
+            if d.mouse {
+                let vel = g.velocity(in: v), mx = p.x - ultimo.x, my = p.y - ultimo.y
+                ultimo = p
+                let ganho = 1.6 + min(4, hypot(vel.x, vel.y) / 1000 * 2.2)
+                d.aoMouse(Double(mx * ganho), Double(my * ganho))
+                return
+            }
+            let dx = p.x - ancora.x, dy = p.y - ancora.y
+            guard max(abs(dx), abs(dy)) >= passo else { return }
+            if abs(dx) >= abs(dy) { d.aoSeta(dx > 0 ? "RIGHT" : "LEFT"); ancora.x += dx > 0 ? passo : -passo; ancora.y = p.y }
+            else { d.aoSeta(dy > 0 ? "DOWN" : "UP"); ancora.y += dy > 0 ? passo : -passo; ancora.x = p.x }
+        }
+        @objc func dois(_ g: UIPanGestureRecognizer) {
+            guard let d = dono, let v = g.view else { return }
+            if g.state == .began { rola = 0; ultimo = .zero }
+            guard g.state == .changed else { return }
+            let p = g.translation(in: v)
+            rola += p.y - ultimo.y; ultimo = p
+            while abs(rola) >= 24 { let s: CGFloat = rola > 0 ? 1 : -1; rola -= s * 24; d.aoRolar(Double(s)) }
+        }
+        @objc func toque(_ g: UITapGestureRecognizer) {
+            guard let d = dono else { return }
+            if d.mouse { d.aoBotao("clique") } else { d.aoSeta("OK") }
+        }
+        @objc func segura(_ g: UILongPressGestureRecognizer) {
+            guard let d = dono, let v = g.view else { return }
+            let p = g.location(in: v)
+            switch g.state {
+            case .began:
+                ultimo = p
+                if d.mouse { arrastando = true; d.aoBotao("apertar") } else { d.aoSeta("OK") }
+            case .changed:
+                guard arrastando else { return }
+                d.aoMouse(Double((p.x - ultimo.x) * 2), Double((p.y - ultimo.y) * 2)); ultimo = p
+            default:
+                if arrastando { arrastando = false; d.aoBotao("soltar") }
+            }
         }
     }
 }

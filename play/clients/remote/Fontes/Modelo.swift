@@ -77,6 +77,40 @@ final class Modelo: ObservableObject {
             do { try await Api.shared.digitar(a.id, s) } catch { self.aviso = error.localizedDescription }
         }
     }
+    // ---------- superfície de toque ----------
+    /// Modo da superfície: setas (deslizar = setas, toque = OK) ou mouse (a seta do mouse na TV)
+    @Published var modoMouse = UserDefaults.standard.bool(forKey: "toqueMouse") {
+        didSet {
+            UserDefaults.standard.set(modoMouse, forKey: "toqueMouse")
+            if oldValue && !modoMouse { rato(fim: true) } // a seta some da TV
+        }
+    }
+    func vibrar() { toque.impactOccurred(intensity: 0.6) }
+    // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV)
+    private var rdx = 0.0, rdy = 0.0, rroda = 0.0, rbotoes: [String] = [], rfim = false, rindo = false, ralvo: String?
+    func rato(dx: Double = 0, dy: Double = 0, roda: Double = 0, botao: String? = nil, fim: Bool = false) {
+        guard let id = atual?.id ?? ralvo else { return }
+        if ralvo != id { rdx = 0; rdy = 0; rroda = 0; rbotoes = [] }
+        ralvo = id
+        rdx += dx; rdy += dy; rroda += roda
+        if let b = botao { rbotoes.append(b) }
+        if fim { rfim = true }
+        guard !rindo else { return }
+        rindo = true
+        Task {
+            while rdx.rounded() != 0 || rdy.rounded() != 0 || rroda.rounded() != 0 || !rbotoes.isEmpty || rfim {
+                let x = rdx.rounded(), y = rdy.rounded(), r = rroda.rounded()
+                rdx -= x; rdy -= y; rroda -= r
+                var corpo: [String: Any] = ["dx": Int(x), "dy": Int(y), "roda": Int(r)]
+                if !rbotoes.isEmpty { corpo["botao"] = rbotoes.removeFirst() }
+                if rfim && rbotoes.isEmpty { corpo["fim"] = true; rfim = false }
+                do { try await Api.shared.mouse(id, corpo); if aviso != nil { aviso = nil } }
+                catch { aviso = error.localizedDescription; rdx = 0; rdy = 0; rroda = 0; rbotoes = []; rfim = false }
+            }
+            rindo = false
+        }
+    }
+
     func esquecer(_ a: Aparelho, _ sim: Bool) {
         Task {
             do { try await Api.shared.esquecer(a.id, sim); if sim && escolhido == a.id { escolhido = nil }; await atualizar() }

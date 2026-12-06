@@ -5,13 +5,19 @@
 // Dois aparelhos virtuais:
 //   controle: setas, Enter, números, Backspace e as teclas de mídia (sem letras: o Android não o trata como
 //             teclado de verdade e o teclado da tela continua aparecendo);
-//   texto:    teclado completo, criado só quando chega texto e desfeito depois de 30 s sem uso.
+//   texto:    teclado completo, criado só quando chega texto e desfeito depois de 30 s sem uso;
+//   mouse:    seta de mouse (superfície de toque do controle), criado no primeiro movimento e desfeito
+//             com "M" ou depois de 2 min sem uso (a seta some da TV).
 // Comandos, um por linha, pela entrada padrão (o fluxo exec: do ADB):
 //   k <uso>          aperta e solta a tecla <uso> (HID, página de teclado) no controle
 //   K <uso> / U      aperta / solta (tecla segurada)
 //   c <uso>          aperta e solta a tecla de mídia <uso> (HID, página de consumo)
 //   C <uso> / u      aperta / solta a tecla de mídia
 //   t <uso> <mods>   tecla no teclado de texto (mods: bits do Shift etc.)
+//   m <dx> <dy>      move a seta do mouse (pixels relativos)
+//   b <botões>       botões do mouse apertados (1 = esquerdo, 2 = direito, 0 = nenhum)
+//   w <n>            rolagem (positivo = para cima)
+//   M                tira o mouse (a seta some)
 // Responde "pronto" quando o controle está criado. Sai quando a entrada fecha (e o Android tira os aparelhos).
 #include <fcntl.h>
 #include <linux/uhid.h>
@@ -38,6 +44,14 @@ static const unsigned char DESC_TEXTO[] = {
   0x95, 0x01, 0x75, 0x08, 0x81, 0x01,
   0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
   0xC0,
+};
+
+static const unsigned char DESC_MOUSE[] = {
+  0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00,
+  0x05, 0x09, 0x19, 0x01, 0x29, 0x03, 0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02, // 3 botões
+  0x95, 0x01, 0x75, 0x05, 0x81, 0x01,
+  0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06, // x, y, roda
+  0xC0, 0xC0,
 };
 
 static long agora_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000L + t.tv_nsec / 1000000; }
@@ -69,16 +83,28 @@ static void tecla(int fd, int uso) { unsigned char r[2] = { 1, (unsigned char)us
 static void midia(int fd, int uso) { unsigned char r[3] = { 2, uso & 0xFF, (uso >> 8) & 0xFF }; relato(fd, r, 3); }
 static void texto(int fd, int uso, int mods) { unsigned char r[8] = { (unsigned char)mods, 0, (unsigned char)uso, 0, 0, 0, 0, 0 }; relato(fd, r, 8); }
 
+static void mouse(int fd, int botoes, int dx, int dy, int roda) {
+  // passos de no máximo 127 (o relato tem um byte com sinal)
+  do {
+    int x = dx > 127 ? 127 : dx < -127 ? -127 : dx, y = dy > 127 ? 127 : dy < -127 ? -127 : dy;
+    unsigned char r[4] = { (unsigned char)botoes, (unsigned char)(signed char)x, (unsigned char)(signed char)y, (unsigned char)(signed char)roda };
+    relato(fd, r, 4);
+    dx -= x; dy -= y; roda = 0;
+  } while (dx || dy);
+}
+
 int main(void) {
   int ctl = criar("Calivix Remote", DESC_CONTROLE, sizeof DESC_CONTROLE, 0xCA11);
   if (ctl < 0) return 1;
   int txt = -1; long usoTxt = 0;
+  int rato = -1, botoes = 0; long usoRato = 0;
   printf("pronto\n"); fflush(stdout);
   char linha[64]; size_t n = 0;
   struct pollfd p[1] = { { 0, POLLIN, 0 } };
   for (;;) {
     int r = poll(p, 1, 1000);
     if (txt >= 0 && agora_ms() - usoTxt > 30000) { desfazer(txt); txt = -1; }
+    if (rato >= 0 && agora_ms() - usoRato > 120000) { desfazer(rato); rato = -1; botoes = 0; }
     if (r <= 0) continue;
     char c;
     ssize_t lido = read(0, &c, 1);
@@ -101,9 +127,21 @@ int main(void) {
         usoTxt = agora_ms();
         texto(txt, a, b); usleep(8000); texto(txt, 0, 0); usleep(4000);
         break;
+      case 'm': case 'b': case 'w':
+        if (rato < 0) { rato = criar("Calivix Remote (mouse)", DESC_MOUSE, sizeof DESC_MOUSE, 0xCA13); botoes = 0; }
+        if (rato < 0) break;
+        usoRato = agora_ms();
+        if (cmd == 'm') mouse(rato, botoes, a, b, 0);
+        else if (cmd == 'b') { botoes = a & 7; mouse(rato, botoes, 0, 0, 0); }
+        else mouse(rato, botoes, 0, 0, a);
+        break;
+      case 'M':
+        if (rato >= 0) { desfazer(rato); rato = -1; botoes = 0; }
+        break;
     }
   }
   if (txt >= 0) desfazer(txt);
+  if (rato >= 0) desfazer(rato);
   desfazer(ctl);
   return 0;
 }

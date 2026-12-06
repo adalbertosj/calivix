@@ -18,6 +18,8 @@ const Controle = (() => {
     input: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     fechar: '<path d="M6 6l12 12M18 6L6 18"/>',
+    toque: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M12 8v4"/>',
+    seta: '<path d="M5 3l14 8-6 2-3 6z"/>',
     teclado: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   };
   const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
@@ -92,6 +94,7 @@ const Controle = (() => {
   }
   function fechar() {
     if (!C) return;
+    if (R.alvo && modoToque() === 'mouse') rato({ fim: true }, { id: R.alvo });
     clearInterval(C.timer);
     C.el.remove(); C.player.classList.remove('comControle');
     const f = C.aoMudar; C = null; f?.(false);
@@ -238,28 +241,111 @@ const Controle = (() => {
   function telaControle() {
     const a = atual();
     const outros = visiveis(C.sit).length > 1;
+    const mouse = a.mouse && modoToque() === 'mouse';
     return `<div class="ctlAparelho">
         <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
         <div class="ctlSit fraco">${h(situacao(a))}</div>
+        ${a.texto ? `<button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}</button>` : ''}
         ${btn('POWER', 'power', 'Liga/desliga', 'ctlPower')}
       </div>
-      <div class="ctlDpad">
-        ${btn('UP', 'up', 'Cima', 'cima')}${btn('LEFT', 'left', 'Esquerda', 'esq')}
-        <button class="ctlB ok" data-t="OK" aria-label="OK">OK</button>
-        ${btn('RIGHT', 'right', 'Direita', 'dir')}${btn('DOWN', 'down', 'Baixo', 'baixo')}
+      <div class="ctlTexto" ${C.digitando ? '' : 'hidden'}><input id="ctlTexto" placeholder="Digite: o texto vai para a TV" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"></div>
+      <div class="ctlMeio">
+        <div class="ctlToque ${mouse ? 'mouse' : ''}" data-toque>
+          ${a.mouse ? `<div class="ctlModo"><button class="${mouse ? '' : 'on'}" data-modo="setas">${ic('toque')}Setas</button><button class="${mouse ? 'on' : ''}" data-modo="mouse">${ic('seta')}Mouse</button></div>` : ''}
+          <div class="ctlToqueDica">${mouse ? 'Deslize: move a seta<br>Toque: clique · dois dedos: rolar<br>Segure e arraste: arrastar' : 'Deslize: move a seleção<br>Toque: OK'}</div>
+        </div>
+        <div class="ctlVol">${btn('VOL_UP', 'volUp', 'Volume +')}${btn('MUTE', 'mute', 'Mudo')}${btn('VOL_DOWN', 'volDown', 'Volume −')}</div>
+        <div class="ctlNav">${btn('BACK', 'back', 'Voltar')}${btn('HOME', 'home', 'Início')}${btn('MENU', 'menu', 'Menu')}${btn('PLAY_PAUSE', 'play', 'Play/pausa')}</div>
       </div>
-      <div class="ctlLinha">${btn('BACK', 'back', 'Voltar')}${btn('HOME', 'home', 'Início')}${btn('MENU', 'menu', 'Menu')}</div>
-      <div class="ctlLinha">
-        <div class="ctlPar"><span>Vol</span>${btn('VOL_DOWN', 'volDown', 'Volume −')}${btn('VOL_UP', 'volUp', 'Volume +')}</div>
-        ${btn('MUTE', 'mute', 'Mudo')}
-        <div class="ctlPar"><span>Canal</span>${btn('CH_DOWN', 'down', 'Canal −')}${btn('CH_UP', 'up', 'Canal +')}</div>
-      </div>
-      <div class="ctlLinha">${btn('REWIND', 'rew', 'Voltar o vídeo')}${btn('PLAY_PAUSE', 'play', 'Play/pausa')}${btn('FORWARD', 'ff', 'Avançar o vídeo')}${btn('INPUT', 'input', 'Entrada (HDMI)')}${btn('SETTINGS', 'settings', 'Configurações')}</div>
-      ${a.texto ? `<div class="ctlLinha"><button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}<span>Teclado</span></button></div>
-      <div class="ctlTexto" ${C.digitando ? '' : 'hidden'}><input id="ctlTexto" placeholder="Digite: o texto vai para a TV" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"><p class="fraco">Vai letra por letra para o campo selecionado na TV (acentos saem sem o acento). Enter confirma.</p></div>` : ''}
+      <div class="ctlMais">${btn('REWIND', 'rew', 'Voltar o vídeo')}${btn('FORWARD', 'ff', 'Avançar o vídeo')}<button class="ctlB" data-t="CH_DOWN" aria-label="Canal −" title="Canal −">CH−</button><button class="ctlB" data-t="CH_UP" aria-label="Canal +" title="Canal +">CH+</button>${btn('INPUT', 'input', 'Entrada (HDMI)')}${btn('SETTINGS', 'settings', 'Configurações')}</div>
       ${a.apps?.length ? `<div class="ctlApps">${a.apps.map((x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`).join('')}</div>` : ''}
       <p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Esc (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>`;
   }
+
+  // ---------- superfície de toque ----------
+  // Setas: cada trecho deslizado vira uma seta (na direção que mais andou); um toque é o OK.
+  // Mouse: a seta do mouse na TV acompanha o dedo; toque = clique, dois dedos = rolar, segurar e arrastar = arrastar.
+  const modoToque = () => pref.get('controle.toque', 'setas');
+  const PASSO = 34; // px de deslize por seta
+  // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV).
+  const R = { dx: 0, dy: 0, roda: 0, botoes: [], fim: false, indo: false, alvo: null };
+  function rato(p, a = atual()) {
+    if (!a) return;
+    if (R.alvo && R.alvo !== a.id) { R.dx = R.dy = R.roda = 0; R.botoes = []; }
+    R.alvo = a.id;
+    R.dx += p.dx || 0; R.dy += p.dy || 0; R.roda += p.roda || 0;
+    if (p.botao) R.botoes.push(p.botao);
+    if (p.fim) R.fim = true;
+    soltarRato();
+  }
+  async function soltarRato() {
+    if (R.indo) return;
+    R.indo = true;
+    try {
+      while (Math.round(R.dx) || Math.round(R.dy) || R.roda || R.botoes.length || R.fim) {
+        const corpo = { dx: Math.round(R.dx), dy: Math.round(R.dy), roda: Math.round(R.roda), botao: R.botoes.shift() };
+        if (R.fim && !R.botoes.length) { corpo.fim = true; R.fim = false; }
+        R.dx -= corpo.dx; R.dy -= corpo.dy; R.roda -= corpo.roda;
+        try { await api(`/api/controle/${R.alvo}/mouse`, 'POST', corpo); marcar(true); }
+        catch (e) { marcar(false, e.message); R.dx = R.dy = R.roda = 0; R.botoes = []; R.fim = false; }
+      }
+    } finally { R.indo = false; }
+  }
+  function ligarToque(area) {
+    const dedos = new Map(); // pointerId -> { x, y }
+    let g = null; // gesto: { x0, y0, ax, ay, t0, andou, rolou, segurando, timer }
+    const mouse = () => area.classList.contains('mouse');
+    area.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.ctlModo')) return;
+      e.preventDefault(); try { area.setPointerCapture?.(e.pointerId); } catch {}
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      area.classList.add('apertado');
+      if (dedos.size > 1) { if (g) { clearTimeout(g.timer); g.rolou = true; } return; }
+      g = { x0: e.clientX, y0: e.clientY, ax: e.clientX, ay: e.clientY, t0: performance.now(), andou: false, rolou: false, segurando: false, tq: performance.now() };
+      if (mouse()) g.timer = setTimeout(() => { if (g && !g.andou && !g.rolou) { g.segurando = true; vibrar(); rato({ botao: 'apertar' }); } }, 450);
+    });
+    area.addEventListener('pointermove', (e) => {
+      const d = dedos.get(e.pointerId);
+      if (!d || !g) return;
+      const mx = e.clientX - d.x, my = e.clientY - d.y;
+      d.x = e.clientX; d.y = e.clientY;
+      if (dedos.size > 1) { // dois dedos: rolar (as duas formas: setas para cima/baixo ou roda do mouse)
+        g.rolou = true;
+        g.rola = (g.rola || 0) + my / dedos.size;
+        while (Math.abs(g.rola) >= 24) {
+          const s = Math.sign(g.rola); g.rola -= s * 24;
+          if (mouse()) rato({ roda: s }); else enviar(s > 0 ? 'UP' : 'DOWN');
+        }
+        return;
+      }
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 8) { g.andou = true; clearTimeout(g.timer); }
+      if (mouse()) {
+        // aceleração: devagar = preciso; rápido = atravessa a tela
+        const agora = performance.now(), dt = Math.max(1, agora - g.tq); g.tq = agora;
+        const ganho = 1.6 + Math.min(4, (Math.hypot(mx, my) / dt) * 2.2);
+        rato({ dx: mx * ganho, dy: my * ganho });
+        return;
+      }
+      const dx = e.clientX - g.ax, dy = e.clientY - g.ay;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < PASSO) return;
+      if (Math.abs(dx) >= Math.abs(dy)) { enviar(dx > 0 ? 'RIGHT' : 'LEFT'); g.ax += Math.sign(dx) * PASSO; g.ay = e.clientY; }
+      else { enviar(dy > 0 ? 'DOWN' : 'UP'); g.ay += Math.sign(dy) * PASSO; g.ax = e.clientX; }
+    });
+    const fim = (e) => {
+      if (!dedos.delete(e.pointerId)) return;
+      if (dedos.size) return;
+      area.classList.remove('apertado');
+      if (!g) return;
+      clearTimeout(g.timer);
+      const toque = !g.andou && !g.rolou && performance.now() - g.t0 < 450;
+      if (mouse()) { if (g.segurando) rato({ botao: 'soltar' }); else if (toque) rato({ botao: 'clique' }); }
+      else if (toque) enviar('OK');
+      g = null;
+    };
+    ['pointerup', 'pointercancel'].forEach((ev) => area.addEventListener(ev, fim));
+    area.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
   function ligarControle() {
     const el = C.el;
     el.querySelectorAll('[data-t]').forEach((b) => {
@@ -275,6 +361,15 @@ const Controle = (() => {
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     el.querySelectorAll('[data-app]').forEach((b) => b.onclick = () => abrirApp(b.dataset.app));
+    const area = el.querySelector('[data-toque]');
+    if (area) ligarToque(area);
+    el.querySelectorAll('[data-modo]').forEach((b) => b.onclick = () => {
+      const era = modoToque();
+      if (era === b.dataset.modo) return;
+      pref.set('controle.toque', b.dataset.modo);
+      if (era === 'mouse') rato({ fim: true }); // a seta some da TV
+      desenhar();
+    });
     // Teclado da tela (iPhone, iPad, box): cada letra digitada vai na hora; apagar vira Backspace na TV
     const caixa = el.querySelector('.ctlTexto'), inp = el.querySelector('#ctlTexto');
     el.querySelector('[data-digitar]')?.addEventListener('click', () => {

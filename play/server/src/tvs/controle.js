@@ -98,7 +98,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (!f) return null;
     const c = conexoes.get(id);
     return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id),
-      oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb') };
+      oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb'), mouse: !!(f.tvId || f.metodo === 'adb') };
   }
   const lista = () => [...new Set([...Object.keys(db.tvs), ...Object.keys(fichas)])].map(publico).filter(Boolean)
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
@@ -250,6 +250,27 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       await c.adb.shell(`input keyevent ${acao === 'apertar' ? '--longpress ' : ''}${k}`, 10000);
     });
   }
+  // Seta de mouse na TV (superfície de toque do controle): pelo teclado virtual, que cria um mouse na TV.
+  // b: { dx, dy } move; roda: rola; botao: 'clique' | 'direito' | 'apertar' | 'soltar'; fim: tira a seta.
+  function mouse(id, b = {}) {
+    const n = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
+    const dx = n(b.dx, 4000), dy = n(b.dy, 4000), roda = n(b.roda, 20);
+    const linhas = [];
+    if (dx || dy) linhas.push(`m ${dx} ${dy}`);
+    if (roda) linhas.push(`w ${roda}`);
+    if (b.botao === 'clique') linhas.push('b 1', 'b 0');
+    else if (b.botao === 'direito') linhas.push('b 2', 'b 0');
+    else if (b.botao === 'apertar') linhas.push('b 1');
+    else if (b.botao === 'soltar') linhas.push('b 0');
+    if (b.fim) linhas.push('M');
+    if (!linhas.length) return { ok: true };
+    return usar(id, async (c) => {
+      const t = await tecladoDe(c, await adbDe(id, c));
+      if (!t) throw erro(409, 'Esta TV não aceita o mouse do controle (sem /dev/uhid)');
+      await t.enviar(linhas.join('\n') + '\n');
+    });
+  }
+
   // Digita um texto no campo que estiver com o foco na TV (pelo teclado virtual; sem ele, "input text").
   function texto(id, s) {
     s = String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 500);
@@ -344,7 +365,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/tecla', async (req, s, { id }) => { const b = await corpo(req); return tecla(id, String(b.tecla || ''), b.acao); });
     rota('POST', '/api/controle/:id/app', async (req, s, { id }) => abrir(id, (await corpo(req)).app));
     rota('POST', '/api/controle/:id/texto', async (req, s, { id }) => texto(id, (await corpo(req)).texto));
+    rota('POST', '/api/controle/:id/mouse', async (req, s, { id }) => mouse(id, await corpo(req)));
   }
 
-  return { rotas, lista, tecla, abrir, texto, publico, situacao, candidatos, tela };
+  return { rotas, lista, tecla, abrir, texto, mouse, publico, situacao, candidatos, tela };
 }
