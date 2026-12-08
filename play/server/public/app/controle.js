@@ -211,23 +211,24 @@ const Controle = (() => {
     if (!C) return;
     const el = C.el;
     const noControle = C.sit?.ligado && C.aba === 'controle' && pronto(atual());
-    const lados = !!(noControle && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
+    const receptor = !!(noControle && atual().ir);
+    const lados = !!(noControle && !receptor && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
     const botaoDisp = `<button class="icone ctlDispB" data-disp aria-label="Disposição do controle" title="Disposição do controle: ${DISPOSICOES[disposicao()]}">${ic('grade')}</button>`;
     const topo = `<div class="ctlTopo">
         <div class="ctlAbas"><button class="aba ${C.aba === 'controle' ? 'on' : ''}" data-aba="controle">Controle</button><button class="aba ${C.aba === 'aparelhos' ? 'on' : ''}" data-aba="aparelhos">Aparelhos</button></div>
         <button class="ctlAtivado ${ativo() ? 'on' : ''}" data-teclado title="Teclado do computador ou do iPad: com Ativado, as setas, o Enter e o que você digitar vão para a TV, mesmo com o controle fechado">${ativo() ? 'Ativado' : 'Desativado'}</button>
-        ${noControle ? botaoDisp : ''}
+        ${noControle && !receptor ? botaoDisp : ''}
         <button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`;
     let corpo;
     if (!C.sit) corpo = `<div class="vazio"><p>Não deu para abrir o controle.</p><p class="fraco">${h(C.erro || '')}</p><button class="b" data-tentar>Tentar de novo</button></div>`;
     else if (!C.sit.ligado) corpo = telaLigar();
     else if (!noControle) corpo = telaAparelhos();
-    else corpo = telaControle(lados);
+    else corpo = receptor ? telaReceptor(atual()) : telaControle(lados);
     const eraLados = el.classList.contains('lados');
     el.classList.toggle('lados', lados);
     C.player.classList.toggle('ctlLados', lados);
     el.innerHTML = lados ? corpo.replace('<!--topo-->', `<div class="ctlTopo ctlTopoLados">${botaoDisp}<button class="ctlAtivado ${ativo() ? 'on' : ''}" data-teclado title="Teclado físico: com Ativado, as teclas vão para a TV">Teclado</button><button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`)
-      : topo + `<div class="ctlCorpo ${noControle ? 'disp-' + disposicao() : ''}">${corpo}</div>`;
+      : topo + `<div class="ctlCorpo ${receptor ? 'disp-receptor' : noControle ? 'disp-' + disposicao() : ''}">${corpo}</div>`;
     el.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { C.aba = b.dataset.aba; desenhar(); });
     el.querySelector('[data-fechar]').onclick = fechar;
     el.querySelector('[data-teclado]').onclick = alternarTeclado;
@@ -283,6 +284,7 @@ const Controle = (() => {
 
   const situacao = (a) => {
     if (!a) return '';
+    if (a.ir) { const n = (a.aprendidas || []).length; return [a.conectado ? 'Broadlink conectado' : 'Infravermelho', n ? `${n} ${n === 1 ? 'tecla ensinada' : 'teclas ensinadas'}` : 'nenhuma tecla ensinada'].join(' · '); }
     if (a.metodo === 'v2' && !a.pareadoEm) return 'Não pareado';
     const e = a.estado || {};
     const p = [];
@@ -355,6 +357,59 @@ const Controle = (() => {
       </div>
       <div class="ctlMais">${btn('REWIND', 'rew', 'Voltar o vídeo')}${btn('FORWARD', 'ff', 'Avançar o vídeo')}${tx('CH_DOWN', 'CH−', 'Canal −')}${tx('CH_UP', 'CH+', 'Canal +')}${btn('INPUT', 'input', 'Entrada (HDMI)')}${btn('SETTINGS', 'settings', 'Configurações')}</div>
       ${listaApps(a)}${DICA}`;
+  }
+
+  // ---------- receptor por infravermelho (Broadlink) ----------
+  // Os botões de um controle de receptor de TV a cabo. Cada tecla é ensinada uma vez: com "Ensinar teclas" ligado,
+  // toca-se no botão daqui e aperta-se a mesma tecla no controle original, apontado para o Broadlink.
+  // As que ainda não foram ensinadas aparecem tracejadas. Sem nenhuma ensinada, abre já no modo de ensinar.
+  function telaReceptor(a) {
+    const ap = new Set(a.aprendidas || []);
+    if (C.ensinando === undefined) C.ensinando = !ap.size;
+    const marca = (t) => (ap.has(t) ? '' : ' falta') + (C.aprendendo === t ? ' aprendendo' : '');
+    const b = (t, icone, rotulo, extra = '') => btn(t, icone, rotulo, extra + marca(t));
+    const x = (t, texto, rotulo, extra = '') => `<button class="ctlB ${extra}${marca(t)}" data-t="${t}" aria-label="${h(rotulo)}" title="${h(rotulo)}">${texto}</button>`;
+    const outros = visiveis(C.sit).length > 1;
+    const rotuloAprendendo = C.aprendendo && (ROTULOS_IR[C.aprendendo] || C.aprendendo);
+    const dica = C.ensinando ? `<div class="ctlEnsino">
+        ${C.aprendendo ? `<b>Aperte agora a tecla “${h(rotuloAprendendo)}” no controle original</b>, apontado para o Broadlink e bem perto dele (até 25 segundos).`
+          : 'Toque numa tecla aqui, aponte o controle original para o Broadlink, bem perto, e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas; tocar numa já ensinada ensina de novo.'}
+      </div>` : '';
+    const dp = `<div class="ctlDpad">${b('UP', 'up', 'Cima', 'cima')}${b('LEFT', 'left', 'Esquerda', 'esq')}${x('OK', 'OK', 'OK', 'ok')}${b('RIGHT', 'right', 'Direita', 'dir')}${b('DOWN', 'down', 'Baixo', 'baixo')}</div>`;
+    return `<div class="ctlAparelho">
+        <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
+        <div class="ctlSit fraco">${h(situacao(a))}</div>
+        <button class="ctlB ctlEnsinarB ${C.ensinando ? 'on' : ''}" data-ensinar title="Ensinar as teclas do controle original">${C.ensinando ? 'Concluir' : 'Ensinar teclas'}</button>
+        ${b('POWER', 'power', 'Liga/desliga', 'ctlPower')}
+      </div>${dica}
+      <div class="ctlP1">
+        <div class="ctlP1Dpad">${dp}</div>
+        <div class="ctlGrade">
+          ${b('BACK', 'back', 'Voltar')}${b('MENU', 'menu', 'Menu')}${x('GUIDE', 'Guia', 'Guia de programação')}
+          ${b('VOL_DOWN', 'volDown', 'Volume −')}${b('MUTE', 'mute', 'Mudo')}${b('VOL_UP', 'volUp', 'Volume +')}
+          ${x('CH_DOWN', 'CH−', 'Canal −')}${x('INFO', 'Info', 'Informações')}${x('CH_UP', 'CH+', 'Canal +')}
+        </div></div>
+      <div class="ctlGrade ctlNumeros">
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => x('NUM_' + n, n, 'Número ' + n)).join('')}
+        ${x('LAST', '↺', 'Canal anterior')}${x('NUM_0', '0', 'Número 0')}${x('EXIT', 'Sair', 'Sair')}
+      </div>
+      <div class="ctlCores">${x('RED', '', 'Vermelho', 'cor vermelho')}${x('GREEN', '', 'Verde', 'cor verde')}${x('YELLOW', '', 'Amarelo', 'cor amarelo')}${x('BLUE', '', 'Azul', 'cor azul')}</div>
+      <div class="ctlGrade">${b('REWIND', 'rew', 'Voltar o vídeo')}${b('PLAY_PAUSE', 'play', 'Play/pausa')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`;
+  }
+  const ROTULOS_IR = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', POWER: 'Liga/desliga', BACK: 'Voltar', MENU: 'Menu',
+    GUIDE: 'Guia', VOL_DOWN: 'Volume −', VOL_UP: 'Volume +', MUTE: 'Mudo', CH_DOWN: 'Canal −', CH_UP: 'Canal +', INFO: 'Info', LAST: 'Canal anterior',
+    EXIT: 'Sair', RED: 'Vermelho', GREEN: 'Verde', YELLOW: 'Amarelo', BLUE: 'Azul', REWIND: 'Voltar o vídeo', PLAY_PAUSE: 'Play/pausa', FORWARD: 'Avançar o vídeo',
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
+  async function ensinar(t) {
+    const a = atual(); if (!a) return;
+    C.aprendendo = t; desenhar();
+    try {
+      const n = await api(`/api/controle/${a.id}/aprender`, 'POST', { tecla: t });
+      const i = C?.sit.aparelhos.findIndex((x) => x.id === n.id);
+      if (i >= 0) C.sit.aparelhos[i] = n;
+      aviso(`Tecla “${ROTULOS_IR[t] || t}” ensinada.`);
+    } catch (e) { if (!/Cancelado/.test(e.message)) aviso(e.message, 7000); }
+    finally { if (C?.aprendendo === t) { C.aprendendo = null; desenhar(); } }
   }
 
   // ---------- superfície de toque ----------
@@ -553,6 +608,7 @@ const Controle = (() => {
       const parar = () => { clearTimeout(primeiro); clearInterval(rep); primeiro = rep = null; b.classList.remove('apertado'); };
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('apertado');
+        if (atual()?.ir && C.ensinando) { ensinar(t); return; }
         enviar(t);
         if (REPETE.has(t)) primeiro = setTimeout(() => { rep = setInterval(() => enviar(t), 140); }, 450);
       });
@@ -588,6 +644,11 @@ const Controle = (() => {
       if (C.digitando) setTimeout(() => inp.focus(), 50);
     }
     el.querySelector('[data-trocar]')?.addEventListener('click', () => { C.aba = 'aparelhos'; desenhar(); });
+    el.querySelector('[data-ensinar]')?.addEventListener('click', () => {
+      C.ensinando = !C.ensinando;
+      if (!C.ensinando && C.aprendendo) { C.aprendendo = null; api(`/api/controle/${C.atual}/aprender`, 'DELETE').catch(() => {}); }
+      desenhar();
+    });
   }
 
   // Endereço de casa (192.168…) primeiro; o da Tailnet (100.…) só quando é o único.
@@ -606,7 +667,7 @@ const Controle = (() => {
         const usar = pronto(a);
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
-            <div class="fraco">${h([a.local, a.modelo].filter(Boolean).join(' · '))}</div>
+            <div class="fraco">${h([a.local, a.modelo || (a.ir ? 'Infravermelho pelo Broadlink' : '')].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h([enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h(situacao(a))}</div></div>
           <div class="linha">
@@ -630,12 +691,16 @@ const Controle = (() => {
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
+      <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho (Broadlink)</summary>
+        <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um Broadlink (RM Mini 3, RM4…) no Wi-Fi de casa, de frente para o aparelho, emite os sinais. Depois de adicionar, ensine as teclas com o controle original.</p>
+        <button class="b" id="irProcurar">Procurar Broadlink na rede</button>
+        <div id="irAchados"></div></details>
       `;
   }
   function ligarAparelhos() {
     const el = C.el;
     const recarregar = async () => { await carregar(); };
-    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
+    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
     el.querySelectorAll('[data-parear]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.parear, caixa = el.querySelector('#par-' + id);
       b.disabled = true; b.textContent = 'Pedindo o código…';
@@ -672,6 +737,30 @@ const Controle = (() => {
       if (!confirm('Tirar este aparelho do controle remoto?')) return;
       try { await api('/api/controle/' + b.dataset.tirar, 'DELETE'); await recarregar(); } catch (e) { aviso(e.message); }
     });
+    const achados = el.querySelector('#irAchados');
+    const procurarIr = async (ip) => {
+      achados.innerHTML = '<p class="fraco">Procurando…</p>';
+      let l;
+      try { l = (await api('/api/controle/ir/procurar', 'POST', ip ? { ip } : {})).broadlinks; }
+      catch (e) { achados.innerHTML = `<p class="erro">${h(e.message)}</p>`; return; }
+      achados.innerHTML = (l.length ? l.map((x, i) => `<label class="ctlEscolha"><input type="radio" name="irB" value="${i}" ${i ? '' : 'checked'}>
+          <span>Broadlink ${h(x.ip)} <span class="fraco">${h(x.mac)}${x.usadoPor ? ' · já usado por ' + h(x.usadoPor) : ''}</span>
+          ${x.travado ? '<br><span class="erro">Bloqueado: desligue "Bloquear dispositivo" no app BroadLink</span>' : ''}</span></label>`).join('')
+          + `<label class="campo"><span>Nome do aparelho</span><input id="irNome" placeholder="Receptor da Claro"></label><div class="erro" id="irErro"></div><button class="b p" id="irOk">Adicionar</button>`
+        : '<p class="fraco">Nenhum Broadlink respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:</p>')
+        + `<div class="linha"><input id="irIp" placeholder="IP do Broadlink (ex.: 192.168.0.103)" style="flex:1"><button class="b" id="irNoIp">Procurar neste IP</button></div>`;
+      achados.querySelector('#irNoIp').onclick = () => procurarIr(achados.querySelector('#irIp').value.trim());
+      const ok = achados.querySelector('#irOk');
+      if (ok) ok.onclick = async () => {
+        const x = l[Number(achados.querySelector('input[name=irB]:checked')?.value || 0)];
+        ok.disabled = true;
+        try {
+          const a = await api('/api/controle', 'POST', { metodo: 'ir', nome: achados.querySelector('#irNome').value, ip: x.ip, mac: x.mac, tipo: x.tipo });
+          C.atual = a.id; C.manual = true; C.ensinando = true; pref.set('controle.aparelho', a.id); C.aba = 'controle'; await recarregar();
+        } catch (e) { achados.querySelector('#irErro').textContent = e.message; ok.disabled = false; }
+      };
+    };
+    el.querySelector('#irProcurar').onclick = () => procurarIr();
     el.querySelector('#novoOk').onclick = async () => {
       try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; C.manual = true; await recarregar(); }
       catch (e) { el.querySelector('#novoErro').textContent = e.message; }

@@ -1,6 +1,8 @@
 #!/bin/bash
-# Compila o Calivix Remote (o controle remoto nativo do iPhone) e instala em TODOS os iPhones e iPads
-# conectados a este Mac (cabo ou mesma rede), assinando com a conta Apple da equipe 42KWQN2RHM. Com a conta
+# Compila o Calivix Remote (o controle remoto nativo do iPhone, com o app do Apple Watch dentro) e instala em
+# TODOS os iPhones e iPads conectados a este Mac. O app do relógio vai junto: o iPhone o instala no Apple Watch
+# pareado (sozinho, com "Instalar apps automaticamente" ligado no app Watch; senão, em Watch › Apps disponíveis).
+# Aparelhos pelo cabo ou na mesma rede; assina com a conta Apple da equipe 42KWQN2RHM. Com a conta
 # gratuita, o app precisa ser reinstalado a cada 7 dias: é só rodar de novo com os aparelhos conectados.
 # O projeto do Xcode é gerado do project.yml (xcodegen) e a versão é a mesma do Calivix.
 #
@@ -14,9 +16,10 @@ DERIVED="$HOME/Library/Developer/Xcode/DerivedData/Calivix-Remote-device"
 VERSAO="$(node -p "require('../mobile/package.json').version")"
 sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$VERSAO\"/" project.yml
 cp ../../../marca/remote/icone-quadrado-1024.png Recursos/Assets.xcassets/AppIcon.appiconset/icone-1024.png
+cp ../../../marca/remote/icone-quadrado-1024.png Relogio/Recursos/Assets.xcassets/AppIcon.appiconset/icone-1024.png
 xcodegen generate >/dev/null
-xattr -cr Fontes Recursos
-echo "  compilando Calivix Remote $VERSAO para iPhone e iPad…"
+xattr -cr Fontes Recursos Relogio
+echo "  compilando Calivix Remote $VERSAO para iPhone, iPad e Apple Watch…"
 AUTH=()
 if [ -f "$ENVF" ]; then
   source "$ENVF"

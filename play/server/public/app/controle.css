@@ -67,3 +67,19 @@
 .controle .ctlTopo .aba{padding:5px 10px}
 .controle .ctlTopo .ctlAtivado{padding:5px 9px}
 .controle .ctlTopo .icone{padding:6px}
+
+/* receptor por infravermelho (Broadlink): teclas ensinadas pelo controle original */
+.controle .ctlEnsinarB{width:auto;padding:0 12px;font-size:13px;flex:none}
+.controle .ctlEnsinarB.on{background:#f59e0b22;color:var(--acento);border-color:var(--acento)}
+.controle .ctlEnsino{margin:8px 0;padding:10px 12px;border-radius:12px;background:#f59e0b14;border:1px solid #f59e0b55;font-size:13px;line-height:1.4}
+.controle .ctlB.falta{opacity:.5;border-style:dashed}
+.controle .ctlB.aprendendo{opacity:1;border-color:var(--acento);color:var(--acento);animation:ctlPisca 1s ease-in-out infinite}
+@keyframes ctlPisca{50%{background:#f59e0b33}}
+.controle .ctlNumeros{margin-top:10px}
+.controle .ctlCores{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;margin:10px 0}
+.controle .ctlCores .ctlB{height:30px;min-width:0}
+.controle .ctlCores .vermelho{background:#dc2626}.controle .ctlCores .verde{background:#16a34a}
+.controle .ctlCores .amarelo{background:#eab308}.controle .ctlCores .azul{background:#2563eb}
+.controle .disp-receptor{display:flex;flex-direction:column}
+.controle .ctlEscolha{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
+.controle .ctlEscolha input{width:auto;flex:none;margin-top:3px}.controle .ctlEscolha>span{flex:1}

@@ -1,17 +1,6 @@
 // Telas do Calivix Remote: entrar no servidor do Calivix, o controle e a escolha do aparelho.
 import SwiftUI
 
-enum Cor {
-    static let fundo = Color(red: 0.043, green: 0.063, blue: 0.133)      // #0b1022
-    static let cartao = Color(red: 0.078, green: 0.102, blue: 0.200)     // #141a33
-    static let cartao2 = Color(red: 0.106, green: 0.133, blue: 0.259)    // #1b2242
-    static let linha = Color(red: 0.149, green: 0.188, blue: 0.310)      // #26304f
-    static let fraco = Color(red: 0.580, green: 0.639, blue: 0.722)      // #94a3b8
-    static let acento = Color(red: 0.961, green: 0.620, blue: 0.043)     // #f59e0b
-    static let vermelho = Color(red: 0.898, green: 0.282, blue: 0.302)   // #e5484d
-    static let grad = LinearGradient(colors: [Color(red: 0.957, green: 0.247, blue: 0.369), acento, Color(red: 0.133, green: 0.827, blue: 0.933)], startPoint: .bottomLeading, endPoint: .topTrailing)
-}
-
 @main
 struct CalivixRemoteApp: App {
     @StateObject private var m = Modelo()
@@ -72,41 +61,6 @@ struct EntrarView: View {
     }
 }
 
-// ---------- botão que repete enquanto o dedo fica nele ----------
-struct BotaoTecla<Rotulo: View>: View {
-    let repete: Bool
-    let acao: () -> Void
-    @ViewBuilder let rotulo: () -> Rotulo
-    @State private var apertado = false
-    @State private var timer: Timer?
-    var body: some View {
-        rotulo()
-            .scaleEffect(apertado ? 0.92 : 1).animation(.easeOut(duration: 0.08), value: apertado)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !apertado else { return }
-                    apertado = true; acao()
-                    if repete {
-                        timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in
-                            timer = Timer.scheduledTimer(withTimeInterval: 0.14, repeats: true) { _ in acao() }
-                        }
-                    }
-                }
-                .onEnded { _ in apertado = false; timer?.invalidate(); timer = nil })
-            .onDisappear { timer?.invalidate() }
-    }
-}
-
-struct Redondo: View {
-    let icone: String; var cor: Color = Cor.cartao2; var tam: CGFloat = 56
-    var body: some View {
-        Image(systemName: icone).font(.system(size: tam * 0.36, weight: .semibold))
-            .frame(width: tam, height: tam).background(cor, in: Circle())
-            .overlay(Circle().stroke(Cor.linha, lineWidth: 1))
-    }
-}
-
 // ---------- controle ----------
 struct ControleView: View {
     @EnvironmentObject var m: Modelo
@@ -122,6 +76,8 @@ struct ControleView: View {
             Cor.fundo.ignoresSafeArea()
             if let s = m.situacao, !s.ligado {
                 aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
+            } else if let a = m.atual, a.pronto, a.infravermelho {
+                receptor(a)
             } else if let a = m.atual, a.pronto {
                 controle(a).padding(.horizontal, 16).padding(.bottom, 10)
                     // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
@@ -159,7 +115,15 @@ struct ControleView: View {
                 }
             }.buttonStyle(.plain)
             Spacer()
-            if let a = m.atual, a.pronto {
+            if let a = m.atual, a.pronto, a.infravermelho {
+                Button { m.ensinando.toggle() } label: {
+                    Text(m.ensinando ? "Concluir" : "Ensinar").font(.footnote.bold())
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(m.ensinando ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
+                        .overlay(Capsule().stroke(m.ensinando ? Cor.acento : Cor.linha))
+                }.buttonStyle(.plain).foregroundStyle(m.ensinando ? Cor.acento : Cor.fraco)
+                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44).opacity(aprendida("POWER") ? 1 : 0.5) }
+            } else if let a = m.atual, a.pronto {
                 Menu {
                     Picker("Disposição do controle", selection: Binding(get: { m.disposicao ?? "" }, set: { m.disposicao = $0.isEmpty ? nil : $0 })) {
                         Text("Automática (\(Modelo.disposicoes.first { $0.id == m.disposicaoAutomatica }?.nome ?? ""))").tag("")
@@ -192,6 +156,10 @@ struct ControleView: View {
             if let v = e.volume { p.append(e.mudo == true ? "Mudo" : "Volume \(v)") }
         }
         if m.atual?.metodo == "adb" { p.append("pelo ADB") }
+        if let a = m.atual, a.infravermelho {
+            let n = a.aprendidas?.count ?? 0
+            p.append(n == 0 ? "Nenhuma tecla ensinada" : n == 1 ? "1 tecla ensinada" : "\(n) teclas ensinadas")
+        }
         return p.isEmpty ? "Pronto" : p.joined(separator: " · ")
     }
 
@@ -408,6 +376,93 @@ struct ControleView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
         }
     }
+    // ---------- receptor por infravermelho (Broadlink) ----------
+    // Os botões de um controle de receptor de TV a cabo. Tracejadas: teclas ainda não ensinadas. Com "Ensinar" ligado,
+    // tocar num botão ensina essa tecla: aperta-se a mesma no controle original, apontado para o Broadlink.
+    private func aprendida(_ t: String) -> Bool { m.atual?.aprendidas?.contains(t) == true }
+    private func receptor(_ a: Aparelho) -> some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if m.ensinando {
+                    Group {
+                        if let t = m.aprendendo {
+                            Text("Aperte agora a tecla “\(Self.rotulosIr[t] ?? t)” no controle original, apontado para o Broadlink e bem perto dele.").bold()
+                        } else {
+                            Text("Toque numa tecla aqui, aponte o controle original para o Broadlink (bem perto) e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas.")
+                        }
+                    }
+                    .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(Cor.acento.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.acento.opacity(0.4)))
+                }
+                dpadIr.frame(maxWidth: 230)
+                HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
+                HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
+                HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
+                ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
+                    HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
+                }
+                HStack(spacing: 8) { teclaIr("LAST", "arrow.counterclockwise"); teclaIr("NUM_0", "", texto: "0"); teclaIr("EXIT", "", texto: "Sair") }
+                HStack(spacing: 8) {
+                    teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
+                }
+                HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 16)
+        }
+    }
+    static let rotulosIr: [String: String] = {
+        var r = ["UP": "Cima", "DOWN": "Baixo", "LEFT": "Esquerda", "RIGHT": "Direita", "OK": "OK", "POWER": "Liga/desliga", "BACK": "Voltar",
+                 "MENU": "Menu", "GUIDE": "Guia", "VOL_DOWN": "Volume −", "VOL_UP": "Volume +", "MUTE": "Mudo", "CH_DOWN": "Canal −", "CH_UP": "Canal +",
+                 "INFO": "Info", "LAST": "Canal anterior", "EXIT": "Sair", "RED": "Vermelho", "GREEN": "Verde", "YELLOW": "Amarelo", "BLUE": "Azul",
+                 "REWIND": "Voltar o vídeo", "PLAY_PAUSE": "Play/pausa", "FORWARD": "Avançar o vídeo"]
+        for n in 0...9 { r["NUM_\(n)"] = "\(n)" }
+        return r
+    }()
+    private var dpadIr: some View {
+        GeometryReader { g in
+            let t = min(g.size.width, g.size.height)
+            ZStack {
+                Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.linha))
+                VStack(spacing: 0) {
+                    setaIr("UP", "chevron.up", t)
+                    HStack(spacing: 0) {
+                        setaIr("LEFT", "chevron.left", t)
+                        BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
+                            Text("OK").font(.system(size: t * 0.09, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
+                                .background(Cor.cartao2, in: Circle())
+                                .overlay(Circle().stroke(m.aprendendo == "OK" ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1.5, dash: aprendida("OK") ? [] : [5, 4])))
+                        }
+                        setaIr("RIGHT", "chevron.right", t)
+                    }
+                    setaIr("DOWN", "chevron.down", t)
+                }
+            }
+            .frame(width: t, height: t).position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+    private func setaIr(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
+        BotaoTecla(repete: !m.ensinando, acao: { m.tecla(t) }) {
+            Image(systemName: i).font(.system(size: tam * 0.1, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+                .foregroundStyle(m.aprendendo == t ? Cor.acento : aprendida(t) ? .white : Cor.fraco)
+        }
+    }
+    private func teclaIr(_ t: String, _ i: String, texto: String? = nil, cor: Color? = nil) -> some View {
+        let ok = aprendida(t), agora = m.aprendendo == t
+        return BotaoTecla(repete: repete.contains(t) && !m.ensinando, acao: { m.tecla(t) }) {
+            Group {
+                if let texto { Text(texto).font(.subheadline.bold()) }
+                else if !i.isEmpty { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
+                else { Color.clear }
+            }
+            .frame(maxWidth: .infinity, minHeight: cor == nil ? 44 : 30, maxHeight: cor == nil ? 44 : 30)
+            .background(cor?.opacity(0.85) ?? Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(agora ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: agora ? 2 : 1, dash: ok ? [] : [5, 4])))
+            .opacity(ok || agora ? 1 : 0.55)
+        }
+    }
+
     private func aviso(_ t: String, _ d: String, acao: (() -> Void)? = nil) -> some View {
         VStack(spacing: 10) {
             Text(t).font(.headline)
@@ -479,7 +534,7 @@ struct AparelhosView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.nome).bold()
                 if !detalhe.isEmpty { Text(detalhe).font(.footnote).foregroundStyle(Cor.fraco) }
-                Text(a.pronto ? (a.metodo == "adb" ? "Pelo ADB" : "Pareado") : "Não pareado").font(.caption).foregroundStyle(a.pronto ? Cor.fraco : Cor.acento)
+                Text(a.infravermelho ? "Infravermelho · \(a.aprendidas?.count ?? 0) teclas" : a.pronto ? (a.metodo == "adb" ? "Pelo ADB" : "Pareado") : "Não pareado").font(.caption).foregroundStyle(a.pronto ? Cor.fraco : Cor.acento)
             }
             Spacer()
             if a.metodo == "v2" {

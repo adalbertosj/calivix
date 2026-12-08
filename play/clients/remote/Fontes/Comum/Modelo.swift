@@ -1,12 +1,16 @@
 // Estado do app: a lista de aparelhos, qual está sendo controlado e o que está no ar no No Ar.
 import Foundation
 import SwiftUI
+#if os(iOS)
 import UIKit
 import GameController
+#else
+import WatchKit
+#endif
 
 @MainActor
 final class Modelo: ObservableObject {
-    @Published var entrou = !Api.shared.token.isEmpty
+    @Published var entrou = !Api.shared.token.isEmpty { didSet { Ponte.shared.enviar() } }
     @Published var situacao: Situacao?
     @Published var erro: String?
     @Published var aviso: String?
@@ -15,7 +19,12 @@ final class Modelo: ObservableObject {
         didSet { UserDefaults.standard.set(escolhido, forKey: "aparelho") }
     }
     private var timer: Timer?
+    #if os(iOS)
     private let toque = UIImpactFeedbackGenerator(style: .light)
+    private func tocar(_ forca: CGFloat = 1) { toque.impactOccurred(intensity: forca) }
+    #else
+    private func tocar(_ forca: CGFloat = 1) { WKInterfaceDevice.current().play(.click) }
+    #endif
 
     var aparelhos: [Aparelho] { (situacao?.aparelhos ?? []).filter { $0.oculto != true } }
     var esquecidos: [Aparelho] { (situacao?.aparelhos ?? []).filter { $0.oculto == true } }
@@ -43,19 +52,22 @@ final class Modelo: ObservableObject {
 
     func iniciar() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { await self?.atualizar(silencioso: true) } }
-        Task { await atualizar() }
+        timer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in Task { await self?.atualizar(silencioso: true) } }
+        // ao voltar para o app (o relógio pode ter trocado de caminho: pelo iPhone ou pelo Wi-Fi), escolhe de novo
+        // o endereço que responde mais rápido e já deixa a conexão aberta para a primeira tecla
+        Task { await Api.shared.escolher(); await atualizar() }
     }
     func parar() { timer?.invalidate(); timer = nil }
 
     func atualizar(silencioso: Bool = false) async {
         guard entrou else { return }
-        do { situacao = try await Api.shared.situacao(); erro = nil }
+        do { situacao = try await Api.shared.situacao(); erro = nil; if let e = situacao?.endereco, !e.isEmpty, Api.shared.casa.isEmpty { Api.shared.casa = e } }
         catch let e as ErroApi where e.status == 401 { sair() }
         catch { if !silencioso || situacao == nil { erro = error.localizedDescription } }
     }
 
     func usar(_ a: Aparelho?) {
+        ensinando = a?.infravermelho == true && (a?.aprendidas ?? []).isEmpty
         escolhido = a?.id
         if let a { Task { if let n = try? await Api.shared.conectar(a.id) { trocar(n) } } }
     }
@@ -64,13 +76,30 @@ final class Modelo: ObservableObject {
         s.aparelhos?[i] = a; situacao = s
     }
 
+    // ---------- infravermelho: ensinar as teclas ----------
+    /// Com "Ensinar teclas" ligado, tocar num botão ensina essa tecla (aperta-se a mesma no controle original)
+    @Published var ensinando = false {
+        didSet { if !ensinando, aprendendo != nil, let id = atual?.id { aprendendo = nil; Task { try? await Api.shared.cancelarAprender(id) } } }
+    }
+    @Published var aprendendo: String?
+    func ensinar(_ t: String) {
+        guard let a = atual, aprendendo != t else { return }
+        aprendendo = t; tocar()
+        Task {
+            do { trocar(try await Api.shared.aprender(a.id, t)); aviso = "Tecla ensinada." ; tocar() }
+            catch { if !error.localizedDescription.contains("Cancelado") { aviso = error.localizedDescription } }
+            if aprendendo == t { aprendendo = nil }
+        }
+    }
+
     func tecla(_ t: String) {
         guard let a = atual else { return }
-        toque.impactOccurred()
+        if a.infravermelho && ensinando { ensinar(t); return }
         naFila {
             do { try await Api.shared.tecla(a.id, t); if self.aviso != nil { self.aviso = nil } }
             catch { self.aviso = error.localizedDescription; await self.atualizar(silencioso: true) }
         }
+        tocar() // a vibração depois de o pedido já estar a caminho
     }
     func digitar(_ s: String) {
         guard let a = atual, !s.isEmpty else { return }
@@ -86,21 +115,22 @@ final class Modelo: ObservableObject {
             if oldValue && !modoMouse { rato(fim: true) } // a seta some da TV
         }
     }
-    func vibrar() { toque.impactOccurred(intensity: 0.6) }
+    func vibrar() { tocar(0.6) }
 
     // ---------- disposição do controle ----------
     /// Botões (direcional redondo), Toque (superfície de deslizar) ou Videogame (direcional no meio). nil = automática:
-    /// Toque no iPhone; no iPad, Toque, e Botões enquanto um teclado físico estiver ligado.
+    /// Toque no iPhone; no iPad, Toque, e Botões enquanto um teclado físico estiver ligado; Botões no relógio.
     static let disposicoes: [(id: String, nome: String)] = [("classico", "Botões"), ("toque", "Toque"), ("jogo", "Videogame")]
     @Published var disposicao: String? = UserDefaults.standard.string(forKey: "disposicao") {
         didSet { UserDefaults.standard.set(disposicao, forKey: "disposicao") }
     }
+    var disposicaoAtual: String { disposicao ?? disposicaoAutomatica }
+    #if os(iOS)
     @Published var tecladoFisico = GCKeyboard.coalesced != nil
     private var observadores: [NSObjectProtocol] = []
     var disposicaoAutomatica: String {
         UIDevice.current.userInterfaceIdiom == .pad && tecladoFisico ? "classico" : "toque"
     }
-    var disposicaoAtual: String { disposicao ?? disposicaoAutomatica }
     init() {
         let nc = NotificationCenter.default
         for nome in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
@@ -108,7 +138,13 @@ final class Modelo: ObservableObject {
                 Task { @MainActor in self?.tecladoFisico = GCKeyboard.coalesced != nil }
             })
         }
+        Ponte.shared.iniciar(self)
     }
+    #else
+    /// No relógio, Botões (o direcional ocupa a tela; a coroa é o volume)
+    var disposicaoAutomatica: String { "classico" }
+    init() { Ponte.shared.iniciar(self) }
+    #endif
     // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV)
     private var rdx = 0.0, rdy = 0.0, rroda = 0.0, rbotoes: [String] = [], rfim = false, rindo = false, ralvo: String?
     func rato(dx: Double = 0, dy: Double = 0, roda: Double = 0, botao: String? = nil, fim: Bool = false) {
@@ -142,9 +178,17 @@ final class Modelo: ObservableObject {
     }
     func abrir(_ app: String) {
         guard let a = atual else { return }
-        toque.impactOccurred()
+        tocar()
         Task { do { try await Api.shared.abrir(a.id, app: app) } catch { aviso = error.localizedDescription } }
     }
 
-    func sair() { Api.shared.token = ""; entrou = false; situacao = nil; parar() }
+    func sair() { Api.shared.token = ""; entrou = false; situacao = nil; parar(); Ponte.shared.enviar() }
+    /// Chegou o servidor e a senha de acesso do outro aparelho (iPhone → relógio)
+    func recebeu(servidor: String, token: String, casa: String?) {
+        if let casa { Api.shared.casa = casa }
+        guard !servidor.isEmpty, !token.isEmpty else { return }
+        if Api.shared.servidor == servidor && Api.shared.token == token && entrou { return }
+        Api.shared.servidor = servidor; Api.shared.token = token
+        entrou = true; iniciar()
+    }
 }

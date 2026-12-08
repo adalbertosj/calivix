@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.6"
+version: "2.0.7"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto com três disposições em todos os apps (botão de grade no topo do controle): Botões (direcional redondo), Toque (superfície de deslizar) e Videogame (direcional no meio; no celular deitado, metade de cada lado da imagem). Padrão: Botões no Mac, Windows e na box; Toque no iPhone; no iPad, Toque, trocando sozinho para Botões quando um teclado físico está ligado. Mouse sobre a imagem: com o Mouse ligado, o mouse ou o trackpad do aparelho sobre a imagem da TV vira a seta da TV, no mesmo ponto e sem atraso na seta local, com clique, botão direito, arrastar e rolagem (no toque, tocar na imagem clica ali).
+  Controle remoto por infravermelho: com um Broadlink (RM Mini 3, RM4…) na rede de casa, o Calivix controla o receptor de TV a cabo e outros aparelhos sem rede. Em Controle › Aparelhos › "Adicionar aparelho por infravermelho", o Calivix procura o Broadlink; depois, com "Ensinar teclas", você toca na tecla do Calivix e aperta a mesma no controle original. Funciona pela rede local, sem a nuvem do fabricante, e reencontra o Broadlink se ele mudar de IP. Calivix Remote: app do Apple Watch com o controle (direcional, superfície de toque, coroa como volume, teclas, teclado, apps e aparelhos), recebendo o acesso do iPhone, e respostas mais rápidas (o servidor mantém a conexão aberta entre um comando e outro).
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

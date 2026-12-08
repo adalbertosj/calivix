@@ -368,4 +368,8 @@ const servidor = http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
   }
 });
+// Controles remotos (iPhone, relógio, navegador) reaproveitam a mesma conexão entre uma tecla e outra: com os 5 s
+// padrão do Node, a conexão caía entre as consultas e a tecla seguinte pagava uma conexão nova (mais atraso).
+servidor.keepAliveTimeout = 75000;
+servidor.headersTimeout = 80000;
 servidor.listen(PORTA, () => console.log(`Calivix ${VERSAO} na porta ${PORTA} (dados em ${DADOS})`));

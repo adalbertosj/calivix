@@ -21,6 +21,10 @@ struct Aparelho: Codable, Identifiable, Equatable {
     var texto: Bool?
     /// Aceita a seta de mouse (TVs do Calivix, pelo ADB)
     var mouse: Bool?
+    /// Infravermelho (Broadlink): as teclas já ensinadas com o controle original e a que está sendo ensinada
+    var aprendidas: [String]?
+    var aprendendo: String?
+    var infravermelho: Bool { metodo == "ir" }
     /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
     var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
     var pronto: Bool { metodo == "adb" || pareadoEm != nil }
@@ -43,16 +47,60 @@ final class Api {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 15
         c.waitsForConnectivity = false
+        c.networkServiceType = .responsiveData // tráfego interativo: o sistema dá prioridade
+        c.httpMaximumConnectionsPerHost = 4
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: c)
     }()
+    #if os(watchOS)
+    static let nomeAparelho = "Apple Watch (Calivix Remote)"
+    #else
+    static let nomeAparelho = "iPhone (Calivix Remote)"
+    #endif
 
     var servidor: String {
         get { UserDefaults.standard.string(forKey: "servidor") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "servidor") }
+        set { UserDefaults.standard.set(newValue, forKey: "servidor"); ativo = nil }
     }
     var token: String {
         get { UserDefaults.standard.string(forKey: "token") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "token") }
+    }
+    /// Endereço do Calivix na rede de casa (ex.: 192.168.0.29:8798), usado quando responde mais rápido que o principal
+    /// ou quando o principal (o da Tailnet) não é alcançável, como no relógio fora do iPhone.
+    var casa: String {
+        get { UserDefaults.standard.string(forKey: "casa") ?? "" }
+        set { UserDefaults.standard.set(newValue.isEmpty ? "" : Api.normalizar(newValue), forKey: "casa"); ativo = nil }
+    }
+    /// O endereço que respondeu mais rápido na última escolha (nil: ainda não escolheu)
+    private(set) var ativo: String?
+    /// Quanto o último pedido levou para ir e voltar (ms), para mostrar na tela de aparelhos
+    private(set) var ultimoTempo: Int?
+    private var candidatos: [String] {
+        var l: [String] = []
+        for e in [servidor, casa] where !e.isEmpty && !l.contains(e) { l.append(e) }
+        return l
+    }
+    /// Pergunta a todos os endereços ao mesmo tempo e fica com o primeiro que responder.
+    @discardableResult
+    func escolher() async -> String? {
+        let l = candidatos
+        guard l.count > 1 else { ativo = l.first; return ativo }
+        let vencedor: String? = await withTaskGroup(of: String?.self) { g in
+            for e in l {
+                g.addTask {
+                    guard let url = URL(string: e + "/api/controle") else { return nil }
+                    var r = URLRequest(url: url); r.timeoutInterval = 4
+                    if !self.token.isEmpty { r.setValue("Bearer " + self.token, forHTTPHeaderField: "Authorization") }
+                    guard let (_, resp) = try? await self.sessao.data(for: r), (resp as? HTTPURLResponse) != nil else { return nil }
+                    return e
+                }
+            }
+            for await v in g { if let v { g.cancelAll(); return v } }
+            return nil
+        }
+        ativo = vencedor ?? l.first
+        return vencedor
     }
 
     /// Endereço digitado do jeito que vier: "100.67.135.90:8798", "umbrel.local:8798", com ou sem http.
@@ -64,16 +112,24 @@ final class Api {
         return t
     }
 
-    func chamar<T: Decodable>(_ metodo: String, _ caminho: String, _ corpo: [String: Any]? = nil, servidor s: String? = nil, espera: TimeInterval = 15) async throws -> T {
-        guard let url = URL(string: (s ?? servidor) + caminho) else { throw ErroApi(mensagem: "Endereço do servidor inválido", status: 0) }
+    func chamar<T: Decodable>(_ metodo: String, _ caminho: String, _ corpo: [String: Any]? = nil, servidor s: String? = nil, espera: TimeInterval = 15, deNovo: Bool = true) async throws -> T {
+        if s == nil && ativo == nil && candidatos.count > 1 { await escolher() }
+        let base = s ?? ativo ?? servidor
+        guard let url = URL(string: base + caminho) else { throw ErroApi(mensagem: "Endereço do servidor inválido", status: 0) }
         var r = URLRequest(url: url)
         r.httpMethod = metodo
         r.timeoutInterval = espera
         if !token.isEmpty { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let corpo { r.httpBody = try JSONSerialization.data(withJSONObject: corpo); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (dados, resp): (Data, URLResponse)
-        do { (dados, resp) = try await sessao.data(for: r) }
-        catch { throw ErroApi(mensagem: "O servidor do Calivix não respondeu. Você está na rede de casa ou com o Tailscale ligado?", status: 0) }
+        let comeco = Date()
+        do { (dados, resp) = try await sessao.data(for: r); ultimoTempo = Int(Date().timeIntervalSince(comeco) * 1000) }
+        catch {
+            // o endereço em uso parou de responder (saiu de casa, desligou o Tailscale): tenta pelo outro
+            if s == nil && deNovo && candidatos.count > 1, let novo = await escolher(), novo != base {
+                return try await chamar(metodo, caminho, corpo, espera: espera, deNovo: false)
+            }
+            throw ErroApi(mensagem: "O servidor do Calivix não respondeu. Você está na rede de casa ou com o Tailscale ligado?", status: 0) }
         let st = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(st) {
             let m = (try? JSONSerialization.jsonObject(with: dados) as? [String: Any])?["erro"] as? String
@@ -88,8 +144,8 @@ final class Api {
     func entrar(servidor s: String, senha: String) async throws {
         let base = Api.normalizar(s)
         token = ""
-        let t: Token = try await chamar("POST", "/api/entrar", ["senha": senha, "aparelho": "iPhone (Calivix Remote)"], servidor: base)
-        servidor = base; token = t.token
+        let t: Token = try await chamar("POST", "/api/entrar", ["senha": senha, "aparelho": Api.nomeAparelho], servidor: base)
+        servidor = base; token = t.token; ativo = nil
     }
     func situacao() async throws -> Situacao { try await chamar("GET", "/api/controle") }
     func aparelho(_ id: String) async throws -> Aparelho { try await chamar("GET", "/api/controle/\(id)") }
@@ -98,6 +154,8 @@ final class Api {
     func digitar(_ id: String, _ texto: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/texto", ["texto": texto]) }
     func mouse(_ id: String, _ corpo: [String: Any]) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/mouse", corpo) }
     func esquecer(_ id: String, _ oculto: Bool) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["oculto": oculto]) }
+    func aprender(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/aprender", ["tecla": tecla], espera: 40) }
+    func cancelarAprender(_ id: String) async throws { let _: Aparelho = try await chamar("DELETE", "/api/controle/\(id)/aprender") }
     func conectar(_ id: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/conectar") }
     func parear(_ id: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/parear", espera: 30) }
     func codigo(_ id: String, _ c: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/codigo", ["codigo": c], espera: 30) }

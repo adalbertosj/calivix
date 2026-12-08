@@ -2,7 +2,9 @@
 // (funciona de casa e de fora, pela Tailnet). Cada aparelho tem a sua ficha em db.controle.aparelhos:
 //   - as TVs do Calivix aparecem sozinhas (mesmo id da TV); dá para cadastrar outros só para o controle;
 //   - método "v2" (Android TV Remote, o do app Google TV: pareamento por código e resposta na hora) ou
-//     "adb" (input keyevent pela depuração, para aparelhos sem o serviço de controle; mais lento).
+//     "adb" (input keyevent pela depuração, para aparelhos sem o serviço de controle; mais lento) ou
+//     "ir" (infravermelho por um Broadlink na rede de casa: receptor de TV a cabo e outros aparelhos sem rede;
+//     cada tecla é ensinada uma vez com o controle original e o Broadlink repete o sinal).
 // As conexões ficam abertas enquanto alguém usa o controle e fecham sozinhas depois de 10 min parado.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { credenciais } from './adb-tls.js';
 import { Pareamento, ConexaoRemoto, novaChaveRemoto, TECLAS } from './remoto-v2.js';
 import { sondarPorta } from './transporte-node.js';
+import { procurar, Broadlink } from './broadlink.js';
 
 const OCIOSO = 10 * 60000;
 
@@ -41,6 +44,8 @@ const TEXTO = (() => {
   return m;
 })();
 const NOME_V = /^[\w .\-()À-ÿ]{1,60}$/;
+// Infravermelho: além das teclas do Android, as comuns nos controles de receptor (sair, cores, canal anterior…)
+const TECLA_IR = /^[A-Z][A-Z0-9_]{0,19}$/;
 const PACOTE_RE = /^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/;
 
 // Atalhos de apps (o painel mostra só os instalados, quando o Calivix conhece o inventário do aparelho).
@@ -62,6 +67,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   const cred = () => credenciais(db.controle.chave, 'Calivix Remote');
   const fichas = db.controle.aparelhos;
   const conexoes = new Map();   // id -> { v2?: ConexaoRemoto, adb?, usado, estado, abrindo? }
+  const emissores = new Map();  // id -> Broadlink (aparelhos por infravermelho)
+  const aprendendo = new Map(); // id -> { tecla, cancelar }
   const pareamentos = new Map(); // id -> { p: Pareamento, em }
 
   // Ficha completa: a da TV do Calivix (endereços, nome) somada à do controle.
@@ -69,13 +76,14 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const tv = db.tvs[id];
     const f = fichas[id];
     if (!tv && !f) return null;
+    const ir = !tv && f?.metodo === 'ir';
     return {
       id, nome: f?.nome || tv?.nome || 'Aparelho', local: tv?.local || f?.local || '',
       hosts: [...new Set([tv?.tailnetIp, tv?.ip, f?.tailnetIp, f?.ip].filter(Boolean))],
-      tvId: tv ? id : null, tipo: tv?.tipo || 'tv',
+      tvId: tv ? id : null, tipo: ir ? 'ir' : (tv?.tipo || 'tv'), ir: ir ? { mac: f.mac, tipo: f.tipoBroadlink } : null,
       metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
-      apps: appsDe(tv), visto: tv?.visto || null, oculto: !!f?.oculto,
+      apps: ir ? [] : appsDe(tv), visto: tv?.visto || f?.visto || null, oculto: !!f?.oculto,
     };
   }
   // Sem escolha guardada: ADB quando o Calivix sabe que o aparelho não tem o serviço de controle do Google
@@ -97,6 +105,11 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const f = ficha(id);
     if (!f) return null;
     const c = conexoes.get(id);
+    if (f.ir) {
+      const e = emissores.get(id);
+      return { ...f, hostV2: undefined, conectado: !!e?.autenticado, estado: null, pareando: false, texto: false, mouse: false,
+        aprendidas: Object.keys(fichas[id].codigos || {}), aprendendo: aprendendo.get(id)?.tecla || null };
+    }
     return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id),
       oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb'), mouse: !!(f.tvId || f.metodo === 'adb') };
   }
@@ -131,6 +144,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   }
   async function conexao(id) {
     const f = exigir(id);
+    if (f.ir) { await emissor(id).autenticar().catch((e) => { throw erro(502, `${f.nome}: ${e.message}`); }); mudou(id); return {}; }
     let c = conexoes.get(id);
     if (c && (c.v2?.pronta || c.adb)) { c.usado = Date.now(); return c; }
     if (c?.abrindo) return c.abrindo;
@@ -223,6 +237,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
 
   // Executa com a conexão aberta; se ela tinha caído sem aviso, abre de novo e tenta mais uma vez.
   async function usar(id, fn) {
+    const f = exigir(id);
+    if (f.ir) throw erro(400, `${f.nome} recebe só as teclas ensinadas pelo infravermelho`);
     return naFila(id, async () => {
       const c = await conexao(id);
       try { await fn(c); } catch (e) {
@@ -234,6 +250,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     });
   }
   function tecla(id, nome, acao = 'curto') {
+    if (ficha(id)?.ir) return teclaIr(id, nome, acao);
     if (!TECLAS[nome] && !/^\d+$/.test(String(nome))) throw erro(400, 'Tecla desconhecida: ' + nome);
     if (!['curto', 'apertar', 'soltar'].includes(acao)) acao = 'curto';
     return usar(id, async (c) => {
@@ -317,8 +334,95 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     });
   }
 
+  // ---------- infravermelho (Broadlink) ----------
+  // Redes de casa conhecidas (as das TVs e dos Broadlink já cadastrados), para procurar um por um.
+  function redes() {
+    const l = [...Object.values(db.tvs).map((t) => t.ip), ...Object.values(fichas).map((f) => f.ip)];
+    return [...new Set(l.filter((ip) => /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(ip || '')).map((ip) => ip.split('.').slice(0, 3).join('.')))];
+  }
+  async function procurarIr(b = {}) {
+    const ips = /^[\d.]{7,15}$/.test(String(b.ip || '')) ? [String(b.ip)] : [];
+    const l = await procurar({ redes: redes(), ips });
+    const usados = new Map(Object.entries(fichas).filter(([, f]) => f.metodo === 'ir').map(([id, f]) => [f.mac, f.nome]));
+    return { broadlinks: l.map((x) => ({ ...x, usadoPor: usados.get(x.mac) || null })) };
+  }
+  function emissor(id) {
+    let e = emissores.get(id);
+    const f = fichas[id];
+    if (!e || e.ip !== f.ip) { e?.fechar(); e = new Broadlink({ ip: f.ip, mac: f.mac, tipo: f.tipoBroadlink }); emissores.set(id, e); }
+    return e;
+  }
+  // Não respondeu: o Broadlink pode ter ganhado outro IP do roteador. Procura pelo MAC e guarda o endereço novo.
+  async function reencontrar(id) {
+    const f = fichas[id];
+    const achado = (await procurar({ redes: redes(), ips: [f.ip] })).find((x) => x.mac === f.mac);
+    if (!achado) return false;
+    if (achado.ip !== f.ip) { console.log(`[controle] ${f.nome}: Broadlink mudou de ${f.ip} para ${achado.ip}`); f.ip = achado.ip; banco.gravar(); }
+    emissores.get(id)?.fechar(); emissores.delete(id);
+    return true;
+  }
+  async function comEmissor(id, fn) {
+    const f = exigir(id);
+    try { return await fn(emissor(id)); } catch (e) {
+      if (!e.semResposta) throw erro(502, `${f.nome}: ${e.message}`);
+      if (!await reencontrar(id).catch(() => false)) throw erro(502, `${f.nome}: o Broadlink não responde. Ele está ligado na tomada e no Wi-Fi de casa?`);
+      try { return await fn(emissor(id)); } catch (e2) { throw erro(502, `${f.nome}: ${e2.message}`); }
+    }
+  }
+  function teclaIr(id, nome, acao) {
+    if (acao === 'soltar') return { ok: true }; // o sinal é um só: segurar = o app repete a tecla
+    const sinal = fichas[id].codigos?.[nome];
+    if (!sinal) throw erro(404, `A tecla ${nome} ainda não foi ensinada: toque em "Ensinar teclas" e aperte essa tecla no controle original`);
+    return naFila(id, async () => {
+      await comEmissor(id, (e) => e.enviar(sinal));
+      fichas[id].visto = new Date().toISOString();
+      return { ok: true };
+    });
+  }
+  // Ensinar uma tecla: o Broadlink acende a luz e espera a tecla do controle original (até 25 s).
+  async function aprenderIr(id, nome) {
+    const f = exigir(id);
+    if (!f.ir) throw erro(400, 'Só os aparelhos por infravermelho aprendem teclas');
+    if (!TECLA_IR.test(nome || '')) throw erro(400, 'Tecla inválida');
+    aprendendo.get(id)?.cancelar();
+    let cancelado = false;
+    const vez = { tecla: nome, cancelar: () => { cancelado = true; } };
+    aprendendo.set(id, vez); mudou(id);
+    try {
+      const sinal = await comEmissor(id, (e) => e.aprender(25000, () => cancelado));
+      if (cancelado) throw erro(409, 'Cancelado');
+      if (!sinal) throw erro(408, 'Nenhuma tecla chegou ao Broadlink. Aponte o controle original para ele, bem perto, e tente de novo.');
+      (fichas[id].codigos ||= {})[nome] = sinal;
+      fichas[id].visto = new Date().toISOString();
+      banco.gravar();
+      return publico(id);
+    } finally { if (aprendendo.get(id) === vez) aprendendo.delete(id); mudou(id); }
+  }
+  function esquecerTecla(id, nome) {
+    const f = exigir(id);
+    if (!f.ir) throw erro(400, 'Só os aparelhos por infravermelho têm teclas ensinadas');
+    aprendendo.get(id)?.cancelar();
+    if (nome) delete fichas[id].codigos?.[nome];
+    banco.gravar(); mudou(id);
+    return publico(id);
+  }
+  function cadastrarIr(b) {
+    const nome = String(b.nome || '').trim();
+    if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
+    const ip = String(b.ip || '').trim(), mac = String(b.mac || '').trim().toLowerCase();
+    if (!/^[\d.]{7,15}$/.test(ip)) throw erro(400, 'Endereço do Broadlink inválido');
+    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw erro(400, 'MAC do Broadlink inválido');
+    const id = crypto.randomBytes(8).toString('hex');
+    // "pareadoEm" já preenchido: para os apps, o aparelho está pronto para usar (não há pareamento)
+    fichas[id] = { nome, metodo: 'ir', ip, mac, tipoBroadlink: Number(b.tipo) || 0x2737, local: String(b.local || '').slice(0, 60),
+      codigos: {}, pareadoEm: new Date().toISOString(), criadoEm: new Date().toISOString() };
+    banco.gravar(); mudou(id);
+    return publico(id);
+  }
+
   async function iniciarPareamento(id) {
     const f = exigir(id);
+    if (f.ir) throw erro(400, 'Aparelhos por infravermelho não precisam de pareamento');
     pareamentos.get(id)?.p.fechar();
     const host = await hostV2(f);
     if (!host) throw erro(502, `${f.nome}: o serviço de controle não responde (portas 6466/6467). Ligue o "controle pelo celular" na TV.`);
@@ -344,6 +448,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   }
 
   function cadastrar(b) {
+    if (b.metodo === 'ir') return cadastrarIr(b);
     const nome = String(b.nome || '').trim();
     if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
     const ip = String(b.ip || '').trim();
@@ -360,12 +465,13 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
     if (!db.tvs[id]) {
       if (b.nome !== undefined) { if (!NOME_V.test(String(b.nome).trim())) throw erro(400, 'Nome inválido'); f.nome = String(b.nome).trim(); }
-      if (b.ip !== undefined) { f.ip = String(b.ip).trim(); f.hostV2 = null; }
+      if (b.ip !== undefined) { f.ip = String(b.ip).trim(); f.hostV2 = null; emissores.get(id)?.fechar(); emissores.delete(id); }
     }
     banco.gravar(); mudou(id); return publico(id);
   }
   function remover(id) {
     exigir(id); fecharConexao(id);
+    aprendendo.get(id)?.cancelar(); emissores.get(id)?.fechar(); emissores.delete(id);
     delete fichas[id]; // uma TV do Calivix continua na lista (sem pareamento); um aparelho só do controle some
     banco.gravar(); mudou(id); return { ok: true };
   }
@@ -375,6 +481,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   // Rotas: registra em /api/controle/... no roteador do servidor.
   function rotas(rota, corpo) {
     rota('GET', '/api/controle', () => situacao());
+    rota('POST', '/api/controle/ir/procurar', async (req) => procurarIr(await corpo(req)));
     rota('POST', '/api/controle', async (req) => cadastrar(await corpo(req)));
     rota('GET', '/api/controle/:id', (req, s, { id }) => publico(exigir(id).id));
     rota('PATCH', '/api/controle/:id', async (req, s, { id }) => alterar(id, await corpo(req)));
@@ -386,6 +493,9 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/app', async (req, s, { id }) => abrir(id, (await corpo(req)).app));
     rota('POST', '/api/controle/:id/texto', async (req, s, { id }) => texto(id, (await corpo(req)).texto));
     rota('POST', '/api/controle/:id/mouse', async (req, s, { id }) => mouse(id, await corpo(req)));
+    rota('POST', '/api/controle/:id/aprender', async (req, s, { id }) => aprenderIr(id, String((await corpo(req)).tecla || '')));
+    rota('DELETE', '/api/controle/:id/aprender', (req, s, { id }) => esquecerTecla(id, null)); // cancela o aprender
+    rota('DELETE', '/api/controle/:id/teclas/:tecla', (req, s, { id, tecla }) => esquecerTecla(id, tecla));
   }
 
   return { rotas, lista, tecla, abrir, texto, mouse, publico, situacao, candidatos, tela };
