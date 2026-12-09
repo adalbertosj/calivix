@@ -386,9 +386,9 @@ struct ControleView: View {
                 if m.ensinando {
                     Group {
                         if let t = m.aprendendo {
-                            Text("Aperte agora a tecla “\(Self.rotulosIr[t] ?? t)” no controle original, apontado para o Broadlink e bem perto dele.").bold()
+                            Text("Aperte agora a tecla “\(Self.rotulosIr[t] ?? t)” no controle original, apontado para o emissor infravermelho e bem perto dele.").bold()
                         } else {
-                            Text("Toque numa tecla aqui, aponte o controle original para o Broadlink (bem perto) e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas.")
+                            Text("Toque numa tecla aqui, aponte o controle original para o emissor infravermelho (bem perto) e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas.")
                         }
                     }
                     .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -480,6 +480,13 @@ struct AparelhosView: View {
     @State private var codigo = ""
     @State private var erro: String?
     @State private var ocupado = false
+    @State private var novoNome = ""
+    @State private var novoIp = ""
+    @State private var achados: [Api.Emissor]?
+    @State private var emissor: String?
+    @State private var irNome = ""
+    @State private var irIp = ""
+    @State private var procurando = false
 
     var body: some View {
         NavigationStack {
@@ -491,11 +498,17 @@ struct AparelhosView: View {
                 }
                 Section {
                     ForEach(m.aparelhos) { a in
-                        linha(a, detalhe: [a.local, a.modelo, a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
-                            .swipeActions { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }
-                            .contextMenu { Button("Esquecer", systemImage: "eye.slash", role: .destructive) { m.esquecer(a, true) } }
+                        linha(a, detalhe: [a.local, a.modelo ?? (a.infravermelho ? "Infravermelho" : nil), a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                            .swipeActions {
+                                if a.tvId == nil { Button("Tirar", role: .destructive) { tirar(a) } }
+                                else { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }
+                            }
+                            .contextMenu {
+                                if a.tvId == nil { Button("Tirar do controle", systemImage: "trash", role: .destructive) { tirar(a) } }
+                                else { Button("Esquecer", systemImage: "eye.slash", role: .destructive) { m.esquecer(a, true) } }
+                            }
                     }
-                } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a esquerda (ou toque e segure) para esquecê-lo: ele some desta lista e a TV continua no Calivix.") }
+                } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a esquerda (ou toque e segure) para esquecê-lo: ele some desta lista e a TV continua no Calivix. Os aparelhos adicionados só no controle são tirados.") }
                 if !m.esquecidos.isEmpty {
                     Section("Esquecidos") {
                         ForEach(m.esquecidos) { a in
@@ -506,6 +519,43 @@ struct AparelhosView: View {
                                 }
                                 Spacer()
                                 Button("Mostrar de novo") { m.esquecer(a, false) }.buttonStyle(.bordered).font(.footnote)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    DisclosureGroup("Adicionar outro aparelho") {
+                        Text("Para Android TV / Google TV que não estão no Calivix. O \"controle pelo celular\" precisa estar ligado nele.").font(.footnote).foregroundStyle(Cor.fraco)
+                        TextField("Nome (ex.: TV do quarto)", text: $novoNome)
+                        TextField("Endereço (IP da rede de casa ou da Tailnet)", text: $novoIp).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Adicionar") { adicionar(["nome": novoNome, "ip": novoIp]) }.disabled(ocupado || novoNome.isEmpty || novoIp.isEmpty)
+                    }
+                    DisclosureGroup("Adicionar aparelho por infravermelho") {
+                        Text("Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (hoje funcionam os da linha Broadlink, como RM Mini 3 e RM4). Depois de adicionar, ensine as teclas com o controle original.").font(.footnote).foregroundStyle(Cor.fraco)
+                        Button(procurando ? "Procurando…" : "Procurar emissor na rede") { procurar(nil) }.disabled(procurando)
+                        if let l = achados {
+                            if l.isEmpty {
+                                Text("Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:").font(.footnote).foregroundStyle(Cor.fraco)
+                            }
+                            ForEach(l) { x in
+                                Button { emissor = x.mac } label: {
+                                    HStack {
+                                        Image(systemName: emissor == x.mac ? "largecircle.fill.circle" : "circle").foregroundStyle(Cor.acento)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("Emissor \(x.ip)").foregroundStyle(.white)
+                                            Text("Broadlink · \(x.mac)" + (x.usadoPor.map { " · já usado por \($0)" } ?? "")).font(.caption).foregroundStyle(Cor.fraco)
+                                            if x.travado == true { Text("Bloqueado: desligue \"Bloquear dispositivo\" no app BroadLink").font(.caption).foregroundStyle(Cor.vermelho) }
+                                        }
+                                    }
+                                }
+                            }
+                            if !l.isEmpty {
+                                TextField("Nome do aparelho (ex.: Receptor da Claro)", text: $irNome)
+                                Button("Adicionar") { adicionarIr(l) }.disabled(ocupado || emissor == nil)
+                            }
+                            HStack {
+                                TextField("IP do emissor (ex.: 192.168.0.103)", text: $irIp).keyboardType(.numbersAndPunctuation).autocorrectionDisabled()
+                                Button("Procurar neste IP") { procurar(irIp.trimmingCharacters(in: .whitespaces)) }.buttonStyle(.bordered).font(.footnote).disabled(procurando || irIp.isEmpty)
                             }
                         }
                     }
@@ -543,6 +593,37 @@ struct AparelhosView: View {
             if a.pronto {
                 Button("Controlar") { m.usar(a); fechar() }.buttonStyle(.borderedProminent).font(.footnote)
             }
+        }
+    }
+    private func procurar(_ ip: String?) {
+        procurando = true
+        Task {
+            do { let l = try await Api.shared.procurarIr(ip: ip); achados = l; if emissor == nil || !l.contains(where: { $0.mac == emissor }) { emissor = l.first?.mac } }
+            catch { erro = error.localizedDescription }
+            procurando = false
+        }
+    }
+    private func adicionarIr(_ l: [Api.Emissor]) {
+        guard let x = l.first(where: { $0.mac == emissor }) else { return }
+        var c: [String: Any] = ["metodo": "ir", "nome": irNome, "ip": x.ip, "mac": x.mac]
+        if let t = x.tipo { c["tipo"] = t }
+        adicionar(c)
+    }
+    private func adicionar(_ corpo: [String: Any]) {
+        ocupado = true
+        Task {
+            do {
+                let a = try await Api.shared.adicionar(corpo)
+                novoNome = ""; novoIp = ""; irNome = ""; achados = nil
+                await m.atualizar(); m.usar(m.aparelhos.first { $0.id == a.id } ?? a); fechar()
+            } catch { erro = error.localizedDescription }
+            ocupado = false
+        }
+    }
+    private func tirar(_ a: Aparelho) {
+        Task {
+            do { try await Api.shared.tirar(a.id); if m.escolhido == a.id { m.usar(nil) }; await m.atualizar() }
+            catch { erro = error.localizedDescription }
         }
     }
     private func parear(_ a: Aparelho) {

@@ -284,7 +284,7 @@ const Controle = (() => {
 
   const situacao = (a) => {
     if (!a) return '';
-    if (a.ir) { const n = (a.aprendidas || []).length; return [a.conectado ? 'Broadlink conectado' : 'Infravermelho', n ? `${n} ${n === 1 ? 'tecla ensinada' : 'teclas ensinadas'}` : 'nenhuma tecla ensinada'].join(' · '); }
+    if (a.ir) { const n = (a.aprendidas || []).length; return [a.conectado ? 'Emissor conectado' : 'Infravermelho', n ? `${n} ${n === 1 ? 'tecla ensinada' : 'teclas ensinadas'}` : 'nenhuma tecla ensinada'].join(' · '); }
     if (a.metodo === 'v2' && !a.pareadoEm) return 'Não pareado';
     const e = a.estado || {};
     const p = [];
@@ -372,8 +372,8 @@ const Controle = (() => {
     const outros = visiveis(C.sit).length > 1;
     const rotuloAprendendo = C.aprendendo && (ROTULOS_IR[C.aprendendo] || C.aprendendo);
     const dica = C.ensinando ? `<div class="ctlEnsino">
-        ${C.aprendendo ? `<b>Aperte agora a tecla “${h(rotuloAprendendo)}” no controle original</b>, apontado para o Broadlink e bem perto dele (até 25 segundos).`
-          : 'Toque numa tecla aqui, aponte o controle original para o Broadlink, bem perto, e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas; tocar numa já ensinada ensina de novo.'}
+        ${C.aprendendo ? `<b>Aperte agora a tecla “${h(rotuloAprendendo)}” no controle original</b>, apontado para o emissor infravermelho e bem perto dele (até 25 segundos).`
+          : 'Toque numa tecla aqui, aponte o controle original para o emissor infravermelho, bem perto, e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas; tocar numa já ensinada ensina de novo.'}
       </div>` : '';
     const dp = `<div class="ctlDpad">${b('UP', 'up', 'Cima', 'cima')}${b('LEFT', 'left', 'Esquerda', 'esq')}${x('OK', 'OK', 'OK', 'ok')}${b('RIGHT', 'right', 'Direita', 'dir')}${b('DOWN', 'down', 'Baixo', 'baixo')}</div>`;
     return `<div class="ctlAparelho">
@@ -667,7 +667,7 @@ const Controle = (() => {
         const usar = pronto(a);
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
-            <div class="fraco">${h([a.local, a.modelo || (a.ir ? 'Infravermelho pelo Broadlink' : '')].filter(Boolean).join(' · '))}</div>
+            <div class="fraco">${h([a.local, a.modelo || (a.ir ? 'Infravermelho' : '')].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h([enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h(situacao(a))}</div></div>
           <div class="linha">
@@ -691,9 +691,9 @@ const Controle = (() => {
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
-      <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho (Broadlink)</summary>
-        <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um Broadlink (RM Mini 3, RM4…) no Wi-Fi de casa, de frente para o aparelho, emite os sinais. Depois de adicionar, ensine as teclas com o controle original.</p>
-        <button class="b" id="irProcurar">Procurar Broadlink na rede</button>
+      <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho</summary>
+        <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (hoje funcionam os da linha Broadlink, como RM Mini 3 e RM4). Depois de adicionar, ensine as teclas com o controle original.</p>
+        <button class="b" id="irProcurar">Procurar emissor na rede</button>
         <div id="irAchados"></div></details>
       `;
   }
@@ -744,11 +744,11 @@ const Controle = (() => {
       try { l = (await api('/api/controle/ir/procurar', 'POST', ip ? { ip } : {})).broadlinks; }
       catch (e) { achados.innerHTML = `<p class="erro">${h(e.message)}</p>`; return; }
       achados.innerHTML = (l.length ? l.map((x, i) => `<label class="ctlEscolha"><input type="radio" name="irB" value="${i}" ${i ? '' : 'checked'}>
-          <span>Broadlink ${h(x.ip)} <span class="fraco">${h(x.mac)}${x.usadoPor ? ' · já usado por ' + h(x.usadoPor) : ''}</span>
+          <span>Emissor ${h(x.ip)} <span class="fraco">Broadlink · ${h(x.mac)}${x.usadoPor ? ' · já usado por ' + h(x.usadoPor) : ''}</span>
           ${x.travado ? '<br><span class="erro">Bloqueado: desligue "Bloquear dispositivo" no app BroadLink</span>' : ''}</span></label>`).join('')
           + `<label class="campo"><span>Nome do aparelho</span><input id="irNome" placeholder="Receptor da Claro"></label><div class="erro" id="irErro"></div><button class="b p" id="irOk">Adicionar</button>`
-        : '<p class="fraco">Nenhum Broadlink respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:</p>')
-        + `<div class="linha"><input id="irIp" placeholder="IP do Broadlink (ex.: 192.168.0.103)" style="flex:1"><button class="b" id="irNoIp">Procurar neste IP</button></div>`;
+        : '<p class="fraco">Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:</p>')
+        + `<div class="linha"><input id="irIp" placeholder="IP do emissor (ex.: 192.168.0.103)" style="flex:1"><button class="b" id="irNoIp">Procurar neste IP</button></div>`;
       achados.querySelector('#irNoIp').onclick = () => procurarIr(achados.querySelector('#irIp').value.trim());
       const ok = achados.querySelector('#irOk');
       if (ok) ok.onclick = async () => {

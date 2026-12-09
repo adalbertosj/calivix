@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.7"
+version: "2.0.8"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto por infravermelho: com um Broadlink (RM Mini 3, RM4…) na rede de casa, o Calivix controla o receptor de TV a cabo e outros aparelhos sem rede. Em Controle › Aparelhos › "Adicionar aparelho por infravermelho", o Calivix procura o Broadlink; depois, com "Ensinar teclas", você toca na tecla do Calivix e aperta a mesma no controle original. Funciona pela rede local, sem a nuvem do fabricante, e reencontra o Broadlink se ele mudar de IP. Calivix Remote: app do Apple Watch com o controle (direcional, superfície de toque, coroa como volume, teclas, teclado, apps e aparelhos), recebendo o acesso do iPhone, e respostas mais rápidas (o servidor mantém a conexão aberta entre um comando e outro).
+  O Calivix Remote (iPhone e iPad) agora também adiciona aparelhos por infravermelho e Android TV pelo IP, igual ao Calivix, e tira os aparelhos adicionados só no controle. A opção passa a se chamar "Adicionar aparelho por infravermelho", sem o nome de um fabricante: o Calivix procura o emissor infravermelho na rede (hoje funcionam os da linha Broadlink).
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

@@ -365,7 +365,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const f = exigir(id);
     try { return await fn(emissor(id)); } catch (e) {
       if (!e.semResposta) throw erro(502, `${f.nome}: ${e.message}`);
-      if (!await reencontrar(id).catch(() => false)) throw erro(502, `${f.nome}: o Broadlink não responde. Ele está ligado na tomada e no Wi-Fi de casa?`);
+      if (!await reencontrar(id).catch(() => false)) throw erro(502, `${f.nome}: o emissor infravermelho não responde. Ele está ligado na tomada e no Wi-Fi de casa?`);
       try { return await fn(emissor(id)); } catch (e2) { throw erro(502, `${f.nome}: ${e2.message}`); }
     }
   }
@@ -391,7 +391,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     try {
       const sinal = await comEmissor(id, (e) => e.aprender(25000, () => cancelado));
       if (cancelado) throw erro(409, 'Cancelado');
-      if (!sinal) throw erro(408, 'Nenhuma tecla chegou ao Broadlink. Aponte o controle original para ele, bem perto, e tente de novo.');
+      if (!sinal) throw erro(408, 'Nenhuma tecla chegou ao emissor infravermelho. Aponte o controle original para ele, bem perto, e tente de novo.');
       (fichas[id].codigos ||= {})[nome] = sinal;
       fichas[id].visto = new Date().toISOString();
       banco.gravar();
@@ -410,8 +410,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const nome = String(b.nome || '').trim();
     if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
     const ip = String(b.ip || '').trim(), mac = String(b.mac || '').trim().toLowerCase();
-    if (!/^[\d.]{7,15}$/.test(ip)) throw erro(400, 'Endereço do Broadlink inválido');
-    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw erro(400, 'MAC do Broadlink inválido');
+    if (!/^[\d.]{7,15}$/.test(ip)) throw erro(400, 'Endereço do emissor infravermelho inválido');
+    if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw erro(400, 'MAC do emissor infravermelho inválido');
     const id = crypto.randomBytes(8).toString('hex');
     // "pareadoEm" já preenchido: para os apps, o aparelho está pronto para usar (não há pareamento)
     fichas[id] = { nome, metodo: 'ir', ip, mac, tipoBroadlink: Number(b.tipo) || 0x2737, local: String(b.local || '').slice(0, 60),

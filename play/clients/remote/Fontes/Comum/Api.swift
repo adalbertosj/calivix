@@ -156,6 +156,13 @@ final class Api {
     func esquecer(_ id: String, _ oculto: Bool) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["oculto": oculto]) }
     func aprender(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/aprender", ["tecla": tecla], espera: 40) }
     func cancelarAprender(_ id: String) async throws { let _: Aparelho = try await chamar("DELETE", "/api/controle/\(id)/aprender") }
+    struct Emissor: Decodable, Identifiable, Hashable { let ip: String; let mac: String; let tipo: Int?; let travado: Bool?; let usadoPor: String?; var id: String { mac } }
+    struct Emissores: Decodable { let broadlinks: [Emissor] }
+    func procurarIr(ip: String? = nil) async throws -> [Emissor] {
+        let r: Emissores = try await chamar("POST", "/api/controle/ir/procurar", ip.map { ["ip": $0] } ?? [:], espera: 30); return r.broadlinks
+    }
+    func adicionar(_ corpo: [String: Any]) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo) }
+    func tirar(_ id: String) async throws { let _: Ok = try await chamar("DELETE", "/api/controle/\(id)") }
     func conectar(_ id: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/conectar") }
     func parear(_ id: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/parear", espera: 30) }
     func codigo(_ id: String, _ c: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/codigo", ["codigo": c], espera: 30) }
