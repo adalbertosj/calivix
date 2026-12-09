@@ -463,8 +463,13 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const f = (fichas[id] ||= {});
     if (b.metodo !== undefined) { if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
     if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
+    if (b.nome !== undefined) { // apelido no controle; numa TV do Calivix, nome vazio volta ao nome da TV
+      const nome = String(b.nome).trim();
+      if (!nome && db.tvs[id]) delete f.nome;
+      else if (!NOME_V.test(nome)) throw erro(400, 'Nome inválido: use até 60 letras, números, espaços, ponto, hífen ou parênteses');
+      else f.nome = nome;
+    }
     if (!db.tvs[id]) {
-      if (b.nome !== undefined) { if (!NOME_V.test(String(b.nome).trim())) throw erro(400, 'Nome inválido'); f.nome = String(b.nome).trim(); }
       if (b.ip !== undefined) { f.ip = String(b.ip).trim(); f.hostV2 = null; emissores.get(id)?.fechar(); emissores.delete(id); }
     }
     banco.gravar(); mudou(id); return publico(id);

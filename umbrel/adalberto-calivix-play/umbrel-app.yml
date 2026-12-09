@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.8"
+version: "2.0.9"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  O Calivix Remote (iPhone e iPad) agora também adiciona aparelhos por infravermelho e Android TV pelo IP, igual ao Calivix, e tira os aparelhos adicionados só no controle. A opção passa a se chamar "Adicionar aparelho por infravermelho", sem o nome de um fabricante: o Calivix procura o emissor infravermelho na rede (hoje funcionam os da linha Broadlink).
+  Renomear aparelhos do controle remoto, inclusive os de infravermelho: no Calivix, em Controle › Aparelhos › Renomear; no Calivix Remote, arrastando o aparelho para a direita (ou tocando e segurando). Numa TV do Calivix o nome novo vale só no controle; deixar vazio volta ao nome da TV.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

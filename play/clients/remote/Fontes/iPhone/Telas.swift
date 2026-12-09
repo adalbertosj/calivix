@@ -487,6 +487,8 @@ struct AparelhosView: View {
     @State private var irNome = ""
     @State private var irIp = ""
     @State private var procurando = false
+    @State private var renomeando: Aparelho?
+    @State private var novoNomeAparelho = ""
 
     var body: some View {
         NavigationStack {
@@ -499,16 +501,18 @@ struct AparelhosView: View {
                 Section {
                     ForEach(m.aparelhos) { a in
                         linha(a, detalhe: [a.local, a.modelo ?? (a.infravermelho ? "Infravermelho" : nil), a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                            .swipeActions(edge: .leading) { Button("Renomear") { renomear(a) }.tint(Cor.acento) }
                             .swipeActions {
                                 if a.tvId == nil { Button("Tirar", role: .destructive) { tirar(a) } }
                                 else { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }
                             }
                             .contextMenu {
+                                Button("Renomear", systemImage: "pencil") { renomear(a) }
                                 if a.tvId == nil { Button("Tirar do controle", systemImage: "trash", role: .destructive) { tirar(a) } }
                                 else { Button("Esquecer", systemImage: "eye.slash", role: .destructive) { m.esquecer(a, true) } }
                             }
                     }
-                } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a esquerda (ou toque e segure) para esquecê-lo: ele some desta lista e a TV continua no Calivix. Os aparelhos adicionados só no controle são tirados.") }
+                } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a direita para trocar o nome, ou para a esquerda para esquecê-lo (ele some desta lista e a TV continua no Calivix; os adicionados só no controle são tirados). Tocar e segurar mostra as mesmas opções.") }
                 if !m.esquecidos.isEmpty {
                     Section("Esquecidos") {
                         ForEach(m.esquecidos) { a in
@@ -575,6 +579,11 @@ struct AparelhosView: View {
                 Button("Confirmar") { confirmar() }
                 Button("Cancelar", role: .cancel) { pareando = nil }
             } message: { Text("Digite o código de 6 caracteres que apareceu na tela da TV.") }
+            .alert("Renomear", isPresented: Binding(get: { renomeando != nil }, set: { if !$0 { renomeando = nil } })) {
+                TextField("Nome", text: $novoNomeAparelho)
+                Button("Salvar") { salvarNome() }
+                Button("Cancelar", role: .cancel) { renomeando = nil }
+            } message: { Text(renomeando?.tvId != nil ? "Nome deste aparelho no controle. Deixe vazio para voltar ao nome da TV no Calivix." : "Nome deste aparelho.") }
             .alert("Não deu certo", isPresented: Binding(get: { erro != nil }, set: { if !$0 { erro = nil } })) { Button("OK") {} } message: { Text(erro ?? "") }
         }
     }
@@ -618,6 +627,17 @@ struct AparelhosView: View {
                 await m.atualizar(); m.usar(m.aparelhos.first { $0.id == a.id } ?? a); fechar()
             } catch { erro = error.localizedDescription }
             ocupado = false
+        }
+    }
+    private func renomear(_ a: Aparelho) { novoNomeAparelho = a.nome; renomeando = a }
+    private func salvarNome() {
+        guard let a = renomeando else { return }
+        renomeando = nil
+        let nome = novoNomeAparelho.trimmingCharacters(in: .whitespaces)
+        guard nome != a.nome else { return }
+        Task {
+            do { try await Api.shared.renomear(a.id, nome); await m.atualizar() }
+            catch { erro = error.localizedDescription }
         }
     }
     private func tirar(_ a: Aparelho) {

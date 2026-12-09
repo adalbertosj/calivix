@@ -162,6 +162,7 @@ final class Api {
         let r: Emissores = try await chamar("POST", "/api/controle/ir/procurar", ip.map { ["ip": $0] } ?? [:], espera: 30); return r.broadlinks
     }
     func adicionar(_ corpo: [String: Any]) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo) }
+    func renomear(_ id: String, _ nome: String) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["nome": nome]) }
     func tirar(_ id: String) async throws { let _: Ok = try await chamar("DELETE", "/api/controle/\(id)") }
     func conectar(_ id: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/conectar") }
     func parear(_ id: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/parear", espera: 30) }

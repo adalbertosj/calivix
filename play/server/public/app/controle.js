@@ -675,7 +675,13 @@ const Controle = (() => {
             ${a.metodo === 'v2' ? `<button class="b" data-parear="${a.id}">${a.pareadoEm ? 'Parear de novo' : 'Parear'}</button>` : ''}
             ${daPlaca && daPlaca.aparelho !== a.id ? `<button class="b" data-placa="${a.id}" title="O aparelho ligado no HDMI da placa ${h(daPlaca.nome)}">Ligado nesta placa</button>` : ''}
             ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV. ADB: pela depuração, para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : ''}
+            <button class="b" data-renomear="${a.id}">Renomear</button>
             ${a.tvId ? `<button class="b x" data-esquecer="${a.id}" title="Some desta lista (a TV continua no Calivix). Dá para mostrar de novo embaixo.">Esquecer</button>` : `<button class="b x" data-tirar="${a.id}">Tirar</button>`}
+          </div>
+          <div class="ctlPareio" id="nome-${a.id}" hidden>
+            <p class="fraco">${a.tvId ? 'Nome deste aparelho no controle (vazio volta ao nome da TV no Calivix):' : 'Nome deste aparelho:'}</p>
+            <div class="linha"><input maxlength="60" value="${h(a.nome)}" style="flex:1"><button class="b p" data-salvarnome="${a.id}">Salvar</button></div>
+            <div class="erro"></div>
           </div>
           <div class="ctlPareio" id="par-${a.id}" hidden>
             <p class="fraco">Digite o código de 6 caracteres que apareceu na tela de ${h(a.nome)}:</p>
@@ -729,6 +735,19 @@ const Controle = (() => {
       const a = C.sit.aparelhos.find((x) => x.id === b.dataset.esquecer);
       if (!confirm(`Esquecer ${a?.nome || 'este aparelho'}? Ele some da lista do controle (a TV continua no Calivix) e dá para mostrar de novo em "Esquecidos".`)) return;
       try { await api('/api/controle/' + a.id, 'PATCH', { oculto: true }); if (C.atual === a.id) C.atual = null; await recarregar(); } catch (e) { aviso(e.message); }
+    });
+    el.querySelectorAll('[data-renomear]').forEach((b) => b.onclick = () => {
+      const caixa = el.querySelector('#nome-' + b.dataset.renomear), inp = caixa.querySelector('input');
+      caixa.hidden = !caixa.hidden; if (!caixa.hidden) { inp.focus(); inp.select(); }
+    });
+    el.querySelectorAll('[data-salvarnome]').forEach((b) => {
+      const id = b.dataset.salvarnome, caixa = el.querySelector('#nome-' + id), inp = caixa.querySelector('input');
+      const ir = async () => {
+        b.disabled = true;
+        try { await api('/api/controle/' + id, 'PATCH', { nome: inp.value }); await recarregar(); }
+        catch (e) { caixa.querySelector('.erro').textContent = e.message; b.disabled = false; }
+      };
+      b.onclick = ir; inp.onkeydown = (e) => { if (e.key === 'Enter') ir(); };
     });
     el.querySelectorAll('[data-lembrar]').forEach((b) => b.onclick = async () => {
       try { await api('/api/controle/' + b.dataset.lembrar, 'PATCH', { oculto: false }); await recarregar(); } catch (e) { aviso(e.message); }
