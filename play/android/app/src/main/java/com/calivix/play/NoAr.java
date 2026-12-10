@@ -99,14 +99,36 @@ public class NoAr extends Activity {
     private void entradaPronta(android.view.Surface entrada) {
         if (isDestroyed() || entrada == null) return;
         if (estavel) { criarPlayer(entrada); carregar(); return; }
-        try {
-            projetor.tamanhoEntrada(virtW, virtH);
-            virtual = getSystemService(android.hardware.display.DisplayManager.class)
-                .createVirtualDisplay("calivix-noar", virtW, virtH, DPI_VIRTUAL, entrada, 0);
-            pagina = new Pagina(this, virtual.getDisplay());
-            pagina.show();
-        } catch (Exception e) { Log.e(TAG, "tela virtual", e); avisar("Não deu para abrir a imagem nesta box."); }
+        entradaVirtual = entrada;
+        projetor.tamanhoEntrada(virtW, virtH, () -> {
+            if (isDestroyed()) return;
+            try {
+                virtual = getSystemService(android.hardware.display.DisplayManager.class)
+                    .createVirtualDisplay("calivix-noar", virtW, virtH, DPI_VIRTUAL, entrada, 0);
+                pagina = new Pagina(this, virtual.getDisplay());
+                pagina.show();
+            } catch (Exception e) { Log.e(TAG, "tela virtual", e); avisar("Não deu para abrir a imagem nesta box."); }
+        });
     }
+    private android.view.Surface entradaVirtual;
+
+    // 2.0.16: vigia da imagem. Se a transmissão está chegando (a página já disse o tamanho) mas nenhum quadro passa
+    // da tela virtual para o Projetor há 3 s, a tela virtual é religada à entrada; se nem assim voltar, a página
+    // é aberta de novo. Antes a imagem podia ficar congelada para sempre depois de uma troca de resolução.
+    private int religadas;
+    private final Runnable vigia = new Runnable() {
+        @Override public void run() {
+            h.postDelayed(this, 2000);
+            if (!aberto || estavel || virtual == null || projetor == null || entradaVirtual == null || imgW == 0) { religadas = 0; return; }
+            long parado = projetor.semQuadroHa();
+            if (parado < 3000) { religadas = 0; return; }
+            religadas++;
+            Log.w(TAG, "imagem parada há " + parado + " ms; religando (" + religadas + ")");
+            projetor.zerarEspera();
+            if (religadas <= 2) { virtual.setSurface(null); virtual.setSurface(entradaVirtual); }
+            else { religadas = 0; imgW = 0; js("window.calivix && calivix.religar()"); }
+        }
+    };
 
     private void carregar() {
         if (estavel) { if (player != null && aberto) tocarHls(); return; }
@@ -395,8 +417,9 @@ public class NoAr extends Activity {
         w &= ~1; hh &= ~1;
         if (virtual == null || (w == virtW && hh == virtH)) return;
         virtW = w; virtH = hh;
-        projetor.tamanhoEntrada(w, hh);
-        virtual.resize(w, hh, DPI_VIRTUAL);
+        final int fw = w, fh = hh;
+        projetor.zerarEspera();
+        projetor.tamanhoEntrada(w, hh, () -> { if (virtual != null && fw == virtW && fh == virtH) { virtual.resize(fw, fh, DPI_VIRTUAL); projetor.zerarEspera(); } });
     }
 
     // ---------- miniatura (picture-in-picture) ----------
@@ -431,6 +454,7 @@ public class NoAr extends Activity {
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(aoMudarTelas, h);
         abrirMonitores();
         mostrarBarra();
+        h.removeCallbacks(vigia); religadas = 0; h.postDelayed(vigia, 2000);
     }
 
     @Override
@@ -444,6 +468,7 @@ public class NoAr extends Activity {
             web.loadUrl("about:blank");
         }
         h.removeCallbacks(tentarDeNovo);
+        h.removeCallbacks(vigia);
         if (player != null) { player.stop(); player.clearMediaItems(); }
         imgW = imgH = 0;
         super.onStop();

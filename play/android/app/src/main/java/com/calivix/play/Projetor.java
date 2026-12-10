@@ -35,7 +35,9 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private static final class Saida { EGLSurface egl; int w, h; }
 
     private final HandlerThread fio = new HandlerThread("projetor");
-    private final Handler h;
+    private final Handler h, principal;
+    // 2.0.16: hora (uptime) do último quadro que chegou pela entrada; o No Ar usa para notar a imagem parada
+    private volatile long ultimoQuadro = android.os.SystemClock.uptimeMillis();
     private final Map<Surface, Saida> saidas = new LinkedHashMap<>();
     private EGLDisplay dpy = EGL14.EGL_NO_DISPLAY;
     private EGLContext ctx = EGL14.EGL_NO_CONTEXT;
@@ -60,6 +62,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     Projetor(Pronto pronto, Handler principal) {
         fio.start();
         h = new Handler(fio.getLooper());
+        this.principal = principal;
         h.post(() -> {
             try {
                 iniciarEgl();
@@ -141,9 +144,24 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     /** Tamanho dos quadros que chegam pela entrada (quando quem desenha nela não decide sozinho, como uma tela virtual). */
-    void tamanhoEntrada(int w, int hh) {
-        h.post(() -> { if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh); });
+    void tamanhoEntrada(int w, int hh) { tamanhoEntrada(w, hh, null); }
+
+    /**
+     * 2.0.16: muda o tamanho da entrada e só depois avisa (depois, no fio principal). Quem desenha na entrada (a tela
+     * virtual do No Ar) deve mudar de tamanho só nessa hora: as duas mudanças ao mesmo tempo, em fios diferentes,
+     * deixavam às vezes a tela virtual sem mandar mais quadros (a imagem congelava quando a resolução baixava).
+     */
+    void tamanhoEntrada(int w, int hh, Runnable depois) {
+        h.post(() -> {
+            if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh);
+            if (depois != null) principal.post(depois);
+        });
     }
+
+    /** Há quanto tempo (ms) não chega um quadro pela entrada. */
+    long semQuadroHa() { return android.os.SystemClock.uptimeMillis() - ultimoQuadro; }
+    /** Recomeça a conta (depois de religar quem desenha na entrada). */
+    void zerarEspera() { ultimoQuadro = android.os.SystemClock.uptimeMillis(); }
 
     void adicionar(Surface s, int w, int hh) {
         h.post(() -> {
@@ -198,6 +216,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             if (st == null) return;
             EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
             st.updateTexImage();
+            ultimoQuadro = android.os.SystemClock.uptimeMillis();
             st.getTransformMatrix(mtx);
             temQuadro = true;
             long agora = System.currentTimeMillis();
