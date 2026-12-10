@@ -58,6 +58,7 @@ public class NoAr extends Activity {
     private View barra;
     private FrameLayout raiz;
     private WebView painel; // controle remoto (Calivix Remote), ao lado da imagem
+    private BotoesNaTela botoes; // botões semitransparentes sobre a imagem
     private android.view.SurfaceView telaPrincipal; // a imagem na tela da box (encolhe para o painel caber ao lado)
     private TextView botaoCtl;
     private Monitor monitor;
@@ -271,7 +272,7 @@ public class NoAr extends Activity {
         raiz.addView(telaPrincipal, new FrameLayout.LayoutParams(-1, -1));
         // um toque na imagem mostra os botões
         View toque = new View(this);
-        toque.setOnClickListener(v -> mostrarBarra());
+        toque.setOnClickListener(v -> { mostrarBarra(); if (botoes != null) botoes.alternar(); });
         raiz.addView(toque, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout topo = new LinearLayout(this);
@@ -328,6 +329,8 @@ public class NoAr extends Activity {
         estado.setBackgroundColor(0xaa000000);
         estado.setVisibility(View.GONE);
         raiz.addView(estado, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        // botões semitransparentes sobre a imagem (as teclas do controle desta placa)
+        botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte));
         setContentView(raiz);
         atualizarBotoes();
     }
@@ -438,6 +441,7 @@ public class NoAr extends Activity {
         try { if (pagina != null) pagina.dismiss(); } catch (Exception ignore) {}
         try { if (web != null) web.destroy(); } catch (Exception ignore) {}
         try { if (painel != null) painel.destroy(); } catch (Exception ignore) {}
+        if (botoes != null) botoes.liberar();
         if (virtual != null) virtual.release();
         if (player != null) player.release();
         if (projetor != null) projetor.liberar();
@@ -463,11 +467,12 @@ public class NoAr extends Activity {
         painel.setBackgroundColor(0xf20b1022);
         painel.setFocusable(true);
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
-        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte));
+        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome));
         js("window.calivix && calivix.rapido(true)");
         botaoCtl.setText("Controle remoto ✓");
         margemBarra(dp(360));
         margemImagem(dp(360));
+        if (botoes != null) botoes.margemDireita(dp(360));
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", true).apply();
     }
     private void fecharControle() {
@@ -479,6 +484,7 @@ public class NoAr extends Activity {
         botaoCtl.setText("Controle remoto");
         margemBarra(0);
         margemImagem(0);
+        if (botoes != null) botoes.margemDireita(0);
         android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
         boolean volta = pr.getBoolean("aovivo.estavelAntes", false);
         pr.edit().putBoolean("aovivo.controle", false).remove("aovivo.manterEstavel").remove("aovivo.estavelAntes").apply();

@@ -28,7 +28,7 @@ faxina(CACHE_HLS);
 const aoVivo = criarAoVivo({ dados: DADOS, db, gravar: banco.gravar });
 // TVs (o antigo app Calivix): dados em <dados>/tvs, com a mesma chave ADB que as TVs já aprovaram
 const tvs = await criarTvs({ dados: process.env.TVS_DIR || path.join(DADOS, 'tvs'), versao: VERSAO });
-const controle = criarControle({ tvs, aoVivo });
+const controle = criarControle({ tvs, aoVivo, db, banco });
 for (const sinal of ['SIGTERM', 'SIGINT']) process.prependListener(sinal, () => tvs.gravarJa());
 
 // ---------- senha e sessões ----------
@@ -314,6 +314,12 @@ async function api(req, res, url) {
     const a = await aoVivo.hls(r[1], r[2]);
     if (a.texto != null) { res.writeHead(200, { 'content-type': a.tipo, 'cache-control': 'no-store' }); return res.end(a.texto); }
     return enviarArquivo(req, res, a.caminho, a.tipo, { 'cache-control': 'private, max-age=60' });
+  }
+  // medidas que a box manda de tempos em tempos (para entender resolução, quadros por segundo e rede no carro)
+  if ((r = /^\/api\/aovivo\/(\w+)\/medidas$/.exec(p)) && m === 'POST') {
+    const b = await corpo(req), n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(Number(v).toFixed(d)) : '-');
+    console.log(`[aovivo] medidas ${r[1]} ${s.nome || 'aparelho'}: nível ${n(b.nivel)} ${n(b.largura)}x${n(b.altura)} ${n(b.fps, 1)} q/s (placa ${n(b.fpsAlvo)}), ida e volta ${n(b.rtt * 1000)} ms (mín ${n(b.rttMin * 1000)}), perda ${n(b.perda * 100, 1)}%, decodificar ${n(b.msQuadro, 1)} ms/quadro, jogados ${n(b.pulados)}, motivo ${String(b.motivo || '-').slice(0, 40)}`);
+    return json(res, 200, { ok: true });
   }
   if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {
     const resposta = await aoVivo.webrtc(r[1], await texto(req), Number(url.searchParams.get('nivel')) || 0);

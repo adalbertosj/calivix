@@ -2,6 +2,7 @@
 // motor das TVs (src/tvs/controle.js), atendidas no mesmo servidor. Aqui só entra o que o No Ar sabe: qual
 // aparelho está ligado no HDMI de cada placa (o app do iPhone controla a que está no ar).
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 
 // Detecção: a imagem da placa e a tela de cada TV, reduzidas a 64×36 em tons de cinza, comparadas pela correlação.
 const W = 64, H = 36;
@@ -36,16 +37,67 @@ function correlacao(a, ma, b, mb) {
 const CAMERA = /webcam|c[aâ]mera|\bcam\b/i;
 const comTempo = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), ms))]);
 
-export function criarControle({ tvs, aoVivo }) {
+export function criarControle({ tvs, aoVivo, db, banco }) {
+  // 2.0.10: controle padrão de cada fonte, escolhido pelo usuário. Vale para as placas do Umbrel (chave = id da
+  // placa) e para as fontes ligadas no próprio aparelho (chave "local:<nome da placa>"). Ganha da detecção.
+  const padroes = (db.controlePadrao ||= {}); // fonte -> { aparelho, nome }
+  const padraoDe = (fonte) => padroes[fonte]?.aparelho || null;
+  const aparelhoPadrao = (fonte) => { const p = padraoDe(fonte); return p && !p.startsWith('super:') ? p : null; }; // só aparelho de verdade
+
+  // 2.0.10: super controles — um controle só, montado pelo usuário, com botões de aparelhos diferentes (TV pelo
+  // Android, receptor pelo infravermelho…) e etiquetas soltas. Mesmo formato do app Feixe: grade de 4 colunas;
+  // botão { id, tipo:'botao', aparelho, tecla, rotulo, icone, cor, x, y, w, h } (x/w inteiros, y em meias linhas,
+  // h 1–2); etiqueta { id, tipo:'etiqueta', texto, x, y } (posição livre, passo 0,05). O botão guarda só o
+  // aparelho e a tecla: quem envia é o motor do controle, como num botão comum.
+  const supers = (db.superControles ||= {});
+  const COLUNAS = 4, NOME_SUPER = /^[^<>]{1,40}$/, TECLA_SUPER = /^[A-Z][A-Z0-9_]{0,19}$/;
+  const erroS = (st, m) => Object.assign(new Error(m), { status: st });
+  const passo = (v, min, max, p) => Math.min(max, Math.max(min, Math.round((Number(v) || 0) / p) * p));
+  function validarItens(itens) {
+    if (itens == null) return [];
+    if (!Array.isArray(itens) || itens.length > 200) throw erroS(400, 'Itens inválidos');
+    const vistos = new Set();
+    return itens.map((x) => {
+      const id = String(x?.id || '');
+      if (!/^[a-z0-9]{1,16}$/.test(id) || vistos.has(id)) throw erroS(400, 'Item inválido');
+      vistos.add(id);
+      if (x.tipo === 'etiqueta') {
+        const texto = String(x.texto || '').trim().slice(0, 40);
+        if (!texto || /[<>]/.test(texto)) throw erroS(400, 'Etiqueta inválida');
+        return { id, tipo: 'etiqueta', texto, x: passo(x.x, 0, COLUNAS - 0.5, 0.05), y: passo(x.y, 0, 80, 0.05) };
+      }
+      if (x.tipo !== 'botao') throw erroS(400, 'Item inválido');
+      const aparelho = String(x.aparelho || ''), tecla = String(x.tecla || '');
+      if (!/^[0-9a-f]{16}$/.test(aparelho) || !TECLA_SUPER.test(tecla)) throw erroS(400, 'Botão sem aparelho ou tecla');
+      const rotulo = String(x.rotulo || '').trim().slice(0, 24), icone = String(x.icone || '').trim().slice(0, 8);
+      if (/[<>]/.test(rotulo + icone)) throw erroS(400, 'Nome de botão inválido');
+      const cor = /^#[0-9a-f]{6}$/i.test(String(x.cor || '')) || x.cor === 'destaque' ? String(x.cor) : '';
+      const w = passo(x.w ?? 1, 1, COLUNAS, 1), h = passo(x.h ?? 1, 1, 2, 0.5);
+      return { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+    });
+  }
+  const listaSupers = () => Object.entries(supers).map(([id, c]) => ({ id, ...c })).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  function salvarSuper(id, b, novo) {
+    const c = novo ? { colunas: COLUNAS, itens: [], ordem: Object.keys(supers).length, criadoEm: new Date().toISOString() } : supers[id];
+    if (!c) throw erroS(404, 'Super controle não encontrado');
+    if (novo || b.nome !== undefined) { const n = String(b.nome || '').trim(); if (!NOME_SUPER.test(n)) throw erroS(400, 'Dê um nome ao super controle'); c.nome = n; }
+    if (b.itens !== undefined) c.itens = validarItens(b.itens);
+    if (b.ordem !== undefined) c.ordem = Number(b.ordem) || 0;
+    supers[id] = c; banco.gravar();
+    return { id, ...c };
+  }
+  const lerCorpo = (req) => new Promise((ok) => { let t = ''; req.on('data', (d) => { t += d; if (t.length > 200000) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(t || '{}')); } catch { ok({}); } }); });
+
   async function noAr() {
     const l = await aoVivo.lista().catch(() => ({ fontes: [] }));
-    return (l.fontes || []).map((f) => ({ placa: f.id, nome: f.nome, nomeOriginal: f.nomeOriginal, aparelho: f.controle || null, assistindo: f.assistindo || 0 }));
+    return (l.fontes || []).map((f) => ({ placa: f.id, nome: f.nome, nomeOriginal: f.nomeOriginal, aparelho: aparelhoPadrao(f.id) || f.controle || null, padrao: padraoDe(f.id), assistindo: f.assistindo || 0 }));
   }
 
   // Qual aparelho está ligado no HDMI da placa: a TV cuja tela mais se parece com a imagem da placa agora.
   // Achou com folga: guarda na placa (vale para todos os apps). Senão fica o que já estava guardado.
   const deteccoes = new Map(); // placa -> { em, p }
   function detectar(placa) {
+    if (aparelhoPadrao(placa)) return Promise.resolve({ aparelho: aparelhoPadrao(placa), detectado: false, padrao: true });
     const ant = deteccoes.get(placa);
     if (ant && Date.now() - ant.em < 60000) return ant.p;
     const p = (async () => {
@@ -115,7 +167,29 @@ export function criarControle({ tvs, aoVivo }) {
   // quando ele vinha false (o Play e o Calivix eram servidores separados).
   async function tratar(req, res, p, sessao) {
     if (p === '/api/controle' && req.method === 'GET') {
-      json(res, 200, { ligado: true, endereco: '', ...tvs.controle.situacao(), noAr: await noAr() });
+      json(res, 200, { ligado: true, endereco: '', ...tvs.controle.situacao(), noAr: await noAr(), padroes, supers: listaSupers() });
+      return true;
+    }
+    if (p === '/api/controle/supers' && req.method === 'GET') { json(res, 200, { supers: listaSupers() }); return true; }
+    const ms = p.match(/^\/api\/controle\/supers(?:\/([0-9a-f]{16}))?$/);
+    if (ms && ['POST', 'PATCH', 'DELETE'].includes(req.method) && (req.method === 'POST') === !ms[1]) {
+      try {
+        if (req.method === 'POST') json(res, 200, salvarSuper(crypto.randomBytes(8).toString('hex'), await lerCorpo(req), true));
+        else if (req.method === 'PATCH') json(res, 200, salvarSuper(ms[1], await lerCorpo(req), false));
+        else { if (!supers[ms[1]]) throw erroS(404, 'Super controle não encontrado'); delete supers[ms[1]]; banco.gravar(); json(res, 200, { ok: true }); }
+      } catch (e) { json(res, e.status || 500, { erro: e.message }); }
+      return true;
+    }
+    // PUT /api/controle/padrao { fonte, nome, aparelho } (aparelho vazio: tira o padrão da fonte)
+    if (p === '/api/controle/padrao' && req.method === 'PUT') {
+      const b = await lerCorpo(req);
+      const fonte = String(b.fonte || '').slice(0, 120), aparelho = String(b.aparelho || '');
+      if (!/^(local:.{1,100}|[\w-]{1,40})$/.test(fonte)) { json(res, 400, { erro: 'Fonte inválida' }); return true; }
+      const existe = aparelho.startsWith('super:') ? !!supers[aparelho.slice(6)] : tvs.controle.situacao().aparelhos.some((a) => a.id === aparelho);
+      if (aparelho && !existe) { json(res, 404, { erro: 'Aparelho não encontrado' }); return true; }
+      if (aparelho) padroes[fonte] = { aparelho, nome: String(b.nome || padroes[fonte]?.nome || '').slice(0, 80) }; else delete padroes[fonte];
+      deteccoes.delete(fonte); banco.gravar();
+      json(res, 200, { padroes });
       return true;
     }
     if (p === '/api/controle/ligar') { json(res, 200, { ligado: true }); return true; }

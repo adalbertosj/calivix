@@ -69,6 +69,7 @@ struct ControleView: View {
     @State private var texto = ""
     @FocusState private var focoTexto: Bool
     @FocusState private var focoTeclado: Bool
+    @State private var verAtalhos = false
     private let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "REWIND", "FORWARD"]
 
     var body: some View {
@@ -76,8 +77,16 @@ struct ControleView: View {
             Cor.fundo.ignoresSafeArea()
             if let s = m.situacao, !s.ligado {
                 aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
+            } else if let s = m.superAtual {
+                SuperView(sup: s)
             } else if let a = m.atual, a.pronto, a.infravermelho {
                 receptor(a)
+                    // teclado do iPad: setas, Enter, números e letras viram as teclas do controle infravermelho
+                    .focusable(m.tecladoAtivo)
+                    .focused($focoTeclado)
+                    .focusEffectDisabled()
+                    .onKeyPress(phases: .down) { k in teclaFisicaIr(k) }
+                    .onAppear { focoTeclado = true }
             } else if let a = m.atual, a.pronto {
                 controle(a).padding(.horizontal, 16).padding(.bottom, 10)
                     // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
@@ -108,14 +117,16 @@ struct ControleView: View {
             Button { escolher = true } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(m.atual?.nome ?? "Escolher aparelho").font(.title3.bold()).lineLimit(1)
+                        Text(m.superAtual?.nome ?? m.atual?.nome ?? "Escolher aparelho").font(.title3.bold()).lineLimit(1)
                         Image(systemName: "chevron.down").font(.footnote.bold()).foregroundStyle(Cor.fraco)
                     }
                     Text(situacao).font(.footnote).foregroundStyle(Cor.fraco).lineLimit(1)
                 }
             }.buttonStyle(.plain)
             Spacer()
-            if let a = m.atual, a.pronto, a.infravermelho {
+            if m.superAtual != nil {
+                EmptyView()
+            } else if let a = m.atual, a.pronto, a.infravermelho {
                 Button { m.ensinando.toggle() } label: {
                     Text(m.ensinando ? "Concluir" : "Ensinar").font(.footnote.bold())
                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -149,6 +160,10 @@ struct ControleView: View {
         .padding(.horizontal, 16).padding(.vertical, 8).background(Cor.fundo)
     }
     private var situacao: String {
+        if let s = m.superAtual {
+            let nomes = Array(Set(s.itens.compactMap { m.aparelho($0.aparelho)?.nome })).sorted()
+            return "Super controle" + (nomes.isEmpty ? "" : " · " + nomes.joined(separator: ", "))
+        }
         var p: [String] = []
         if let pl = m.placaDoAtual { p.append(pl.assistindo > 0 ? "No ar: \(pl.nome)" : "Placa \(pl.nome)") }
         if let e = m.atual?.estado {
@@ -347,6 +362,22 @@ struct ControleView: View {
         }
     }
 
+    /// Atalhos do teclado físico para o controle infravermelho (os mesmos do Calivix no Mac e no Windows).
+    static let atalhosIr: [String: String] = [
+        "+": "VOL_UP", "=": "VOL_UP", "-": "VOL_DOWN", "m": "MUTE", "]": "CH_UP", "[": "CH_DOWN", "g": "GUIDE", "i": "INFO", "n": "MENU",
+        "s": "EXIT", "x": "EXIT", "l": "LAST", "p": "POWER", " ": "PLAY_PAUSE", ",": "REWIND", ".": "FORWARD",
+        "r": "RED", "v": "GREEN", "a": "YELLOW", "z": "BLUE",
+    ]
+    private func teclaFisicaIr(_ k: KeyPress) -> KeyPress.Result {
+        guard m.tecladoAtivo, !k.modifiers.contains(.command), !k.modifiers.contains(.control), !k.modifiers.contains(.option) else { return .ignored }
+        let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
+                                             .return: "OK", .escape: "BACK", .delete: "BACK", .pageUp: "CH_UP", .pageDown: "CH_DOWN", .tab: "MENU"]
+        if let t = mapa[k.key] { m.tecla(t); return .handled }
+        let c = k.characters.lowercased()
+        if c.count == 1, let d = c.first, d.isASCII, d.isNumber { m.tecla("NUM_\(d)"); return .handled }
+        if let t = Self.atalhosIr[c] { m.tecla(t); return .handled }
+        return .ignored
+    }
     private func teclaFisica(_ k: KeyPress) -> KeyPress.Result {
         guard m.tecladoAtivo, !digitando, !k.modifiers.contains(.command), !k.modifiers.contains(.control) else { return .ignored }
         if k.modifiers.contains(.option) {
@@ -407,9 +438,15 @@ struct ControleView: View {
                     teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
                 }
                 HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+                if UIDevice.current.userInterfaceIdiom == .pad || m.tecladoFisico {
+                    // discreto: só interessa a quem tem teclado ligado no iPad
+                    Button { verAtalhos = true } label: { Label("Atalhos do teclado", systemImage: "keyboard").font(.caption) }
+                        .foregroundStyle(Cor.fraco).padding(.top, 4)
+                }
             }
             .padding(.horizontal, 16).padding(.bottom, 16)
         }
+        .sheet(isPresented: $verAtalhos) { AtalhosIrView().presentationDetents([.medium, .large]) }
     }
     static let rotulosIr: [String: String] = {
         var r = ["UP": "Cima", "DOWN": "Baixo", "LEFT": "Esquerda", "RIGHT": "Direita", "OK": "OK", "POWER": "Liga/desliga", "BACK": "Voltar",
@@ -488,6 +525,7 @@ struct AparelhosView: View {
     @State private var irIp = ""
     @State private var procurando = false
     @State private var renomeando: Aparelho?
+    @State private var nomeSuper = ""
     @State private var novoNomeAparelho = ""
 
     var body: some View {
@@ -497,6 +535,17 @@ struct AparelhosView: View {
                     Section("No ar agora") {
                         linha(a, detalhe: "Ligado na placa \(p.nome)")
                     }
+                }
+                if let p = m.noAr {
+                    Section {
+                        Picker("Controle padrão", selection: Binding(get: { p.padrao ?? "" }, set: { novo in definirPadrao(p, novo) })) {
+                            Text("Automático").tag("")
+                            ForEach(m.aparelhos) { a in Text(a.nome).tag(a.id) }
+                            if !m.supers.isEmpty {
+                                Section("Super controles") { ForEach(m.supers) { s in Text(s.nome).tag("super:" + s.id) } }
+                            }
+                        }
+                    } header: { Text("Placa \(p.nome)") } footer: { Text("Ao abrir esta placa, o controle já vem neste aparelho, em todos os apps. Automático: o aparelho detectado na imagem da placa.") }
                 }
                 Section {
                     ForEach(m.aparelhos) { a in
@@ -527,6 +576,23 @@ struct AparelhosView: View {
                         }
                     }
                 }
+                Section {
+                    ForEach(m.supers) { s in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.nome).bold()
+                                Text("\(s.itens.filter(\.botao).count) botões").font(.footnote).foregroundStyle(Cor.fraco)
+                            }
+                            Spacer()
+                            Button("Montar") { m.usarSuper(s, montar: true); fechar() }.buttonStyle(.bordered).font(.footnote)
+                            Button("Usar") { m.usarSuper(s); fechar() }.buttonStyle(.borderedProminent).font(.footnote)
+                        }
+                    }
+                    HStack {
+                        TextField("Nome do super controle (ex.: Sala)", text: $nomeSuper)
+                        Button("Criar") { criarSuper() }.buttonStyle(.bordered).disabled(nomeSuper.trimmingCharacters(in: .whitespaces).isEmpty || ocupado)
+                    }
+                } header: { Text("Super controles") } footer: { Text("Um controle só, com botões de aparelhos diferentes (por exemplo, o volume da TV e os canais do receptor) e etiquetas sobre os grupos de botões.") }
                 Section {
                     DisclosureGroup("Adicionar outro aparelho") {
                         Text("Para Android TV / Google TV que não estão no Calivix. O \"controle pelo celular\" precisa estar ligado nele.").font(.footnote).foregroundStyle(Cor.fraco)
@@ -626,6 +692,20 @@ struct AparelhosView: View {
                 novoNome = ""; novoIp = ""; irNome = ""; achados = nil
                 await m.atualizar(); m.usar(m.aparelhos.first { $0.id == a.id } ?? a); fechar()
             } catch { erro = error.localizedDescription }
+            ocupado = false
+        }
+    }
+    private func definirPadrao(_ p: PlacaNoAr, _ id: String) {
+        Task {
+            do { try await Api.shared.padrao(fonte: p.placa, nome: p.nome, aparelho: id.isEmpty ? nil : id); await m.atualizar(); if !id.isEmpty { m.usar(nil) } }
+            catch { erro = error.localizedDescription }
+        }
+    }
+    private func criarSuper() {
+        ocupado = true
+        Task {
+            do { let s = try await Api.shared.criarSuper(nomeSuper.trimmingCharacters(in: .whitespaces)); nomeSuper = ""; await m.atualizar(); m.usarSuper(s, montar: true); fechar() }
+            catch { erro = error.localizedDescription }
             ocupado = false
         }
     }
@@ -733,6 +813,33 @@ struct SuperficieToque: UIViewRepresentable {
             default:
                 if arrastando { arrastando = false; d.aoBotao("soltar") }
             }
+        }
+    }
+}
+
+
+/// Atalhos do teclado físico (iPad com teclado) para o controle infravermelho: os mesmos do Calivix no Mac e no Windows.
+struct AtalhosIrView: View {
+    @Environment(\.dismiss) private var fechar
+    static let lista: [(String, String)] = [
+        ("Setas, Enter", "Setas, OK"), ("Esc ou Apagar", "Voltar"), ("0 a 9", "Números"), ("] e [ (ou Page Up e Page Down)", "Canal + e −"),
+        ("+ ou =, − e M", "Volume +, Volume − e Mudo"), ("G", "Guia"), ("I", "Info"), ("N ou Tab", "Menu"), ("S ou X", "Sair"), ("L", "Canal anterior"),
+        ("P", "Liga/desliga"), ("Espaço", "Tocar/pausar"), (", e .", "Voltar e avançar o vídeo"), ("R, V, A e Z", "Vermelho, Verde, Amarelo e Azul"),
+    ]
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(Self.lista, id: \.0) { k, v in
+                        HStack(alignment: .top) {
+                            Text(k).font(.system(.callout, design: .monospaced).bold()).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(v).font(.callout).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } footer: { Text("Com o teclado físico ativado, estas teclas vão para o aparelho infravermelho.") }
+            }
+            .navigationTitle("Atalhos do teclado").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { fechar() } } }
         }
     }
 }

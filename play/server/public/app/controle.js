@@ -31,6 +31,14 @@ const Controle = (() => {
   const TECLAS_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Escape: 'BACK', Backspace: 'DEL',
     Home: 'HOME', PageUp: 'CH_UP', PageDown: 'CH_DOWN', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
     MediaPlayPause: 'PLAY_PAUSE', MediaTrackNext: 'NEXT', MediaTrackPrevious: 'PREV', ContextMenu: 'MENU' };
+  // Infravermelho (receptor de TV a cabo…): não há texto, então as letras e os números viram atalhos das teclas.
+  // Os mesmos no Calivix Remote do iPad.
+  const TECLAS_IR_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Escape: 'BACK', Backspace: 'BACK',
+    PageUp: 'CH_UP', PageDown: 'CH_DOWN', Tab: 'MENU', ContextMenu: 'MENU', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
+    MediaPlayPause: 'PLAY_PAUSE', F1: 'RED', F2: 'GREEN', F3: 'YELLOW', F4: 'BLUE',
+    '+': 'VOL_UP', '=': 'VOL_UP', '-': 'VOL_DOWN', m: 'MUTE', ']': 'CH_UP', '[': 'CH_DOWN', g: 'GUIDE', i: 'INFO', n: 'MENU',
+    s: 'EXIT', x: 'EXIT', l: 'LAST', p: 'POWER', ' ': 'PLAY_PAUSE', ',': 'REWIND', '.': 'FORWARD', r: 'RED', v: 'GREEN', a: 'YELLOW', z: 'BLUE',
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), 'NUM_' + n])) };
   const TECLAS_ALT = { KeyH: 'HOME', KeyM: 'MUTE', KeyB: 'BACK', KeyN: 'MENU', ArrowUp: 'VOL_UP', ArrowDown: 'VOL_DOWN', Space: 'PLAY_PAUSE', ArrowLeft: 'REWIND', ArrowRight: 'FORWARD' };
 
   let C = null; // painel aberto: { el, placa, sit, atual, aba, timer, ... }
@@ -72,14 +80,15 @@ const Controle = (() => {
 
   // Escolhe o aparelho: o ligado à placa, senão o último usado, senão o primeiro pareado.
   function escolher() {
-    C.atual = escolhido(C.sit, C.placa, C.atual);
+    C.atual = escolhido(C.sit, C.placa, C.atual, C.fonte);
   }
-  function escolhido(sit, placa, agora) {
+  function escolhido(sit, placa, agora, fonte = placa) {
     const l = visiveis(sit);
+    const padrao = fonte && sit.padroes?.[fonte]?.aparelho; // o controle padrão que o usuário deu a esta fonte
     const daPlaca = placa && (sit.noAr || []).find((x) => x.placa === placa)?.aparelho;
     const ultimo = pref.get('controle.aparelho', null);
     const ok = (id) => id && l.some((a) => a.id === id);
-    return ok(agora) ? agora : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
+    return ok(agora) ? agora : ok(padrao) ? padrao : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
   }
 
   // Descobre sozinho o aparelho ligado na placa aberta: o servidor compara a imagem da placa com a tela de cada
@@ -103,16 +112,24 @@ const Controle = (() => {
     catch (e) { C.erro = e.message; C.sit = C.sit || null; }
     if (!C) return;
     if (C.sit?.ligado) escolher();
+    if (C.sit?.ligado && C.primeira) {
+      // na abertura: o padrão da fonte manda (pode ser um super controle); sem padrão, volta o último super controle usado
+      C.primeira = false;
+      const pd = C.fonte && C.sit.padroes?.[C.fonte]?.aparelho;
+      C.super = pd ? (pd.startsWith('super:') ? pd.slice(6) : null) : pref.get('controle.super', null);
+    }
     desenhar();
   }
 
-  function abrir(player, { placa = null, aoMudar } = {}) {
+  // fonte/nomeFonte: a fonte de vídeo aberta (placa do Umbrel = o id dela; placa deste aparelho = "local:<nome>"),
+  // para o controle padrão dela.
+  function abrir(player, { placa = null, fonte = placa, nomeFonte = '', aoMudar } = {}) {
     if (C) return fechar();
     const el = document.createElement('aside');
     el.className = 'controle';
     player.appendChild(el);
     player.classList.add('comControle');
-    C = { el, player, placa, aoMudar, aba: 'controle', sit: null, atual: null };
+    C = { el, player, placa, fonte, nomeFonte, aoMudar, aba: 'controle', sit: null, atual: null, primeira: true };
     el.innerHTML = '<div class="ctlCarregando fraco">Abrindo o controle…</div>';
     carregar();
     detectar(placa);
@@ -160,7 +177,14 @@ const Controle = (() => {
   async function alvoTeclado() {
     if (C?.sit?.ligado) return atual();
     if (!T.sit || Date.now() - T.quando > 30000) { try { T.sit = await api('/api/controle'); T.quando = Date.now(); } catch { return null; } }
-    const id = escolhido(T.sit, T.placa, null);
+    const id = escolhido(T.sit, T.placa, null, T.fonte);
+    return visiveis(T.sit).find((a) => a.id === id && pronto(a)) || null;
+  }
+  // o aparelho que vai receber o teclado, sem esperar o servidor (null se ainda não sabe)
+  function alvoJa() {
+    if (C?.sit?.ligado) return C.super ? null : atual();
+    if (!T.sit) return null;
+    const id = escolhido(T.sit, T.placa, null, T.fonte);
     return visiveis(T.sit).find((a) => a.id === id && pronto(a)) || null;
   }
   function soltarTexto() {
@@ -169,9 +193,17 @@ const Controle = (() => {
     if (s) alvoTeclado().then((a) => digitar(s, a));
   }
   function aoTeclar(e) {
-    if (!ativo() || !(C || T.placa) || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (!ativo() || !(C || T.fonte) || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.modal')) return;
     let tecla = null, texto = null;
+    const ja = alvoJa();
+    if (ja?.ir && !e.altKey) {
+      tecla = TECLAS_IR_FISICAS[e.key] || TECLAS_IR_FISICAS[e.key.toLowerCase()] || null;
+      if (!tecla) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (C?.sit?.ligado && C.ensinando && atual()?.id === ja.id) return ensinar(tecla); // ensinando: a tecla do teclado ensina a do controle
+      return enviar(tecla, null, ja);
+    }
     if (e.altKey) tecla = TECLAS_ALT[e.code] || null;
     else if (TECLAS_FISICAS[e.key]) tecla = TECLAS_FISICAS[e.key];
     else if (e.key.length === 1) texto = e.key;
@@ -183,7 +215,11 @@ const Controle = (() => {
   }
   document.addEventListener('keydown', aoTeclar, true);
   /** O player do No Ar avisa qual placa está aberta (null ao fechar): o teclado vale mesmo com o painel fechado. */
-  function atalhos(placa) { T.placa = placa; T.sit = null; detectar(placa); }
+  function atalhos(placa, fonte = placa) {
+    T.placa = placa; T.fonte = fonte; T.sit = null; detectar(placa);
+    // já busca a lista: o primeiro toque no teclado precisa saber se o aparelho é infravermelho
+    if (fonte) api('/api/controle').then((s) => { if (T.fonte === fonte) { T.sit = s; T.quando = Date.now(); } }).catch(() => {});
+  }
   function alternarTeclado() {
     T._ativo = !ativo(); pref.set('controle.teclado', T._ativo);
     const b = C?.el.querySelector('[data-teclado]');
@@ -210,7 +246,9 @@ const Controle = (() => {
   function desenhar() {
     if (!C) return;
     const el = C.el;
-    const noControle = C.sit?.ligado && C.aba === 'controle' && pronto(atual());
+    const sup = C.sit?.ligado && C.aba === 'controle' && C.super && (C.sit.supers || []).find((x) => x.id === C.super);
+    if (C.super && C.sit && !sup && (C.sit.supers || []).every((x) => x.id !== C.super)) C.super = null;
+    const noControle = !sup && C.sit?.ligado && C.aba === 'controle' && pronto(atual());
     const receptor = !!(noControle && atual().ir);
     const lados = !!(noControle && !receptor && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
     const botaoDisp = `<button class="icone ctlDispB" data-disp aria-label="Disposição do controle" title="Disposição do controle: ${DISPOSICOES[disposicao()]}">${ic('grade')}</button>`;
@@ -222,24 +260,58 @@ const Controle = (() => {
     let corpo;
     if (!C.sit) corpo = `<div class="vazio"><p>Não deu para abrir o controle.</p><p class="fraco">${h(C.erro || '')}</p><button class="b" data-tentar>Tentar de novo</button></div>`;
     else if (!C.sit.ligado) corpo = telaLigar();
+    else if (sup) corpo = SuperControle.tela(ctxSuper(sup));
     else if (!noControle) corpo = telaAparelhos();
     else corpo = receptor ? telaReceptor(atual()) : telaControle(lados);
     const eraLados = el.classList.contains('lados');
     el.classList.toggle('lados', lados);
     C.player.classList.toggle('ctlLados', lados);
     el.innerHTML = lados ? corpo.replace('<!--topo-->', `<div class="ctlTopo ctlTopoLados">${botaoDisp}<button class="ctlAtivado ${ativo() ? 'on' : ''}" data-teclado title="Teclado físico: com Ativado, as teclas vão para a TV">Teclado</button><button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`)
-      : topo + `<div class="ctlCorpo ${receptor ? 'disp-receptor' : noControle ? 'disp-' + disposicao() : ''}">${corpo}</div>`;
+      : topo + `<div class="ctlCorpo ${sup ? 'disp-super' : receptor ? 'disp-receptor' : noControle ? 'disp-' + disposicao() : ''}">${corpo}</div>`;
     el.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { C.aba = b.dataset.aba; desenhar(); });
     el.querySelector('[data-fechar]').onclick = fechar;
     el.querySelector('[data-teclado]').onclick = alternarTeclado;
     el.querySelector('[data-disp]')?.addEventListener('click', (e) => menuDisposicao(e.currentTarget));
     el.querySelector('[data-tentar]')?.addEventListener('click', carregar);
     if (C.sit && !C.sit.ligado) ligarTelaLigar();
+    else if (sup) SuperControle.ligar(el, ctxSuper(sup));
     else if (C.sit && !noControle) ligarAparelhos();
     else if (C.sit) ligarControle();
+    el.querySelector('[data-atalhos]')?.addEventListener('click', mostrarAtalhos);
     camada(); // o mouse do aparelho sobre a imagem da TV
     if (eraLados !== lados) C.aoMudar?.(true); // a imagem muda de lugar
   }
+  // ---------- super controle (supercontrole.js) ----------
+  function ctxSuper(sup) {
+    const porId = (id) => (C.sit.aparelhos || []).find((a) => a.id === id) || null;
+    return {
+      el: C.el, sup, montando: !!C.montando,
+      aparelho: porId,
+      aparelhos: () => visiveis(C.sit),
+      teclas: () => C.sit.teclas || [],
+      aviso: (m) => aviso(m),
+      redesenhar: desenhar,
+      montar: (sim) => { C.montando = sim; desenhar(); },
+      enviar: (b) => {
+        const a = porId(b.aparelho);
+        if (!a) return aviso('Esse botão é de um aparelho que não existe mais. Toque em Montar para trocar.');
+        if (a.ir && !(a.aprendidas || []).includes(b.tecla)) return aviso(`A tecla “${SuperControle.nomeTecla(b.tecla)}” ainda não foi ensinada a ${a.nome}: ensine no controle dele (aba Aparelhos › Controlar › Ensinar teclas).`, 7000);
+        enviar(b.tecla, null, a);
+      },
+      salvar: async (mud) => {
+        try {
+          const n = await api('/api/controle/supers/' + sup.id, 'PATCH', mud);
+          const i = C.sit.supers.findIndex((x) => x.id === n.id); if (i >= 0) C.sit.supers[i] = n;
+        } catch (e) { aviso(e.message, 6000); await carregar(); return false; }
+        desenhar();
+      },
+      apagar: async () => {
+        try { await api('/api/controle/supers/' + sup.id, 'DELETE'); C.sit.supers = C.sit.supers.filter((x) => x.id !== sup.id); C.super = null; C.montando = false; pref.set('controle.super', null); C.aba = 'aparelhos'; desenhar(); }
+        catch (e) { aviso(e.message); }
+      },
+    };
+  }
+
   function menuDisposicao(botao) {
     document.querySelector('.ctlMenu')?.remove();
     const escolha = pref.get('controle.layout', null);
@@ -394,7 +466,23 @@ const Controle = (() => {
         ${x('LAST', '↺', 'Canal anterior')}${x('NUM_0', '0', 'Número 0')}${x('EXIT', 'Sair', 'Sair')}
       </div>
       <div class="ctlCores">${x('RED', '', 'Vermelho', 'cor vermelho')}${x('GREEN', '', 'Verde', 'cor verde')}${x('YELLOW', '', 'Amarelo', 'cor amarelo')}${x('BLUE', '', 'Azul', 'cor azul')}</div>
-      <div class="ctlGrade">${b('REWIND', 'rew', 'Voltar o vídeo')}${b('PLAY_PAUSE', 'play', 'Play/pausa')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`;
+      <div class="ctlGrade">${b('REWIND', 'rew', 'Voltar o vídeo')}${b('PLAY_PAUSE', 'play', 'Play/pausa')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>
+      <button class="ctlAtalhosB" data-atalhos title="Teclas do teclado do computador ou do iPad para este controle">⌨︎ Atalhos do teclado</button>`;
+  }
+  // Ajuda dos atalhos do teclado físico para o infravermelho (o mesmo mapa de TECLAS_IR_FISICAS; também no Remote do iPad)
+  const AJUDA_ATALHOS_IR = [['Setas, Enter', 'Setas, OK'], ['Esc ou Apagar', 'Voltar'], ['0 a 9', 'Números'], ['] e [ (ou Page Up e Page Down)', 'Canal + e −'],
+    ['+ ou =, − e M', 'Volume +, Volume − e Mudo'], ['G', 'Guia'], ['I', 'Info'], ['N ou Tab', 'Menu'], ['S ou X', 'Sair'], ['L', 'Canal anterior'], ['P', 'Liga/desliga'],
+    ['Espaço', 'Tocar/pausar'], [', e .', 'Voltar e avançar o vídeo'], ['R, V, A e Z (ou F1 a F4)', 'Vermelho, Verde, Amarelo e Azul']];
+  function mostrarAtalhos() {
+    if (!C) return;
+    C.el.querySelector('.ctlAtalhos')?.remove();
+    const d = document.createElement('div');
+    d.className = 'ctlAtalhos';
+    d.innerHTML = `<div class="ctlAtalhosCx"><div class="ctlAtalhosTopo"><b>Atalhos do teclado</b><button class="icone" data-x aria-label="Fechar">${ic('fechar')}</button></div>
+      <p class="fraco">Com o botão <b>Ativado</b> ligado, estas teclas do teclado do computador ou do iPad vão para o aparelho infravermelho, mesmo com o controle fechado.</p>
+      <table>${AJUDA_ATALHOS_IR.map(([k, v]) => `<tr><td><kbd>${h(k)}</kbd></td><td>${h(v)}</td></tr>`).join('')}</table></div>`;
+    d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); };
+    C.el.appendChild(d);
   }
   const ROTULOS_IR = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', POWER: 'Liga/desliga', BACK: 'Voltar', MENU: 'Menu',
     GUIDE: 'Guia', VOL_DOWN: 'Volume −', VOL_UP: 'Volume +', MUTE: 'Mudo', CH_DOWN: 'Canal −', CH_UP: 'Canal +', INFO: 'Info', LAST: 'Canal anterior',
@@ -663,7 +751,14 @@ const Controle = (() => {
   function telaAparelhos() {
     const l = visiveis(C.sit), ocultos = (C.sit.aparelhos || []).filter((a) => a.oculto);
     const daPlaca = C.placa && (C.sit.noAr || []).find((x) => x.placa === C.placa);
-    return `<div class="ctlLista">${l.map((a) => {
+    const padrao = C.fonte && C.sit.padroes?.[C.fonte]?.aparelho;
+    const blocoPadrao = C.fonte ? `<div class="ctlPadrao">
+        <label class="campo"><span>Controle padrão de ${h(C.nomeFonte || 'esta fonte')}</span>
+          <select id="ctlPadrao"><option value="">Automático (o último usado ou o aparelho detectado)</option>
+            ${l.map((a) => `<option value="${a.id}" ${a.id === padrao ? 'selected' : ''}>${h(a.nome)}</option>`).join('')}
+            ${(C.sit.supers || []).length ? `<optgroup label="Super controles">${C.sit.supers.map((x) => `<option value="super:${x.id}" ${'super:' + x.id === padrao ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}</select></label>
+        <p class="fraco">Ao abrir esta fonte, o controle já vem neste aparelho, em todos os apps.</p></div>` : '';
+    return blocoPadrao + `<div class="ctlLista">${l.map((a) => {
         const usar = pronto(a);
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
@@ -692,6 +787,12 @@ const Controle = (() => {
       ${ocultos.length ? `<details class="ctlNovo"><summary>Esquecidos (${ocultos.length})</summary>${ocultos.map((a) => `<div class="ctlItem"><div class="ctlItemT"><b>${h(a.nome)}</b>
           <div class="fraco">${h([a.local, enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div></div>
           <div class="linha"><button class="b" data-lembrar="${a.id}">Mostrar de novo</button></div></div>`).join('')}</details>` : ''}
+      <div class="ctlSupers"><div class="ctlSupersT"><b>Super controles</b> <span class="fraco">um controle com botões de vários aparelhos</span></div>
+        ${(C.sit.supers || []).map((x) => `<div class="ctlItem ${x.id === C.super ? 'on' : ''}"><div class="ctlItemT"><b>${h(x.nome)}</b>
+            <div class="fraco">${x.itens.filter((i) => i.tipo === 'botao').length} botões · ${[...new Set(x.itens.filter((i) => i.tipo === 'botao').map((i) => (C.sit.aparelhos || []).find((a) => a.id === i.aparelho)?.nome).filter(Boolean))].join(', ') || 'nenhum aparelho ainda'}</div></div>
+          <div class="linha"><button class="b p" data-super="${x.id}">Usar</button><button class="b" data-supermontar="${x.id}">Montar</button></div></div>`).join('')}
+        <div class="linha"><input id="superNome" placeholder="Nome do super controle (ex.: Sala)" maxlength="40" style="flex:1"><button class="b" id="superNovo">Criar</button></div>
+      </div>
       <details class="ctlNovo"><summary>Adicionar outro aparelho</summary>
         <p class="fraco">Para Android TV / Google TV que não estão no Calivix. O "controle pelo celular" precisa estar ligado nele.</p>
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
@@ -706,7 +807,18 @@ const Controle = (() => {
   function ligarAparelhos() {
     const el = C.el;
     const recarregar = async () => { await carregar(); };
-    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
+    const usarSuper = (id, montar) => { C.super = id; C.montando = !!montar; C.aba = 'controle'; pref.set('controle.super', id); desenhar(); };
+    el.querySelectorAll('[data-super]').forEach((b) => b.onclick = () => usarSuper(b.dataset.super, false));
+    el.querySelectorAll('[data-supermontar]').forEach((b) => b.onclick = () => usarSuper(b.dataset.supermontar, true));
+    const criarSuper = async () => {
+      const nome = el.querySelector('#superNome').value.trim();
+      if (!nome) return aviso('Dê um nome ao super controle.');
+      try { const n = await api('/api/controle/supers', 'POST', { nome, itens: [] }); (C.sit.supers ||= []).push(n); usarSuper(n.id, true); }
+      catch (e) { aviso(e.message); }
+    };
+    el.querySelector('#superNovo').onclick = criarSuper;
+    el.querySelector('#superNome').onkeydown = (e) => { if (e.key === 'Enter') criarSuper(); };
+    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.super = null; pref.set('controle.super', null); C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
     el.querySelectorAll('[data-parear]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.parear, caixa = el.querySelector('#par-' + id);
       b.disabled = true; b.textContent = 'Pedindo o código…';
@@ -736,6 +848,16 @@ const Controle = (() => {
       if (!confirm(`Esquecer ${a?.nome || 'este aparelho'}? Ele some da lista do controle (a TV continua no Calivix) e dá para mostrar de novo em "Esquecidos".`)) return;
       try { await api('/api/controle/' + a.id, 'PATCH', { oculto: true }); if (C.atual === a.id) C.atual = null; await recarregar(); } catch (e) { aviso(e.message); }
     });
+    const selPadrao = el.querySelector('#ctlPadrao');
+    if (selPadrao) selPadrao.onchange = async () => {
+      try {
+        const r = await api('/api/controle/padrao', 'PUT', { fonte: C.fonte, nome: C.nomeFonte, aparelho: selPadrao.value });
+        C.sit.padroes = r.padroes;
+        if (selPadrao.value.startsWith('super:')) { C.super = selPadrao.value.slice(6); pref.set('controle.super', C.super); }
+        else if (selPadrao.value) { C.atual = selPadrao.value; C.manual = false; C.super = null; }
+        aviso(selPadrao.value ? 'Controle padrão guardado.' : 'Sem controle padrão: volta ao automático.');
+      } catch (e) { aviso(e.message); }
+    };
     el.querySelectorAll('[data-renomear]').forEach((b) => b.onclick = () => {
       const caixa = el.querySelector('#nome-' + b.dataset.renomear), inp = caixa.querySelector('input');
       caixa.hidden = !caixa.hidden; if (!caixa.hidden) { inp.focus(); inp.select(); }
@@ -786,5 +908,16 @@ const Controle = (() => {
     };
   }
 
-  return { abrir, fechar, aberto, atalhos };
+  // botões na tela (botoestela.js): o mesmo aparelho do teclado físico; a tecla vai pela mesma fila
+  async function alvo() { if (C?.sit?.ligado && pronto(atual())) return atual(); return alvoTeclado(); }
+  function teclar(tecla, a) {
+    if (!a) return;
+    vibrar();
+    return naFila(async () => {
+      try { await api(`/api/controle/${a.id}/tecla`, 'POST', { tecla }); marcar(true); }
+      catch (e) { if (C) marcar(false, e.message); aviso(e.message, 6000); }
+    });
+  }
+
+  return { abrir, fechar, aberto, atalhos, alvo, teclar };
 })();

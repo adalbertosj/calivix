@@ -26,7 +26,7 @@ const NoAr = (() => {
   function conectar(video, id, op = {}) {
     let pc = null, antigo = null, fechado = false, tentativas = 0, timerRe = null, vigia = null, prox = null;
     const estado = (m) => op.aoEstado?.(m);
-    const chave = 'noar.nivel.' + id;
+    const chave = 'noar.nivel2.' + id; // (2.0.10: degraus novos; todos começam de novo pelo melhor)
     let niveis = 1; // quantos níveis a placa tem (vem do servidor)
     let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
     let rapido = false; // controle remoto aberto: reserva menor no aparelho, a imagem responde logo aos botões
@@ -144,15 +144,15 @@ const NoAr = (() => {
       // vigia: a imagem tem que andar (o ffmpeg do servidor pode ter parado, ou a placa ficou ocupada);
       // e, com adaptar, a medida da rede
       let ultimo = -1, parado = 0, nunca = 0;
-      let ant = null, ruins = 0, bons = 0, rttMin = Infinity, inicio = Date.now();
+      let ant = null, ruins = 0, bons = 0, rttMin = Infinity, inicio = Date.now(), medidoEm = 0;
       vigia = setInterval(async () => {
         if (p !== pc) return;
-        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0, pulados = 0, decodif = 0;
+        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0, pulados = 0, decodif = 0, largura = 0, altura = 0;
         try {
           const st = await p.getStats();
           let par = null;
           st.forEach((s) => {
-            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; pulados = s.framesDropped || 0; decodif = s.totalDecodeTime || 0; }
+            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; pulados = s.framesDropped || 0; decodif = s.totalDecodeTime || 0; largura = s.frameWidth || 0; altura = s.frameHeight || 0; }
             if (s.type === 'transport' && s.selectedCandidatePairId) par = s.selectedCandidatePairId;
           });
           // ida e volta pelo par de endereços em uso (as verificações do WebRTC passam pela mesma fila do vídeo)
@@ -175,11 +175,18 @@ const NoAr = (() => {
           // decodificar cada quadro, joga quadros fora ou mostra bem menos quadros do que a placa manda
           const dq = novo.quadros - ant.quadros, dPul = Math.max(0, novo.pulados - ant.pulados);
           const msQuadro = dq > 0 ? ((novo.decodif - ant.decodif) * 1000) / dq : 0;
-          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08) || (fps > 0 && fps < fpsAlvo * 0.75);
+          // (2.0.10: poucos quadros por segundo sozinho não conta mais: vinha da rede ou de mostrar a imagem, e
+          // baixar a resolução por isso deixava a imagem pequena por 10 minutos sem ganhar quadros)
+          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
           if (semFolego) esperaSubir = Math.max(esperaSubir, 600000); // não volta logo para a imagem pesada
           const ruim = filaCheia || perda > 0.03 || semFolego;
           const folgado = (rtt == null || rtt < Math.max(0.15, rttMin * 1.6)) && perda < 0.005;
           ruins = ruim ? ruins + 1 : 0;
+          // a cada 30 s (e quando piora), manda as medidas ao servidor, que as guarda no registro dele
+          if (Date.now() - medidoEm > 30000 || (ruins === 1 && Date.now() - medidoEm > 5000)) {
+            medidoEm = Date.now();
+            fetch(`/api/aovivo/${encodeURIComponent(id)}/medidas`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) }, body: JSON.stringify({ nivel, largura, altura, fps, fpsAlvo, rtt, rttMin: Number.isFinite(rttMin) ? rttMin : null, perda, msQuadro, pulados: dPul, motivo: [filaCheia && 'fila', perda > 0.03 && 'perda', semFolego && 'decodificar'].filter(Boolean).join('+') }) }).catch(() => {});
+          }
           bons = folgado ? bons + 1 : 0;
           if (ruins >= 2 && nivel < niveis - 1) { ant = null; return trocar(nivel + 1); }
           if (nivel > 0 && Date.now() > bloqueioSubir && bons * 1500 >= esperaSubir) { ant = null; return trocar(nivel - 1); }

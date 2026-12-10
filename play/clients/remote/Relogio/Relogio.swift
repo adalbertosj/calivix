@@ -65,6 +65,8 @@ struct PrincipalRelogio: View {
             Group {
                 if let s = m.situacao, !s.ligado {
                     aviso("Servidor sem controle remoto", "Atualize o Calivix no Umbrel.")
+                } else if let s = m.superAtual {
+                    SuperRelogio(sup: s)
                 } else if let a = m.atual, a.pronto {
                     VStack(spacing: 4) {
                         controle(a).frame(maxHeight: .infinity)
@@ -82,7 +84,7 @@ struct PrincipalRelogio: View {
                     ScrollView { VStack(spacing: 8) { aviso("Sem conexão", e); Button("Tentar de novo") { Task { await m.atualizar() } } } }
                 } else { ProgressView() }
             }
-            .navigationTitle(m.atual?.nome ?? "Calivix")
+            .navigationTitle(m.superAtual?.nome ?? m.atual?.nome ?? "Calivix")
             .navigationBarTitleDisplayMode(.inline)
             .overlay(alignment: .top) {
                 if let t = m.aviso {
@@ -352,12 +354,30 @@ struct AparelhosRelogio: View {
                     .swipeActions { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }
                 }
             }
+            if !m.supers.isEmpty {
+                Section {
+                    ForEach(m.supers) { s in
+                        Button { m.usarSuper(s); fechar() } label: {
+                            HStack { Text(s.nome).bold().lineLimit(2); if s.id == m.superAtual?.id { Spacer(); Image(systemName: "checkmark").foregroundStyle(Cor.acento) } }
+                        }
+                    }
+                } header: { Text("Super controles") } footer: { Text("Monte no iPhone, no iPad ou no Calivix.") }
+            }
+            if let p = m.noAr {
+                Section {
+                    Picker("Padrão", selection: Binding(get: { p.padrao ?? "" }, set: { novo in definirPadrao(p, novo) })) {
+                        Text("Automático").tag("")
+                        ForEach(m.aparelhos) { a in Text(a.nome).tag(a.id) }
+                        ForEach(m.supers) { s in Text("★ " + s.nome).tag("super:" + s.id) }
+                    }
+                } header: { Text("Placa \(p.nome)") } footer: { Text("O controle que vem ao abrir esta placa.") }
+            }
             if !m.esquecidos.isEmpty {
                 Section("Esquecidos") {
                     ForEach(m.esquecidos) { a in Button("Mostrar \(a.nome)") { m.esquecer(a, false) } }
                 }
             }
-            if m.escolhido != nil {
+            if m.escolhido != nil || m.superEscolhido != nil {
                 Section { Button("Seguir o que está no ar") { m.usar(nil); fechar() } }
             }
             if let erro { Section { Text(erro).font(.footnote).foregroundStyle(Cor.vermelho) } }
@@ -370,6 +390,12 @@ struct AparelhosRelogio: View {
             Section { Button("Sair do servidor", role: .destructive) { m.sair() } }
         }
         .navigationTitle("Aparelhos")
+    }
+    private func definirPadrao(_ p: PlacaNoAr, _ novo: String) {
+        Task {
+            do { try await Api.shared.padrao(fonte: p.placa, nome: p.nome, aparelho: novo); await m.atualizar(); m.usar(nil) }
+            catch { erro = error.localizedDescription }
+        }
     }
     private func detalhe(_ a: Aparelho) -> String {
         var p: [String] = []
@@ -390,6 +416,56 @@ struct AparelhosRelogio: View {
         Task {
             do { _ = try await Api.shared.codigo(id, codigo.uppercased()); pareando = nil; await m.atualizar(); m.usar(m.aparelhos.first { $0.id == id }); fechar() }
             catch { pareando = nil; erro = error.localizedDescription }
+        }
+    }
+}
+
+
+// ---------- super controle ----------
+// A mesma grade de 4 colunas do iPhone, em escala de pulso: botões e etiquetas nos mesmos lugares; a coroa rola.
+// Montar fica no iPhone, no iPad e no Calivix.
+struct SuperRelogio: View {
+    @EnvironmentObject var m: Modelo
+    let sup: SuperControle
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                if sup.itens.isEmpty {
+                    Text("Super controle vazio: monte no iPhone ou no Calivix.").font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
+                } else { grade }
+                NavigationLink { AparelhosRelogio() } label: { Label("Aparelhos", systemImage: "tv").font(.footnote) }
+            }
+        }
+    }
+    private var grade: some View {
+        GeometryReader { g in
+            let col = g.size.width / SuperTabela.colunas, L = Self.linha
+            ZStack(alignment: .topLeading) {
+                ForEach(sup.itens.filter(\.botao)) { b in
+                    botao(b).frame(width: CGFloat(b.w ?? 1) * col - 3, height: CGFloat(b.h ?? 1) * L - 3)
+                        .offset(x: CGFloat(b.x) * col + 1.5, y: CGFloat(b.y) * L + 1.5)
+                }
+                ForEach(sup.itens.filter { !$0.botao }) { e in
+                    Text((e.texto ?? "").uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(Cor.acento).fixedSize()
+                        .offset(x: CGFloat(e.x) * col, y: CGFloat(e.y) * L - 1).allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(height: CGFloat(max(1, SuperTabela.fim(sup.itens))) * Self.linha)
+    }
+    static let linha: CGFloat = 36
+    private func botao(_ b: ItemSuper) -> some View {
+        let a = m.aparelho(b.aparelho)
+        let falta = a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(b.tecla ?? ""))
+        let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
+        let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
+        return BotaoTecla(repete: SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b) }) {
+            Text(texto).font(.system(size: b.icone?.isEmpty == false ? 14 : 10, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
+                .foregroundStyle(destaque ? Color.black : .white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(destaque ? Cor.acento : (cor?.opacity(0.35) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(cor ?? Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 2] : [])))
+                .opacity(falta ? 0.5 : 1)
         }
     }
 }

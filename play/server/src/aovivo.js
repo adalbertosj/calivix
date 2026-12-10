@@ -25,10 +25,13 @@ const PADRAO = { qualidade: 'alta', fps: 30, som: true };
 // celular). Cada degrau é feito a partir da imagem da própria vaga (o go2rtc a entrega pelo RTSP interno), só
 // enquanto alguém assiste a ele; quem assiste à vaga principal não é afetado. Bits em ritmo constante e sem
 // rajadas grandes: numa rede de celular, uma rajada enche a fila e a imagem engasga.
+// 2.0.10: antes de baixar a resolução, a mesma 1080p com menos dados (o que mais incomodava na box era a imagem
+// pequena); e degraus mais generosos em cada altura.
 const DEGRAUS = [
-  { altura: 720, kbps: 1800 },
-  { altura: 480, kbps: 900 },
-  { altura: 360, kbps: 450 },
+  { altura: 1080, kbps: 3500 },
+  { altura: 720, kbps: 2200 },
+  { altura: 540, kbps: 1200 },
+  { altura: 360, kbps: 550 },
 ];
 // O go2rtc só aceita transmissões com ffmpeg escritas no arquivo de configuração dele. Para não reiniciá-lo a cada
 // placa nova ou troca de qualidade, ele tem vagas fixas: cada vaga roda o comando que o servidor deixa em

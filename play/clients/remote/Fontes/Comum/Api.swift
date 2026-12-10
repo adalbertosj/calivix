@@ -30,13 +30,44 @@ struct Aparelho: Codable, Identifiable, Equatable {
     var pronto: Bool { metodo == "adb" || pareadoEm != nil }
 }
 
-struct PlacaNoAr: Codable, Equatable { let placa: String; let nome: String; let aparelho: String?; let assistindo: Int }
+struct PlacaNoAr: Codable, Equatable { let placa: String; let nome: String; let aparelho: String?; var padrao: String?; let assistindo: Int }
 
 struct Situacao: Codable {
     let ligado: Bool
     var endereco: String?
     var aparelhos: [Aparelho]?
     var noAr: [PlacaNoAr]?
+    var teclas: [String]?
+    var supers: [SuperControle]?
+}
+
+/// Super controle (2.0.10): botões de vários aparelhos num controle só, montado pelo usuário. Mesmo formato do
+/// servidor e do app Feixe: grade de 4 colunas; botão (x/w inteiros, y em meias linhas, h 1–2) e etiqueta solta.
+struct SuperControle: Codable, Identifiable, Equatable {
+    let id: String
+    var nome: String
+    var itens: [ItemSuper]
+}
+struct ItemSuper: Codable, Identifiable, Equatable {
+    var id: String
+    var tipo: String            // "botao" ou "etiqueta"
+    var aparelho: String?
+    var tecla: String?
+    var rotulo: String?
+    var icone: String?
+    var cor: String?
+    var texto: String?
+    var x: Double
+    var y: Double
+    var w: Double?
+    var h: Double?
+    var botao: Bool { tipo == "botao" }
+    var json: [String: Any] {
+        var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
+        if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1 }
+        else { d["texto"] = texto ?? "" }
+        return d
+    }
 }
 
 struct ErroApi: LocalizedError { let mensagem: String; let status: Int; var errorDescription: String? { mensagem } }
@@ -163,6 +194,16 @@ final class Api {
     }
     func adicionar(_ corpo: [String: Any]) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo) }
     func renomear(_ id: String, _ nome: String) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["nome": nome]) }
+    /// Controle padrão de uma fonte (placa); vazio tira o padrão.
+    func padrao(fonte: String, nome: String, aparelho: String?) async throws { let _: Ok = try await chamar("PUT", "/api/controle/padrao", ["fonte": fonte, "nome": nome, "aparelho": aparelho ?? ""]) }
+    func criarSuper(_ nome: String) async throws -> SuperControle { try await chamar("POST", "/api/controle/supers", ["nome": nome, "itens": [Any]()]) }
+    func alterarSuper(_ id: String, nome: String? = nil, itens: [ItemSuper]? = nil) async throws -> SuperControle {
+        var c: [String: Any] = [:]
+        if let nome { c["nome"] = nome }
+        if let itens { c["itens"] = itens.map(\.json) }
+        return try await chamar("PATCH", "/api/controle/supers/\(id)", c)
+    }
+    func apagarSuper(_ id: String) async throws { let _: Ok = try await chamar("DELETE", "/api/controle/supers/\(id)") }
     func tirar(_ id: String) async throws { let _: Ok = try await chamar("DELETE", "/api/controle/\(id)") }
     func conectar(_ id: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/conectar") }
     func parear(_ id: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/parear", espera: 30) }

@@ -50,6 +50,43 @@ final class Modelo: ObservableObject {
     }
     var placaDoAtual: PlacaNoAr? { (situacao?.noAr ?? []).first { $0.aparelho == atual?.id } }
 
+    // ---------- super controle ----------
+    /// Super controle escolhido (aba Aparelhos); sem escolha de aparelho, vale o que a placa no ar tem como padrão.
+    @Published var superEscolhido: String? = UserDefaults.standard.string(forKey: "super") {
+        didSet { UserDefaults.standard.set(superEscolhido, forKey: "super") }
+    }
+    @Published var montando = false
+    var supers: [SuperControle] { situacao?.supers ?? [] }
+    var superAtual: SuperControle? {
+        if let s = superEscolhido { return supers.first { $0.id == s } }
+        if escolhido == nil, let p = noAr?.padrao, p.hasPrefix("super:") { return supers.first { $0.id == String(p.dropFirst(6)) } }
+        return nil
+    }
+    func usarSuper(_ s: SuperControle?, montar: Bool = false) { superEscolhido = s?.id; montando = montar && s != nil }
+    func aparelho(_ id: String?) -> Aparelho? { aparelhos.first { $0.id == id } }
+    /// Um botão do super controle: a tecla vai para o aparelho dele
+    func enviar(_ b: ItemSuper) {
+        guard let a = aparelho(b.aparelho), let t = b.tecla else { aviso = "Esse botão é de um aparelho que não existe mais. Toque em Montar para trocar."; return }
+        if a.infravermelho && !(a.aprendidas ?? []).contains(t) { aviso = "A tecla ainda não foi ensinada a \(a.nome): ensine no controle dele (Ensinar)."; return }
+        naFila {
+            do { try await Api.shared.tecla(a.id, t); if self.aviso != nil { self.aviso = nil } }
+            catch { self.aviso = error.localizedDescription }
+        }
+        tocar()
+    }
+    func salvarSuper(_ s: SuperControle, nome: String? = nil, itens: [ItemSuper]? = nil) {
+        // já mostra a mudança; o servidor confirma (ou devolve o erro e a lista volta como estava)
+        if var sit = situacao, let i = sit.supers?.firstIndex(where: { $0.id == s.id }) {
+            if let nome { sit.supers?[i].nome = nome }
+            if let itens { sit.supers?[i].itens = itens }
+            situacao = sit
+        }
+        Task {
+            do { let n = try await Api.shared.alterarSuper(s.id, nome: nome, itens: itens); if var sit = situacao, let i = sit.supers?.firstIndex(where: { $0.id == n.id }) { sit.supers?[i] = n; situacao = sit } }
+            catch { aviso = error.localizedDescription; await atualizar() }
+        }
+    }
+
     func iniciar() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in Task { await self?.atualizar(silencioso: true) } }
@@ -67,6 +104,7 @@ final class Modelo: ObservableObject {
     }
 
     func usar(_ a: Aparelho?) {
+        superEscolhido = nil; montando = false
         ensinando = a?.infravermelho == true && (a?.aprendidas ?? []).isEmpty
         escolhido = a?.id
         if let a { Task { if let n = try? await Api.shared.conectar(a.id) { trocar(n) } } }

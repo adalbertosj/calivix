@@ -351,8 +351,9 @@ const AoVivo = (() => {
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; salvar('mudoAr', V.mudo); botaoSom(); };
     $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
     // controle remoto: a imagem já vem sem reserva no navegador (atraso baixo); rapido() vale para quem adapta
-    const controle = () => Controle.abrir(el, { placa: f.id, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); V?.corte?.ajustar(); } });
+    const controle = () => Controle.abrir(el, { placa: f.id, nomeFonte: f.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); V?.corte?.ajustar(); } });
     Controle.atalhos(f.id); // teclado do computador/iPad vai para a TV (botão Ativado), mesmo com o painel fechado
+    V.botoes = BotoesTela.ligar(el, video, { ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') }); // botões sobre a imagem
     $('#ctlAo', el).onclick = controle;
     if (pref.get('aovivo.controleAberto', false)) controle(); // estava aberto da última vez
     video.ondblclick = () => $('#telaAo', el).click();
@@ -380,6 +381,7 @@ const AoVivo = (() => {
       <div class="barraTopo">
         <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
         <div class="t">${h(cfg.nome)} <span class="fraco" id="modoAtual"></span></div>
+        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
         <button class="pilula" id="somAo">Som</button>
         <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="resAo">Resolução</button>
@@ -396,6 +398,12 @@ const AoVivo = (() => {
     $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.();
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; atualizarBotoes(); };
     $('#resAo', el).onclick = menuResolucao;
+    // controle remoto (2.0.10): a placa deste aparelho também tem o controle padrão dela ("local:<nome>")
+    const controle = () => Controle.abrir(el, { fonte: 'local:' + cfg.nome, nomeFonte: cfg.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.corte?.ajustar(); } });
+    $('#ctlAo', el).onclick = controle;
+    Controle.atalhos(null, 'local:' + cfg.nome); // teclado físico vai para o aparelho desta placa
+    V.botoes = BotoesTela.ligar(el, video, { ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') });
+    if (pref.get('aovivo.controleAberto', false)) controle();
     video.ondblclick = () => $('#telaAo', el).click();
     let quieto;
     const acordar = () => { el.classList.remove('quieto'); clearTimeout(quieto); quieto = setTimeout(() => el.classList.add('quieto'), 3000); };

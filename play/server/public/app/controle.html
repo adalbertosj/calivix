@@ -138,9 +138,10 @@ function aviso(msg, ms = 4000) {
   setTimeout(() => d.remove(), ms);
 }
 </script>
+<script src="supercontrole.js"></script>
 <script src="controle.js"></script>
 <script>
-Controle.abrir(document.getElementById('tela'), { placa: q.get('placa') || null, aoMudar: (on) => { if (!on) try { CalivixBox.fecharControle(); } catch {} } });
+Controle.abrir(document.getElementById('tela'), { placa: q.get('placa') || null, fonte: q.get('fonte') || q.get('placa') || null, nomeFonte: q.get('nome') || '', aoMudar: (on) => { if (!on) try { CalivixBox.fecharControle(); } catch {} } });
 </script>
 </body>
 </html>

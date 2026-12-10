@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.9"
+version: "2.0.10"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,11 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Renomear aparelhos do controle remoto, inclusive os de infravermelho: no Calivix, em Controle › Aparelhos › Renomear; no Calivix Remote, arrastando o aparelho para a direita (ou tocando e segurando). Numa TV do Calivix o nome novo vale só no controle; deixar vazio volta ao nome da TV.
+  Super controle: um controle seu, com botões de aparelhos diferentes (Android e infravermelho), símbolos ou nomes, cores e etiquetas sobre os grupos de botões; monte em Controle › Aparelhos › Super controles (também no Calivix Remote; no relógio, para usar).
+  Controle padrão por placa: ao abrir uma placa (do servidor ou ligada no aparelho), o controle já vem no aparelho escolhido.
+  Botões na tela: um toque na imagem de uma placa mostra botões semitransparentes do controle (setas, OK, Voltar e Menu; no infravermelho, canais, Guia, Sair e números).
+  Atalhos do teclado para os controles infravermelhos (números, canais, guia…), com a lista em “Atalhos do teclado” no fim do controle.
+  Ao vivo com imagem melhor (1080p primeiro, com menos dados antes de baixar a resolução). Box: Calivix Carro 1.9.3 mantém o ajuste do YouTube nas telas extras e volta a ser a tela inicial.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

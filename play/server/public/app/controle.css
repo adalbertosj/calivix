@@ -83,3 +83,95 @@
 .controle .disp-receptor{display:flex;flex-direction:column}
 .controle .ctlEscolha{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
 .controle .ctlEscolha input{width:auto;flex:none;margin-top:3px}.controle .ctlEscolha>span{flex:1}
+/* 2.0.10: controle padrão da fonte aberta */
+.ctlPadrao { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--linha, #26304f); border-radius: 12px; }
+.ctlPadrao select { width: 100%; }
+.ctlPadrao p { margin: 6px 0 0; }
+
+/* 2.0.10: super controle (botões de vários aparelhos num controle só) */
+.controle .ctlSupers{margin:12px 0;padding:10px 12px;border:1px solid var(--linha,#26304f);border-radius:12px}
+.controle .ctlSupersT{margin-bottom:8px}
+.controle .ctlSupers .linha input{min-width:0}
+.controle .super{position:relative;padding-bottom:10px}
+.controle .supBarra{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.controle .supBarra .espaco,.controle .supAcoes .espaco{flex:1}
+.controle .supNome{font-size:16px}
+.controle .supDica,.controle .supVazio{margin:0 0 10px;font-size:13px}
+.controle .supGrade{position:relative;width:100%;touch-action:manipulation}
+.controle .super.montando .supGrade{touch-action:none}
+.controle .supLinhas{position:absolute;inset:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(to right,var(--linha,#26304f) 1px,transparent 1px),linear-gradient(to bottom,var(--linha,#26304f) 1px,transparent 1px)}
+.controle .supB{position:absolute;margin:3px;display:flex;align-items:center;justify-content:center;padding:0 6px;border-radius:14px;
+  background:#1b2242;border:1px solid var(--linha,#26304f);color:#fff;font:600 14px/1.1 inherit;text-align:center;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer;transition:transform .06s,background .1s}
+.controle .supB.simbolo{font-size:19px}
+.controle .supB.destaque{background:var(--acento);border-color:var(--acento);color:#1a1205}
+.controle .supB.comCor{background:color-mix(in srgb,var(--c) 30%,#1b2242);border-color:var(--c)}
+.controle .supB.falta{opacity:.5;border-style:dashed}
+.controle .supB.apertado{transform:scale(.93);background:#26304f}
+.controle .supB.destaque.apertado{background:#d68a06}
+.controle .super.montando .supB,.controle .super.montando .supEtiqueta{cursor:grab;outline:1px dashed #94a3b855;outline-offset:2px}
+.controle .arrastando{opacity:.85;z-index:3;cursor:grabbing}
+.controle .supEtiqueta{position:absolute;padding:1px 6px;margin-top:-2px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--acento);white-space:nowrap;-webkit-user-select:none;user-select:none;z-index:2}
+.controle .supJanela{position:absolute;inset:0;z-index:20;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
+.controle .supCaixa{width:100%;max-width:420px;max-height:calc(100% - 4px);overflow:auto;background:#141a33;border:1px solid var(--linha,#26304f);border-radius:16px;padding:14px}
+.controle .supCaixa h3{margin:0 0 10px;font-size:16px}
+.controle .supCaixa select,.controle .supCaixa input{width:100%}
+.controle .supRotulo{margin:10px 0 6px;font-size:13px;color:var(--fraco,#94a3b8)}
+.controle .supTeclas{display:flex;flex-wrap:wrap;gap:5px;max-height:150px;overflow:auto}
+.controle .supTeclas button,.controle .supSimbolos button,.controle .ficha,.controle .supCor{border:1px solid var(--linha,#26304f);background:#1b2242;color:#fff;border-radius:10px;padding:5px 8px;font:inherit;font-size:13px;cursor:pointer}
+.controle .supTeclas button.falta{border-style:dashed;opacity:.7}
+.controle .supSimbolos{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:5px;max-height:140px;overflow:auto;margin:6px 0}
+.controle .supSimbolos button{font-size:16px;padding:6px 0}
+.controle .sel{border-color:var(--acento)!important;background:#f59e0b2e!important;color:var(--acento)!important}
+.controle .supLinha{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0;font-size:13px}
+.controle .supLinha>span{color:var(--fraco,#94a3b8);min-width:52px}
+.controle .supCor{width:30px;height:30px;padding:0;font-size:12px}
+.controle .supPrevia{display:flex;justify-content:center;margin:12px 0 4px}
+.controle .supPrevia .supB{margin:0}
+.controle .supAcoes{display:flex;gap:6px;margin-top:12px;align-items:center}
+
+/* 2.0.10: botões na tela, sobre a imagem da placa (aparecem com um toque e somem sozinhos) */
+.btTela{position:absolute;z-index:1;pointer-events:auto;display:grid;align-items:center;padding:14px 18px;box-sizing:border-box;
+  grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;grid-template-areas:"nome nome nome" "lado num cruz" "baixo baixo baixo";
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;animation:btEntra .15s ease-out}
+@keyframes btEntra{from{opacity:0}to{opacity:1}}
+.btTela .btNome{grid-area:nome;justify-self:center;font-size:12px;font-weight:600;color:#fffc;background:#0006;padding:3px 10px;border-radius:99px;text-shadow:0 1px 2px #000}
+.btTela .btColuna{grid-area:lado;display:flex;flex-direction:column;gap:14px}
+.btTela .btLinha{grid-area:baixo;display:flex;justify-content:center;gap:12px}
+.btTela .btCruz{grid-area:cruz;display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:6px;
+  grid-template-areas:". cima ." "esq ok dir" ". baixo ."}
+.btTela .btCima{grid-area:cima}.btTela .btEsq{grid-area:esq}.btTela .btOk{grid-area:ok}.btTela .btDir{grid-area:dir}.btTela .btBaixo{grid-area:baixo}
+.btTela .btNumeros{grid-area:num;justify-self:center;display:grid;grid-template-columns:repeat(3,52px);gap:8px}
+.btTela .btB{width:58px;height:58px;border-radius:50%;border:1.5px solid #ffffff55;background:#0000004d;color:#fff;display:flex;align-items:center;justify-content:center;
+  font:700 16px/1 inherit;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 2px 10px #0005;transition:transform .06s,background .1s;padding:0}
+.btTela .btB svg{width:26px;height:26px}
+.btTela .btOk{background:#f59e0b55;border-color:#f59e0bbb}
+.btTela .btNumeros .btB{width:52px;height:52px;font-size:19px}
+.btTela .btLargo{width:auto;min-width:72px;padding:0 16px;border-radius:99px;height:44px;font-size:14px}
+.btTela .btB.on{background:#f59e0b55;border-color:#f59e0b}
+.btTela .btB.apertado{transform:scale(.9);background:#ffffff40}
+@media (hover:hover){.btTela .btB:hover{background:#ffffff26}}
+/* telas pequenas (iPhone, imagem encolhida pelo painel) */
+@media (max-width:640px),(max-height:420px){
+  .btTela{padding:8px 10px}
+  .btTela .btCruz{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:4px}
+  .btTela .btB{width:46px;height:46px;font-size:14px}
+  .btTela .btB svg{width:22px;height:22px}
+  .btTela .btNumeros{grid-template-columns:repeat(3,40px);gap:5px}
+  .btTela .btNumeros .btB{width:40px;height:40px;font-size:16px}
+  .btTela .btLargo{height:36px;min-width:58px;padding:0 12px}
+  .btTela .btColuna{gap:8px}
+}
+
+/* 2.0.10: atalhos do teclado para o infravermelho (discreto, no fim do controle do receptor) */
+.controle .ctlAtalhosB{align-self:center;background:none;border:0;color:var(--fraco);font-size:12px;opacity:.7;padding:6px 10px;margin-top:2px}
+.controle .ctlAtalhosB:hover{opacity:1;text-decoration:underline}
+.controle .ctlAtalhos{position:absolute;inset:0;z-index:5;background:#05081499;display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow:auto}
+.controle .ctlAtalhosCx{background:var(--cartao);border:1px solid var(--linha);border-radius:14px;padding:12px 14px;width:100%;max-width:420px;box-shadow:0 10px 30px #0008}
+.controle .ctlAtalhosTopo{display:flex;align-items:center;justify-content:space-between}
+.controle .ctlAtalhos p{margin:4px 0 10px;font-size:12.5px}
+.controle .ctlAtalhos table{width:100%;border-collapse:collapse;font-size:13px}
+.controle .ctlAtalhos td{padding:5px 4px;border-top:1px solid var(--linha);vertical-align:top}
+.controle .ctlAtalhos kbd{font:600 12px/1.4 ui-monospace,Menlo,monospace;background:var(--cartao2);border:1px solid var(--linha);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:normal}

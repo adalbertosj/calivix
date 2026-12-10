@@ -27,6 +27,28 @@ public class Depuracao extends BroadcastReceiver {
         ligar(c);
         agendar(c);
         Tela169.conferir(c);
+        // 1.9.3: a partida não depende mais de a tela inicial ser o Calivix Carro. Se o Android voltou para a de
+        // fábrica, o Calivix Carro abre por cima uma vez (a janela flutuante permite abrir telas a partir daqui) e o
+        // espelho dos monitores liga do mesmo jeito; antes, sem a tela inicial, o YouTube ficava sem o ajuste.
+        final Context app = c.getApplicationContext();
+        final boolean partida = !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction());
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (partida && !ehTelaInicial(app)) {
+                Log.w(TAG, "a tela inicial não é o Calivix Carro: abrindo por cima");
+                try { app.startActivity(new Intent(app, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception e) { Log.w(TAG, "não abri o Calivix Carro", e); }
+            }
+            Inicio.ligarEspelho(app);
+        }, partida ? 3000 : 500);
+    }
+
+    /** O Calivix Carro é a tela inicial padrão? */
+    static boolean ehTelaInicial(Context c) {
+        try {
+            android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            return r != null && r.activityInfo != null && c.getPackageName().equals(r.activityInfo.packageName);
+        } catch (Exception e) { return true; }
     }
 
     static boolean podeLigar(Context c) {

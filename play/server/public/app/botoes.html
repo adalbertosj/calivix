@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Botões na tela · Calivix</title>
+<!-- Botões na tela da box (2.0.10): uma camada transparente sobre a imagem nativa (No Ar e Na Mão).
+     ?t=<token>&placa=<id> ou &fonte=local:<nome>. A box mostra a camada com um toque na imagem
+     (CalivixBotoes.mostrar()) e a esconde quando a página avisa CalivixBox.escondeu(). -->
+<style>
+html,body{margin:0;height:100%;background:transparent;color:#e2e8f0;font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+#tela{position:absolute;inset:0}
+.aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b2242f2;border:1px solid #26304f;border-radius:12px;padding:10px 16px;z-index:40;max-width:92vw}
+</style>
+<link rel="stylesheet" href="controle.css">
+</head>
+<body>
+<div id="tela"></div>
+<script>
+'use strict';
+const q = new URLSearchParams(location.search);
+const TOKEN = q.get('t') || '';
+const $ = (s, el = document) => el.querySelector(s);
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pref = {
+  get(k, d) { try { const v = localStorage.getItem('play.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('play.' + k, JSON.stringify(v)); } catch {} },
+};
+async function api(caminho, metodo = 'GET', corpo) {
+  const r = await fetch(caminho, { method: metodo, headers: { authorization: 'Bearer ' + TOKEN, ...(corpo ? { 'content-type': 'application/json' } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || `Falhou (${r.status})`);
+  return j;
+}
+function aviso(msg, ms = 4000) {
+  document.querySelectorAll('.aviso').forEach((e) => e.remove());
+  const d = document.createElement('div'); d.className = 'aviso'; d.textContent = msg; document.body.appendChild(d);
+  setTimeout(() => d.remove(), ms);
+}
+</script>
+<script src="supercontrole.js"></script>
+<script src="controle.js"></script>
+<script src="botoestela.js"></script>
+<script>
+const placa = q.get('placa') || null;
+Controle.atalhos(placa, q.get('fonte') || placa);
+const box = () => { try { return CalivixBox; } catch { return null; } };
+const CalivixBotoes = BotoesTela.ligar(document.getElementById('tela'), null, {
+  aoEsconder: () => box()?.escondeu(),
+  semControle: () => box()?.semControle(),
+});
+</script>
+</body>
+</html>

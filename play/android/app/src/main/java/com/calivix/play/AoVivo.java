@@ -61,6 +61,12 @@ public class AoVivo extends Activity {
     private boolean somLigado = true;
     private View barra;
     private boolean aberto;
+    // 2.0.10: controle remoto ao lado da imagem, como no No Ar (com o controle padrão desta placa)
+    private FrameLayout raiz;
+    private android.webkit.WebView painel;
+    private TextView botaoCtl;
+    private String nomePlaca = "";
+    private BotoesNaTela botoes;
 
     // quadro mais novo esperando decodificação
     private final Object trava = new Object();
@@ -88,6 +94,46 @@ public class AoVivo extends Activity {
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
+    private void abrirControle() {
+        if (painel != null || raiz == null) return;
+        painel = NoAr.criarWeb(this, new PonteControle());
+        painel.setBackgroundColor(0xf20b1022);
+        painel.setFocusable(true);
+        raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
+        String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
+        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + android.net.Uri.encode(Ajustes.token(this))
+                + "&fonte=" + android.net.Uri.encode("local:" + n) + "&nome=" + android.net.Uri.encode(n));
+        botaoCtl.setText("Controle remoto ✓");
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
+        lp.rightMargin = dp(360); barra.setLayoutParams(lp);
+        if (botoes != null) botoes.margemDireita(dp(360));
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", true).apply();
+    }
+    private void fecharControle() {
+        if (painel == null) return;
+        raiz.removeView(painel);
+        try { painel.destroy(); } catch (Exception ignore) {}
+        painel = null;
+        botaoCtl.setText("Controle remoto");
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
+        lp.rightMargin = 0; barra.setLayoutParams(lp);
+        if (botoes != null) botoes.margemDireita(0);
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", false).apply();
+    }
+    /** Botões semitransparentes sobre a imagem (as teclas do controle desta placa); criados no primeiro toque,
+     *  quando o nome da placa já é conhecido. */
+    private void alternarBotoes() {
+        if (botoes == null) {
+            String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
+            botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + android.net.Uri.encode(Ajustes.token(this)) + "&fonte=" + android.net.Uri.encode("local:" + n));
+            if (painel != null) botoes.margemDireita(dp(360));
+        }
+        botoes.alternar();
+    }
+    private final class PonteControle {
+        @android.webkit.JavascriptInterface public void fecharControle() { h.post(AoVivo.this::fecharControle); }
+    }
+
     private TextView pilula(String t) {
         TextView v = new TextView(this);
         v.setText(t);
@@ -100,7 +146,7 @@ public class AoVivo extends Activity {
     }
 
     private void montarTela() {
-        FrameLayout raiz = new FrameLayout(this);
+        raiz = new FrameLayout(this);
         raiz.setBackgroundColor(Color.BLACK);
         SurfaceView sv = new SurfaceView(this);
         raiz.addView(sv, new FrameLayout.LayoutParams(-1, -1));
@@ -109,7 +155,7 @@ public class AoVivo extends Activity {
             @Override public void surfaceChanged(SurfaceHolder s, int f, int w, int hh) { usarJanela(0, s.getSurface(), w, hh); }
             @Override public void surfaceDestroyed(SurfaceHolder s) { usarJanela(0, null, 0, 0); }
         });
-        sv.setOnClickListener(v -> mostrarBarra());
+        sv.setOnClickListener(v -> { mostrarBarra(); alternarBotoes(); });
 
         LinearLayout topo = new LinearLayout(this);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -137,6 +183,11 @@ public class AoVivo extends Activity {
         LinearLayout.LayoutParams lpMon = new LinearLayout.LayoutParams(-2, -2);
         lpMon.rightMargin = dp(8);
         topo.addView(botaoMon, lpMon);
+        botaoCtl = pilula("Controle remoto");
+        botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
+        LinearLayout.LayoutParams lpCtl = new LinearLayout.LayoutParams(-2, -2);
+        lpCtl.rightMargin = dp(8);
+        topo.addView(botaoCtl, lpCtl);
         botaoRes = pilula("Resolução");
         botaoRes.setOnClickListener(v -> menuResolucao());
         topo.addView(botaoRes);
@@ -156,6 +207,7 @@ public class AoVivo extends Activity {
         estado.setPadding(dp(18), dp(12), dp(18), dp(12));
         estado.setBackgroundColor(0xaa000000);
         raiz.addView(estado, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
         setContentView(raiz);
     }
 
@@ -199,6 +251,7 @@ public class AoVivo extends Activity {
     }
 
     /** Home com a placa aberta: vai para a miniatura, como no YouTube. */
+    @Override protected void onDestroy() { if (botoes != null) botoes.liberar(); super.onDestroy(); }
     @Override protected void onUserLeaveHint() { super.onUserLeaveHint(); if (uvc != null) Miniatura.entrar(this, 0, 0); }
 
     /** Aberto de novo pela miniatura, sem a lista por baixo: voltar leva ao catálogo em vez de fechar o app. */
@@ -244,6 +297,8 @@ public class AoVivo extends Activity {
         if (d == null) d = Uvc.procurar(um);
         if (d == null) { titulo.setText("Na Mão"); avisar("Ligue a placa de captura no USB da box."); mostrarBarra(); return; }
         titulo.setText(Uvc.nomeLocal(this, d));
+        nomePlaca = Uvc.nomeLocal(this, d);
+        if (getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.controle", false) && painel == null) abrirControle();
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             avisar("Permita o uso da câmera na mensagem do Android: é assim que ele chama a placa de captura.");
             requestPermissions(new String[] { android.Manifest.permission.CAMERA }, 1);
