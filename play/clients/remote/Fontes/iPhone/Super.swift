@@ -3,6 +3,9 @@
 // Montar: acrescentar, arrastar (botões se encaixam na grade de 4 colunas, sem cobrir outro botão; etiquetas
 // ficam onde forem soltas) e tocar para editar. Fundo: um plano ou o desenho de um controle remoto (2.0.11).
 //
+// Trackpad (2.0.13): como o do Apple Remote — deslizar manda setas, tocar no meio manda OK e tocar no anel manda a
+// seta daquele lado (segurando, repete). Serve a aparelhos Android e de infravermelho.
+//
 // Arrasto (2.0.11): o gesto mede no espaço da grade (não no do próprio item, que se move e fazia tremer) e já no
 // primeiro toque num item a rolagem da tela para, para ela não roubar o gesto (as etiquetas não saíam do lugar).
 import SwiftUI
@@ -27,14 +30,17 @@ struct SuperView: View {
             barra
             if m.montando { Text("Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
             if sup.itens.isEmpty {
-                Text(m.montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla." : "Super controle vazio: toque em Montar.")
+                Text(m.montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”." : "Super controle vazio: toque em Montar.")
                     .font(.footnote).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
             }
             ScrollView { corpo.padding(.bottom, 12) }
                 .scrollDisabled(segurando)
         }
         .padding(.horizontal, 16)
-        .sheet(item: $editando) { b in EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]) }
+        .sheet(item: $editando) { b in
+            if b.trackpad { EditorTrackpad(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.medium, .large]) }
+            else { EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]) }
+        }
         .alert(etiqueta.map { e in sup.itens.contains { $0.id == e.id } ? "Etiqueta" : "Nova etiqueta" } ?? "", isPresented: Binding(get: { etiqueta != nil }, set: { if !$0 { etiqueta = nil } })) {
             TextField("Ex.: TV da Sala, Claro TV", text: $textoEtiqueta)
             Button("Salvar") { salvarEtiqueta() }
@@ -58,6 +64,8 @@ struct SuperView: View {
             if m.montando {
                 Button("＋ Botão") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "botao", aparelho: m.aparelhos.first?.id, tecla: nil, x: 0, y: 0, w: 1, h: 1) }
                     .buttonStyle(.borderedProminent).disabled(m.aparelhos.isEmpty)
+                Button("＋ Trackpad") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "trackpad", aparelho: m.aparelhos.first?.id, x: 0, y: 0, w: 3, h: 3) }
+                    .buttonStyle(.bordered).disabled(m.aparelhos.isEmpty)
                 Button("＋ Etiqueta") { textoEtiqueta = ""; etiqueta = ItemSuper(id: SuperTabela.novoId(), tipo: "etiqueta", x: 0, y: SuperTabela.fim(sup.itens)) }.buttonStyle(.bordered)
                 Spacer()
                 Menu {
@@ -110,13 +118,21 @@ struct SuperView: View {
                     }.stroke(Cor.linha.opacity(0.5), lineWidth: 0.5)
                 }
                 // onde o botão arrastado vai se encaixar (vermelho: já tem outro botão lá)
-                if let a = arrasto, let b = sup.itens.first(where: { $0.id == a.id && $0.botao }) {
+                if let a = arrasto, let b = sup.itens.first(where: { $0.id == a.id && $0.temArea }) {
                     let n = encaixe(b, a.d, col: col), ruim = SuperTabela.sobrepoe(sup.itens, n)
                     RoundedRectangle(cornerRadius: 14).fill((ruim ? Color.red : Cor.acento).opacity(0.12))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(ruim ? Color.red : Cor.acento, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
                         .frame(width: CGFloat(n.w ?? 1) * col - 6, height: CGFloat(n.h ?? 1) * L - 6)
                         .offset(x: CGFloat(n.x) * col + 3, y: CGFloat(n.y) * L + 3)
                         .allowsHitTesting(false)
+                }
+                ForEach(sup.itens.filter(\.trackpad)) { t in
+                    let d = arrasto?.id == t.id ? arrasto!.d : .zero
+                    trackpad(t, col: col).frame(width: CGFloat(t.w ?? 3) * col - 6, height: CGFloat(t.h ?? 3) * L - 6)
+                        .scaleEffect(arrasto?.id == t.id ? 1.03 : 1)
+                        .shadow(color: .black.opacity(arrasto?.id == t.id ? 0.5 : 0), radius: 8, y: 4)
+                        .offset(x: CGFloat(t.x) * col + 3 + d.width, y: CGFloat(t.y) * L + 3 + d.height)
+                        .zIndex(arrasto?.id == t.id ? 5 : 0)
                 }
                 ForEach(sup.itens.filter(\.botao)) { b in
                     let d = arrasto?.id == b.id ? arrasto!.d : .zero
@@ -126,7 +142,7 @@ struct SuperView: View {
                         .offset(x: CGFloat(b.x) * col + 3 + d.width, y: CGFloat(b.y) * L + 3 + d.height)
                         .zIndex(arrasto?.id == b.id ? 5 : 0)
                 }
-                ForEach(sup.itens.filter { !$0.botao }) { e in
+                ForEach(sup.itens.filter { $0.tipo == "etiqueta" }) { e in
                     let d = arrasto?.id == e.id ? arrasto!.d : .zero
                     rotulo(e)
                         .modifier(Montagem(ativo: m.montando, segurando: $segurando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
@@ -156,6 +172,20 @@ struct SuperView: View {
         } else {
             BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) { face }
                 .accessibilityLabel(b.lista.map { "\(m.aparelho($0.aparelho)?.nome ?? "") \(SuperTabela.nome($0.tecla))" }.joined(separator: ", "))
+        }
+    }
+    @ViewBuilder private func trackpad(_ t: ItemSuper, col: CGFloat) -> some View {
+        let a = m.aparelho(t.aparelho)
+        let faltam = a?.infravermelho == true ? SuperTabela.setasTrackpad.filter { !(a?.aprendidas ?? []).contains($0) } : []
+        if m.montando {
+            TrackpadView(nome: a?.nome ?? "?", falta: a == nil || !faltam.isEmpty, ativo: false) { _ in }
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
+                .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (t.id, $0) }, aoSoltar: { soltarBotao(t, $0, col: col) }, aoTocar: { novoBotao = false; editando = t }))
+        } else {
+            TrackpadView(nome: a?.nome ?? "?", falta: a == nil || !faltam.isEmpty, ativo: true, aoSegurar: { segurando = $0 }) { tecla in
+                m.enviar(ItemSuper(id: t.id, tipo: "botao", aparelho: t.aparelho, tecla: tecla, x: 0, y: 0), em: sup)
+            }
+            .accessibilityLabel("Trackpad de \(a?.nome ?? "aparelho")")
         }
     }
     private func rotulo(_ e: ItemSuper) -> some View {
@@ -195,6 +225,55 @@ struct SuperView: View {
         e.texto = t
         let existe = sup.itens.contains { $0.id == e.id }
         m.salvarSuper(sup, itens: existe ? sup.itens.map { $0.id == e.id ? e : $0 } : sup.itens + [e])
+    }
+}
+
+/// Acrescentar ou editar um trackpad: o aparelho e o tamanho na grade.
+struct EditorTrackpad: View {
+    @EnvironmentObject var m: Modelo
+    @Environment(\.dismiss) private var fechar
+    let sup: SuperControle
+    @State var item: ItemSuper
+    let novo: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Aparelho", selection: Binding(get: { item.aparelho ?? "" }, set: { item.aparelho = $0 })) {
+                        ForEach(m.aparelhos) { a in Text(a.nome + (a.infravermelho ? " (infravermelho)" : "")).tag(a.id) }
+                    }
+                } footer: {
+                    let a = m.aparelho(item.aparelho)
+                    let faltam = a?.infravermelho == true ? SuperTabela.setasTrackpad.filter { !(a?.aprendidas ?? []).contains($0) } : []
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Como o do Apple Remote: deslize para mover a seleção (uma seta a cada pedacinho), toque no meio para OK e na borda para a seta daquele lado (segurando, repete).")
+                        if let a, !faltam.isEmpty { Text("Falta ensinar a \(a.nome): \(faltam.map { SuperTabela.nome($0) }.joined(separator: ", ")). Ensine no controle dele antes de usar.") }
+                    }
+                }
+                Section("Tamanho") {
+                    Stepper("Largura: \(Int(item.w ?? 3))", value: Binding(get: { item.w ?? 3 }, set: { item.w = $0 }), in: 2...4, step: 1)
+                    Stepper("Altura: \(Int(item.h ?? 3))", value: Binding(get: { item.h ?? 3 }, set: { item.h = $0 }), in: 2...6, step: 1)
+                }
+                if !novo {
+                    Section { Button("Apagar trackpad", role: .destructive) { m.salvarSuper(sup, itens: sup.itens.filter { $0.id != item.id }); fechar() } }
+                }
+            }
+            .scrollContentBackground(.hidden).background(Cor.fundo)
+            .navigationTitle(novo ? "Novo trackpad" : "Trackpad").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
+                ToolbarItem(placement: .confirmationAction) { Button(novo ? "Acrescentar" : "Salvar") { salvar() }.disabled(item.aparelho == nil) }
+            }
+        }
+    }
+    private func salvar() {
+        var n = item
+        let outros = sup.itens.filter { $0.id != n.id }
+        if n.x + (n.w ?? 3) > SuperTabela.colunas { n.x = SuperTabela.colunas - (n.w ?? 3) }
+        if novo || SuperTabela.sobrepoe(outros, n) { let l = SuperTabela.lugarLivre(outros, w: n.w ?? 3, h: n.h ?? 3); n.x = l.0; n.y = l.1 }
+        m.salvarSuper(sup, itens: novo ? sup.itens + [n] : sup.itens.map { $0.id == n.id ? n : $0 })
+        fechar()
     }
 }
 

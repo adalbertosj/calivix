@@ -57,7 +57,7 @@ struct ComandoSuper: Codable, Equatable {
 }
 struct ItemSuper: Codable, Identifiable, Equatable {
     var id: String
-    var tipo: String            // "botao" ou "etiqueta"
+    var tipo: String            // "botao", "etiqueta" ou "trackpad" (2.0.13)
     var aparelho: String?
     var tecla: String?
     var rotulo: String?
@@ -71,6 +71,9 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var comandos: [ComandoSuper]?
     var modo: String?           // "sequencia" ou "junto"
     var botao: Bool { tipo == "botao" }
+    var trackpad: Bool { tipo == "trackpad" }
+    /// ocupa um pedaço da grade (botões e trackpads; a etiqueta fica solta por cima)
+    var temArea: Bool { botao || trackpad }
     var varios: Bool { (comandos?.count ?? 0) > 1 }
     /// todos os comandos do botão (um só, nos botões comuns)
     var lista: [ComandoSuper] { varios ? comandos! : [ComandoSuper(aparelho: aparelho ?? "", tecla: tecla ?? "", espera: 0)] }
@@ -78,6 +81,7 @@ struct ItemSuper: Codable, Identifiable, Equatable {
         var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
         if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1
             if varios { d["comandos"] = comandos!.map { ["aparelho": $0.aparelho, "tecla": $0.tecla, "espera": $0.espera] }; d["modo"] = modo ?? "sequencia" } }
+        else if trackpad { d["aparelho"] = aparelho ?? ""; d["w"] = w ?? 3; d["h"] = h ?? 3 }
         else { d["texto"] = texto ?? "" }
         return d
     }

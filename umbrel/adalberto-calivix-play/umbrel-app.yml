@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.12"
+version: "2.0.13"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Imagem do No Ar sem trancos no computador com o controle aberto (a reserva de imagem não zera mais). Botões na tela: um toque mostra e outro esconde, sem precisar insistir; nos aparelhos Android, também o botão Início.
+  Super controle com trackpad como o do Apple Remote: deslize para as setas, toque no meio para OK e na borda para a seta daquele lado (segurando, repete). Funciona com aparelhos Android e de infravermelho, no Calivix, no Calivix Remote e no relógio.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

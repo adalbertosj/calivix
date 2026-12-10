@@ -66,6 +66,12 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
         if (!texto || /[<>]/.test(texto)) throw erroS(400, 'Etiqueta inválida');
         return { id, tipo: 'etiqueta', texto, x: passo(x.x, 0, COLUNAS - 0.5, 0.05), y: passo(x.y, 0, 80, 0.05) };
       }
+      if (x.tipo === 'trackpad') { // 2.0.13: trackpad como o do Apple Remote (setas e OK de um aparelho)
+        const aparelho = String(x.aparelho || '');
+        if (!/^[0-9a-f]{16}$/.test(aparelho)) throw erroS(400, 'Trackpad sem aparelho');
+        const w = passo(x.w ?? 3, 2, COLUNAS, 1), h = passo(x.h ?? 3, 2, 6, 0.5);
+        return { id, tipo: 'trackpad', aparelho, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+      }
       if (x.tipo !== 'botao') throw erroS(400, 'Item inválido');
       const aparelho = String(x.aparelho || ''), tecla = String(x.tecla || '');
       if (!/^[0-9a-f]{16}$/.test(aparelho) || !TECLA_SUPER.test(tecla)) throw erroS(400, 'Botão sem aparelho ou tecla');

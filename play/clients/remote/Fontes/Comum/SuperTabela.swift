@@ -46,13 +46,108 @@ enum SuperTabela {
         return Color(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
     }
     static func sobrepoe(_ itens: [ItemSuper], _ b: ItemSuper) -> Bool {
-        itens.contains { o in o.botao && o.id != b.id && b.x < o.x + (o.w ?? 1) && o.x < b.x + (b.w ?? 1) && b.y < o.y + (o.h ?? 1) && o.y < b.y + (b.h ?? 1) }
+        itens.contains { o in o.temArea && o.id != b.id && b.x < o.x + (o.w ?? 1) && o.x < b.x + (b.w ?? 1) && b.y < o.y + (o.h ?? 1) && o.y < b.y + (b.h ?? 1) }
     }
     static func lugarLivre(_ itens: [ItemSuper], w: Double, h: Double) -> (Double, Double) {
         var y = 0.0
         while y < 80 { var x = 0.0; while x + w <= colunas { let t = ItemSuper(id: "_", tipo: "botao", x: x, y: y, w: w, h: h); if !sobrepoe(itens, t) { return (x, y) }; x += 1 }; y += 0.5 }
         return (0, 0)
     }
-    static func fim(_ itens: [ItemSuper]) -> Double { itens.map { $0.botao ? $0.y + ($0.h ?? 1) : $0.y + 0.6 }.max() ?? 0 }
+    static func fim(_ itens: [ItemSuper]) -> Double { itens.map { $0.temArea ? $0.y + ($0.h ?? 1) : $0.y + 0.6 }.max() ?? 0 }
+    /// trackpad (2.0.13): as teclas que ele usa e o pedaço de dedo por seta, em pontos
+    static let setasTrackpad = ["UP", "DOWN", "LEFT", "RIGHT", "OK"]
+    static let passoDeslize: CGFloat = 36
+    /// onde o dedo tocou no trackpad: o meio (OK) ou o anel, os 25% de fora de cada lado (a seta daquele lado)
+    static func ladoTrackpad(_ p: CGPoint, _ tam: CGSize) -> String {
+        let nx = (p.x - tam.width / 2) / (tam.width / 2), ny = (p.y - tam.height / 2) / (tam.height / 2)
+        if max(abs(nx), abs(ny)) <= 0.5 { return "OK" }
+        return abs(nx) > abs(ny) ? (nx > 0 ? "RIGHT" : "LEFT") : (ny > 0 ? "DOWN" : "UP")
+    }
     static func novoId() -> String { String(UUID().uuidString.lowercased().filter { $0.isLetter || $0.isNumber }.prefix(8)) }
+}
+
+/// Trackpad como o do Apple Remote: um retângulo com o desenho do anel. Deslizar manda uma seta a cada 36 pt na
+/// direção que mais andou; tocar sem deslizar manda OK (no meio) ou a seta do lado tocado (no anel, os 25% de
+/// fora); segurar no anel repete a seta. O anel acende onde a seta foi.
+struct TrackpadView: View {
+    let nome: String
+    let falta: Bool
+    let ativo: Bool
+    var passo: CGFloat = SuperTabela.passoDeslize // pontos de dedo por seta (no relógio, menos)
+    var aoSegurar: (Bool) -> Void = { _ in } // dedo no trackpad: a rolagem da tela para, para não roubar o gesto
+    let mandar: (String) -> Void
+    @State private var inicio: CGPoint?
+    @State private var ancora: CGPoint = .zero
+    @State private var deslizou = false
+    @State private var segurou = false
+    @State private var repetir: Task<Void, Never>?
+    @State private var aceso: String?
+    @State private var acesoEm = Date.distantPast
+
+    var body: some View {
+        GeometryReader { g in
+            let lado = max(10, min(g.size.width * 0.88, g.size.height - 26))
+            ZStack {
+                RoundedRectangle(cornerRadius: 26)
+                    .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.31).opacity(inicio != nil ? 1.25 : 1), Color(red: 0.09, green: 0.11, blue: 0.19)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.1), lineWidth: 2)
+                    Circle().stroke(Color.white.opacity(aceso == "OK" ? 0.6 : 0.08), lineWidth: 1).frame(width: lado * 0.3, height: lado * 0.3)
+                    ForEach(["UP", "DOWN", "LEFT", "RIGHT"], id: \.self) { k in
+                        let d = lado / 2 - lado * 0.1
+                        Circle().fill(Color.white.opacity(aceso == k ? 1 : 0.25)).frame(width: 6, height: 6)
+                            .shadow(color: .white.opacity(aceso == k ? 0.8 : 0), radius: 6)
+                            .offset(x: k == "LEFT" ? -d : k == "RIGHT" ? d : 0, y: k == "UP" ? -d : k == "DOWN" ? d : 0)
+                    }
+                }
+                .frame(width: lado, height: lado).offset(y: -6)
+                Text(nome).font(.system(size: 10)).kerning(0.6).foregroundStyle(.white.opacity(0.28)).lineLimit(1).padding(.horizontal, 10)
+                    .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 5)
+            }
+            .opacity(falta ? 0.5 : 1)
+            .contentShape(Rectangle())
+            .gesture(ativo ? gesto(g.size) : nil)
+        }
+    }
+
+    private func manda(_ k: String) {
+        mandar(k)
+        aceso = k; acesoEm = Date()
+        let em = acesoEm
+        Task { try? await Task.sleep(nanoseconds: 300_000_000); if acesoEm == em { withAnimation(.easeOut(duration: 0.2)) { aceso = nil } } }
+    }
+    private func gesto(_ tam: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if inicio == nil {
+                    aoSegurar(true)
+                    inicio = v.startLocation; ancora = v.startLocation; deslizou = false; segurou = false
+                    let lado = SuperTabela.ladoTrackpad(v.startLocation, tam)
+                    if lado != "OK" {
+                        repetir = Task {
+                            try? await Task.sleep(nanoseconds: 450_000_000)
+                            guard !Task.isCancelled, !deslizou else { return }
+                            segurou = true
+                            while !Task.isCancelled { manda(lado); try? await Task.sleep(nanoseconds: 150_000_000) }
+                        }
+                    }
+                }
+                guard !segurou, let i = inicio else { return }
+                if !deslizou {
+                    if hypot(v.location.x - i.x, v.location.y - i.y) < 8 { return }
+                    deslizou = true; repetir?.cancel()
+                }
+                let dx = v.location.x - ancora.x, dy = v.location.y - ancora.y, p = passo
+                guard max(abs(dx), abs(dy)) >= p else { return }
+                if abs(dx) > abs(dy) { manda(dx > 0 ? "RIGHT" : "LEFT"); ancora = CGPoint(x: ancora.x + (dx > 0 ? p : -p), y: v.location.y) }
+                else { manda(dy > 0 ? "DOWN" : "UP"); ancora = CGPoint(x: v.location.x, y: ancora.y + (dy > 0 ? p : -p)) }
+            }
+            .onEnded { v in
+                repetir?.cancel(); repetir = nil
+                if !deslizou && !segurou { manda(SuperTabela.ladoTrackpad(v.startLocation, tam)) }
+                inicio = nil
+                aoSegurar(false)
+            }
+    }
 }

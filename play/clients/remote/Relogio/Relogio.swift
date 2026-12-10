@@ -427,6 +427,7 @@ struct AparelhosRelogio: View {
 struct SuperRelogio: View {
     @EnvironmentObject var m: Modelo
     let sup: SuperControle
+    @State private var segurando = false // dedo no trackpad: a rolagem para
     var body: some View {
         ScrollView {
             VStack(spacing: 6) {
@@ -436,6 +437,7 @@ struct SuperRelogio: View {
                 NavigationLink { AparelhosRelogio() } label: { Label("Aparelhos", systemImage: "tv").font(.footnote) }
             }
         }
+        .scrollDisabled(segurando)
     }
     private var grade: some View {
         GeometryReader { g in
@@ -445,7 +447,16 @@ struct SuperRelogio: View {
                     botao(b).frame(width: CGFloat(b.w ?? 1) * col - 3, height: CGFloat(b.h ?? 1) * L - 3)
                         .offset(x: CGFloat(b.x) * col + 1.5, y: CGFloat(b.y) * L + 1.5)
                 }
-                ForEach(sup.itens.filter { !$0.botao }) { e in
+                ForEach(sup.itens.filter(\.trackpad)) { t in
+                    let a = m.aparelho(t.aparelho)
+                    let falta = a == nil || (a?.infravermelho == true && !SuperTabela.setasTrackpad.allSatisfy { (a?.aprendidas ?? []).contains($0) })
+                    TrackpadView(nome: a?.nome ?? "?", falta: falta, ativo: true, passo: 22, aoSegurar: { segurando = $0 }) { tecla in
+                        m.enviar(ItemSuper(id: t.id, tipo: "botao", aparelho: t.aparelho, tecla: tecla, x: 0, y: 0), em: sup)
+                    }
+                    .frame(width: CGFloat(t.w ?? 3) * col - 3, height: CGFloat(t.h ?? 3) * L - 3)
+                    .offset(x: CGFloat(t.x) * col + 1.5, y: CGFloat(t.y) * L + 1.5)
+                }
+                ForEach(sup.itens.filter { $0.tipo == "etiqueta" }) { e in
                     Text((e.texto ?? "").uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(Cor.acento).fixedSize()
                         .offset(x: CGFloat(e.x) * col, y: CGFloat(e.y) * L - 1).allowsHitTesting(false)
                 }
