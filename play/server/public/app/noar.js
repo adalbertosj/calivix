@@ -33,6 +33,10 @@ const NoAr = (() => {
     let fpsAlvo = 30; // quadros por segundo que a placa manda (vem do servidor)
     let bloqueioSubir = 0, esperaSubir = 60000; // depois de uma subida que não deu certo, espera mais para tentar de novo
 
+    // 2.0.12: a reserva nunca é zero. Com o controle aberto o computador zerava a reserva e cada rajada de pacotes
+    // virava um quadro pulado (imagem entrecortada no Mac; o iPhone ignora esse ajuste). Sem adaptar: o navegador
+    // decide (null), e com o controle aberto, a reserva pequena.
+    const alvoReserva = () => (op.adaptar ? (rapido ? RESERVA_RAPIDO : RESERVA) : rapido ? RESERVA_RAPIDO : null);
     function fecharPc(p) { try { p?.close(); } catch {} }
     function limpar() {
       clearTimeout(timerRe); clearInterval(vigia); vigia = null;
@@ -84,7 +88,7 @@ const NoAr = (() => {
       const fluxo = new MediaStream();
       // com a rede do celular, um pouco mais de reserva no aparelho: os pacotes chegam em rajadas. Com o controle
       // aberto a reserva é menor, mas não zero: sem nenhuma, cada rajada vira um quadro pulado (imagem aos trancos)
-      const reserva = () => { if (op.adaptar) for (const r of p.getReceivers()) try { r.jitterBufferTarget = rapido ? RESERVA_RAPIDO : RESERVA; } catch {} };
+      const reserva = () => { const v = alvoReserva(); if (v != null) for (const r of p.getReceivers()) try { r.jitterBufferTarget = v; } catch {} };
       p.ontrack = (e) => {
         fluxo.addTrack(e.track);
         reserva();
@@ -163,7 +167,17 @@ const NoAr = (() => {
           ultimo = quadros; parado = 0;
         } else if (ultimo > 0) { if (++parado >= 2) { if (op.adaptar && nivel < niveis - 1) return trocar(nivel + 1); return reconectar('A imagem parou.'); } return; }
         else { if (++nunca >= 8) reconectar('A placa não está mandando imagem (está sendo usada por outro app?).'); return; }
-        if (!op.adaptar || antigo) return;
+        if (antigo) return;
+        if (!op.adaptar) { // sem adaptar (computador, iPad): só manda as medidas, para dar para ver de onde vêm os trancos
+          if (ant && Date.now() - medidoEm > 30000) {
+            medidoEm = Date.now();
+            const dr = recebidos - ant.recebidos, dp = Math.max(0, perdidos - ant.perdidos), dq = quadros - ant.quadros;
+            fetch(`/api/aovivo/${encodeURIComponent(id)}/medidas`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) },
+              body: JSON.stringify({ nivel, largura, altura, fps, fpsAlvo, rtt, perda: dr + dp > 0 ? dp / (dr + dp) : 0, msQuadro: dq > 0 ? ((decodif - ant.decodif) * 1000) / dq : 0, pulados: Math.max(0, pulados - ant.pulados), motivo: 'sem adaptar' + (rapido ? ' · controle aberto' : '') }) }).catch(() => {});
+          }
+          if (!ant || Date.now() - medidoEm < 2000) ant = { recebidos, perdidos, quadros, pulados, decodif };
+          return;
+        }
         // medida da rede (a cada 1,5 s)
         if (rtt != null) rttMin = Math.min(rttMin, rtt);
         const novo = { recebidos, perdidos, quadros, pulados, decodif };
@@ -203,7 +217,8 @@ const NoAr = (() => {
       /** Atraso baixo (controle remoto aberto): reserva menor no modo adaptar. */
       rapido(on) {
         rapido = !!on;
-        for (const x of [pc, antigo]) if (x) for (const r of x.getReceivers()) try { r.jitterBufferTarget = !op.adaptar ? 0 : rapido ? RESERVA_RAPIDO : RESERVA; } catch {}
+        const v = alvoReserva();
+        for (const x of [pc, antigo]) if (x) for (const r of x.getReceivers()) try { r.jitterBufferTarget = v; } catch {}
       },
       /** Troca o nível na mão (diagnóstico). */
       nivel(n) { trocar(Number(n)); },

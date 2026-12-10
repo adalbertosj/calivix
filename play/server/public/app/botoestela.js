@@ -1,7 +1,7 @@
 // Botões na tela (2.0.10), como os do YouTube: ao tocar ou clicar na imagem de uma placa (do Umbrel ou deste
 // aparelho), aparecem botões semitransparentes com as teclas principais do controle escolhido para essa fonte.
 // Somem sozinhos depois de alguns segundos sem mexer, ou com outro toque na imagem.
-//   Android (TV, TV box): setas, OK, Voltar e Menu.
+//   Android (TV, TV box): setas, OK, Voltar, Início e Menu.
 //   Infravermelho (receptor): setas, OK, Canal + e −, Guia, Sair e "123" (mostra e esconde os números).
 // O aparelho é o mesmo do teclado físico e do painel do controle (Controle.alvo): o padrão da fonte, o detectado
 // na placa ou o último usado.
@@ -12,9 +12,9 @@ const BotoesTela = (() => {
   const ICONES = {
     UP: SVG('<path d="M6 15l6-6 6 6"/>'), DOWN: SVG('<path d="M6 9l6 6 6-6"/>'),
     LEFT: SVG('<path d="M15 6l-6 6 6 6"/>'), RIGHT: SVG('<path d="M9 6l6 6-6 6"/>'),
-    BACK: SVG('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>'), MENU: SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    BACK: SVG('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>'), HOME: SVG('<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>'), MENU: SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
   };
-  const ROTULOS = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', BACK: 'Voltar', MENU: 'Menu', CH_UP: 'Canal +', CH_DOWN: 'Canal −', GUIDE: 'Guia', EXIT: 'Sair' };
+  const ROTULOS = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', BACK: 'Voltar', HOME: 'Início', MENU: 'Menu', CH_UP: 'Canal +', CH_DOWN: 'Canal −', GUIDE: 'Guia', EXIT: 'Sair' };
 
   /**
    * el: o player (a imagem fica no elemento `video` dentro dele, ou o próprio el); op: { ignorar(alvo) → true para
@@ -42,7 +42,7 @@ const BotoesTela = (() => {
       const ir = !!aparelho.ir;
       const lado = ir
         ? `<div class="btColuna">${b('CH_UP', 'CH+', 'btTexto')}${b('CH_DOWN', 'CH−', 'btTexto')}</div>`
-        : `<div class="btColuna">${b('BACK', ICONES.BACK)}${b('MENU', ICONES.MENU)}</div>`;
+        : `<div class="btColuna">${b('BACK', ICONES.BACK)}${b('HOME', ICONES.HOME)}${b('MENU', ICONES.MENU)}</div>`;
       const baixo = ir ? `<div class="btLinha">${b('GUIDE', 'Guia', 'btTexto btLargo')}${b('EXIT', 'Sair', 'btTexto btLargo')}<button class="btB btTexto btLargo ${numeros ? 'on' : ''}" data-num aria-label="Números">123</button></div>` : '';
       const num = ir && numeros ? `<div class="btNumeros">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => b('NUM_' + n, n, 'btTexto')).join('')}<span></span>${b('NUM_0', '0', 'btTexto')}<span></span></div>` : '';
       camada.innerHTML = `<div class="btNome">${h(aparelho.nome)}</div>${lado}${num}${cruz()}${baixo}`;
@@ -63,22 +63,30 @@ const BotoesTela = (() => {
       if (n) { n.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); }; n.onclick = (e) => { e.stopPropagation(); numeros = !numeros; desenhar(); adiar(); }; }
     }
 
+    // 2.0.12: um toque sempre alterna. Antes, o toque que escondia os botões passava também pela imagem e os
+    // mostrava de novo, e um toque enquanto o aparelho era procurado cancelava o anterior (era preciso tocar
+    // várias vezes). Agora há um ouvinte só, e os botões aparecem na hora com o último aparelho conhecido
+    // (a confirmação chega por trás e redesenha se o aparelho mudou).
+    let pedido = 0;
     async function mostrar() {
       aberto = true;
+      const meu = ++pedido;
+      if (aparelho) { camada.hidden = false; desenhar(); adiar(); }
       const a = await Controle.alvo().catch(() => null);
-      if (!aberto) return;
-      if (!a) { aberto = false; op.semControle?.(); op.aoEsconder?.(); return; } // sem controle pronto para esta fonte: nada a mostrar
-      aparelho = a; camada.hidden = false; desenhar(); adiar();
+      if (meu !== pedido || !aberto) return;
+      if (!a) { aparelho = null; esconder(); op.semControle?.(); return; } // sem controle pronto para esta fonte
+      const mudou = !aparelho || a.id !== aparelho.id || !!a.ir !== !!aparelho.ir;
+      aparelho = a;
+      if (camada.hidden || mudou) { camada.hidden = false; desenhar(); adiar(); }
     }
-    // toque ou clique na imagem: mostra; outro toque (fora dos botões) esconde
     const aoToque = (e) => {
-      if (e.button > 0 || op.ignorar?.(e.target) || camada.contains(e.target) && e.target !== camada) return;
+      if (e.button > 0 || op.ignorar?.(e.target)) return;
+      if (e.target !== camada && camada.contains(e.target) && e.target.closest('button')) return; // um botão da camada
       if (el.querySelector('.ctlCamada')) return; // o painel está no modo mouse: o toque é da TV
       op.aoToque?.();
-      if (aberto) esconder(); else mostrar();
+      if (aberto) { pedido++; esconder(); } else mostrar();
     };
     el.addEventListener('click', aoToque);
-    camada.addEventListener('click', (e) => { if (e.target === camada || e.target.classList.contains('btColuna') || e.target.classList.contains('btLinha')) esconder(); });
     window.addEventListener('resize', () => { if (aberto && aparelho && camada.isConnected) desenhar(); });
     return { esconder, mostrar, get aberto() { return aberto; } };
   }
