@@ -2,17 +2,20 @@
 
 ## 1. Servidor (Umbrel)
 
-O app da loja fica em `umbrel/adalberto-calivix/`. Para publicar:
+(Escrito para o Calivix 1.0.0, o app antigo só das TVs. Hoje o app da loja é o `umbrel/adalberto-calivix-play/` e o
+contêiner é o `adalberto-calivix-play_server_1`; os passos abaixo valem com esses nomes.)
+
+O app da loja fica em `umbrel/adalberto-calivix-play/`. Para publicar:
 
 1. Criar o repositório `adalbertosj/calivix`, enviar o projeto e criar a tag `v1.0.0`
    (o GitHub Actions gera `ghcr.io/adalbertosj/calivix-server:1.0.0` e deixe o pacote público).
-2. Copiar `umbrel/adalberto-calivix/` para o repositório `benilab-umbrel-store` e enviar.
+2. Copiar `umbrel/adalberto-calivix-play/` para o repositório `benilab-umbrel-store` e enviar.
 3. No Umbrel: Loja › Benilab › **Calivix** › Instalar.
 4. Levar a chave ADB que a TV da Sala já aprovou (assim ela não pergunta de novo):
 
    ```bash
    scp ~/Library/Developer/Calivix/chave-adb.json umbrel@100.67.135.90:/tmp/
-   ssh umbrel@100.67.135.90 'docker cp /tmp/chave-adb.json adalberto-calivix_server_1:/data/ && docker restart adalberto-calivix_server_1 && rm /tmp/chave-adb.json'
+   ssh umbrel@100.67.135.90 'docker cp /tmp/chave-adb.json adalberto-calivix-play_server_1:/data/tvs/ && docker restart adalberto-calivix-play_server_1 && rm /tmp/chave-adb.json'
    ```
 
    (Enquanto o arquivo estiver lá, é a chave dele que o servidor usa.)

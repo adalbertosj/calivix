@@ -7,16 +7,15 @@ Desde a **2.0.0** o Calivix e o Calivix Play são **um app só**, o Calivix (íc
   (tag `vX.Y.Z`);
 - **vídeos e Ao vivo**: player em `/app/`, gestão das pastas em `/`;
 - **TVs** (o antigo Calivix): interface em `/tvs/`, API em `/tvs/api/...`, MCP do Claude em `/mcp`, código em
-  `play/server/src/tvs` e núcleo do ADB em `play/server/public/tvs/core`; dados em `/data/tvs` (migração:
-  `play/migrar-tvs.sh`);
+  `play/server/src/tvs` e núcleo do ADB em `play/server/public/tvs/core`; dados em `/data/tvs`;
 - **apps**: Mac/Windows `play/clients/desktop`, iPhone/iPad `play/clients/mobile`, Android (box do carro)
   `play/android`, e o app separado **Calivix Remote** `play/clients/remote`. Instaladores com atualização
   automática: `play/publicar-apps.sh`.
 
 Versão atual: veja `VERSAO` (uma só para todas as partes; `bash versao.sh 2.0.1` sobe tudo).
 
-As pastas `clients/` (apps antigos do Calivix das TVs) e `umbrel/adalberto-calivix` saem quando a migração
-terminar. O texto abaixo descreve como as TVs são ajustadas (o núcleo é o mesmo; hoje quem executa é o servidor).
+O Calivix antigo (só das TVs, até a 1.0.14) saiu da loja do Umbrel e do repositório; a pasta `clients/` da raiz
+(os apps dele) fica por enquanto, porque o `marca/gerar.py` ainda grava ícones nela. O texto abaixo descreve como as TVs são ajustadas (o núcleo é o mesmo; hoje quem executa é o servidor).
 
 ## Como funciona
 
@@ -50,7 +49,7 @@ terminar. O texto abaixo descreve como as TVs são ajustadas (o núcleo é o mes
 | `server/` | servidor (sem dependências), interface web em `public/`, `Dockerfile` |
 | `clients/desktop/` | app Electron (macOS universal, Windows x64); `npm run dist:mac` / `dist:win` |
 | `clients/mobile/` | app Capacitor (iOS/iPadOS/Android) com o plugin `CalivixRede` (`native/`) |
-| `umbrel/adalberto-calivix/` | app da loja do Umbrel (porta 8797) |
+| `umbrel/adalberto-calivix-play/` | app da loja do Umbrel (o Calivix; copiar para `benilab-umbrel-store` ao publicar) |
 | `marca/` | identidade visual (`python3 marca/gerar.py` gera tudo, inclusive ícones dos apps e o fundo do .dmg) |
 | `INSTALADORES/` | Mac `.dmg`, Windows `.exe`, Android `.apk` |
 
