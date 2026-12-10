@@ -70,7 +70,7 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
         const aparelho = String(x.aparelho || '');
         if (!/^[0-9a-f]{16}$/.test(aparelho)) throw erroS(400, 'Trackpad sem aparelho');
         const w = passo(x.w ?? 3, 2, COLUNAS, 1), h = passo(x.h ?? 3, 2, 6, 0.5);
-        return { id, tipo: 'trackpad', aparelho, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+        return { id, tipo: 'trackpad', aparelho, x: passo(x.x, 0, COLUNAS - w, 0.5), y: passo(x.y, 0, 80, 0.5), w, h };
       }
       if (x.tipo !== 'botao') throw erroS(400, 'Item inválido');
       const aparelho = String(x.aparelho || ''), tecla = String(x.tecla || '');
@@ -78,8 +78,9 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
       const rotulo = String(x.rotulo || '').trim().slice(0, 24), icone = String(x.icone || '').trim().slice(0, 8);
       if (/[<>]/.test(rotulo + icone)) throw erroS(400, 'Nome de botão inválido');
       const cor = /^#[0-9a-f]{6}$/i.test(String(x.cor || '')) || x.cor === 'destaque' ? String(x.cor) : '';
-      const w = passo(x.w ?? 1, 1, COLUNAS, 1), h = passo(x.h ?? 1, 1, 2, 0.5);
-      const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+      // 2.0.14: meias colunas — botões de ½ coluna e ½ linha, e posição de meia em meia coluna
+      const w = passo(x.w ?? 1, 0.5, COLUNAS, 0.5), h = passo(x.h ?? 1, 0.5, 2, 0.5);
+      const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 0.5), y: passo(x.y, 0, 80, 0.5), w, h };
       // 2.0.11: vários comandos num botão (em sequência, com espera antes de cada um, ou todos juntos).
       // aparelho/tecla repetem o primeiro, para os apps antigos.
       if (Array.isArray(x.comandos) && x.comandos.length >= 2) {

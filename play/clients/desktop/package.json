@@ -1,7 +1,7 @@
 {
   "name": "calivix-desktop",
   "productName": "Calivix",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "private": true,
   "description": "Calivix para macOS e Windows",
   "main": "main.js",

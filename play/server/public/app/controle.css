@@ -221,3 +221,14 @@
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px}
 .controle .super.montando .supTrack{cursor:grab;outline:1px dashed #94a3b855;outline-offset:2px}
 .controle .supTrack.arrastando{transition:none;opacity:.9;z-index:4;box-shadow:0 8px 20px #0009}
+/* 2.0.14: botões menores (½ coluna, ½ linha) e o ✕ que apaga no modo Montar */
+.controle .supB.mini{font-size:11px;padding:0 2px;border-radius:9px}
+.controle .supB.mini.simbolo{font-size:13px}
+.controle .supTira{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:#e5484d;color:#fff;font:700 10px/18px system-ui;
+  font-style:normal;text-align:center;cursor:pointer;z-index:2;box-shadow:0 1px 3px #0008}
+.controle .supB.mini .supTira{width:14px;height:14px;font-size:8px;line-height:14px;top:1px;right:1px}
+.controle .supEtiqueta .supTira{top:-9px;right:-11px}
+.controle .supEtiqueta{overflow:visible}
+.controle .super.montando .supB{overflow:visible}
+.controle .super.montando .supTira{top:-8px;right:-8px}
+.controle .super.montando .supB.mini .supTira{top:-7px;right:-7px}

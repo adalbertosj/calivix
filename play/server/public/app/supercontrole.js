@@ -6,6 +6,8 @@
 // comandos { comandos:[{aparelho,tecla,espera}], modo:'sequencia'|'junto' } — quem executa é o servidor.
 // 2.0.13: trackpad como o do Apple Remote { id, tipo:'trackpad', aparelho, x, y, w 2–4, h 2–6 }: deslizar manda setas,
 // tocar no meio manda OK, tocar no anel manda a seta daquele lado (segurando, repete). Serve a Android e infravermelho.
+// 2.0.14: meias colunas: botões de ½ até 4 colunas e de ½ até 2 linhas; x de meia em meia coluna. No modo Montar,
+// cada item tem um ✕ no canto para apagar direto.
 // Dois modos: Usar (os botões mandam a tecla ao aparelho de cada um) e Montar (acrescentar, arrastar, editar).
 // Quem desenha o painel é o controle.js: aqui só a tela do super controle e a janela de edição.
 const SuperControle = (() => {
@@ -49,6 +51,9 @@ const SuperControle = (() => {
   const fimDos = (itens) => Math.max(0, ...itens.map((i) => (temArea(i) ? i.y + i.h : i.y + 0.6)));
   const SETAS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'OK'];
   const PASSO_DESLIZE = 36; // px de dedo por seta
+  const TIRA = '<i class="supTira" data-tira title="Apagar" aria-label="Apagar">✕</i>';
+  const fracao = (n) => (n % 1 ? (n > 1 ? Math.floor(n) : '') + '½' : String(n)); // 0,5 → ½; 1,5 → 1½
+  const LARGURAS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4], ALTURAS = [0.5, 1, 1.5, 2];
 
   function trackpadHtml(t, ctx) {
     const a = ctx.aparelho(t.aparelho);
@@ -57,7 +62,7 @@ const SuperControle = (() => {
     return `<div class="supTrack ${!a || faltam.length ? 'falta' : ''}" data-item="${t.id}" title="${h(dica)}" role="group" aria-label="${h(dica)}"
       style="left:${t.x * 25}%;width:calc(${t.w * 25}% - 6px);top:${t.y * LINHA}px;height:${t.h * LINHA - 6}px">
       <div class="tpAnel"><i class="tpL" data-l="UP"></i><i class="tpL" data-l="DOWN"></i><i class="tpL" data-l="LEFT"></i><i class="tpL" data-l="RIGHT"></i><i class="tpMeio" data-l="OK"></i></div>
-      <span class="tpNome">${h(a?.nome || '?')}</span></div>`;
+      <span class="tpNome">${h(a?.nome || '?')}</span>${ctx.montando ? TIRA : ''}</div>`;
   }
   // gestos do trackpad (modo Usar)
   function ligarTrackpad(node, item, ctx) {
@@ -102,8 +107,9 @@ const SuperControle = (() => {
     const dica = cmds.length > 1
       ? `${cmds.length} comandos ${b.modo === 'junto' ? 'ao mesmo tempo' : 'em sequência'}: ` + cmds.map((c) => `${ctx.aparelho(c.aparelho)?.nome || '?'} · ${nomeTecla(c.tecla)}`).join(' → ')
       : `${a ? a.nome : 'Aparelho que não existe mais'} · ${nomeTecla(b.tecla)}${falta ? ' (ainda não ensinada)' : ''}`;
-    return `<button class="supB ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''}"
-      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${h(texto)}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}</button>`;
+    const mini = b.w < 1 || b.h < 1 ? 'mini' : '';
+    return `<button class="supB ${mini} ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''}"
+      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${h(texto)}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}${ctx.montando ? TIRA : ''}</button>`;
   }
   function tela(ctx) {
     const s = ctx.sup;
@@ -112,15 +118,15 @@ const SuperControle = (() => {
       ? `<div class="supBarra"><button class="b p" data-sup="botao">＋ Botão</button><button class="b" data-sup="trackpad">＋ Trackpad</button><button class="b" data-sup="etiqueta">＋ Etiqueta</button>
           <span class="supFundo">Fundo <button class="ficha ${s.fundo !== 'controle' ? 'sel' : ''}" data-sup="plano">Plano</button><button class="ficha ${s.fundo === 'controle' ? 'sel' : ''}" data-sup="controle">Controle</button></span>
           <span class="espaco"></span><button class="b" data-sup="nome">Renomear</button><button class="b x" data-sup="apagar">Apagar</button><button class="b p" data-sup="pronto">Concluir</button></div>
-          <p class="fraco supDica">Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar.</p>`
+          <p class="fraco supDica">Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.</p>`
       : `<div class="supBarra"><b class="supNome">${h(s.nome)}</b><span class="espaco"></span><button class="b" data-sup="montar">Montar</button></div>`;
     const vazio = !s.itens.length ? `<p class="fraco supVazio">${ctx.montando ? 'Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”.' : 'Super controle vazio: toque em Montar.'}</p>` : '';
     return `<div class="super ${ctx.montando ? 'montando' : ''} ${s.fundo === 'controle' ? 'fundoControle' : ''}">${barra}${vazio}
       <div class="supCorpo"><div class="supGrade" style="height:${fundo * LINHA}px">
-        ${ctx.montando ? `<div class="supLinhas" style="background-size:25% ${LINHA / 2}px"></div>` : ''}
+        ${ctx.montando ? `<div class="supLinhas" style="background-size:12.5% ${LINHA / 2}px"></div>` : ''}
         ${s.itens.filter((i) => i.tipo === 'botao').map((b) => botaoHtml(b, ctx)).join('')}
         ${s.itens.filter((i) => i.tipo === 'trackpad').map((t) => trackpadHtml(t, ctx)).join('')}
-        ${s.itens.filter((i) => i.tipo === 'etiqueta').map((e) => `<div class="supEtiqueta" data-item="${e.id}" style="left:${e.x * 25}%;top:${e.y * LINHA}px">${h(e.texto)}</div>`).join('')}
+        ${s.itens.filter((i) => i.tipo === 'etiqueta').map((e) => `<div class="supEtiqueta" data-item="${e.id}" style="left:${e.x * 25}%;top:${e.y * LINHA}px">${h(e.texto)}${ctx.montando ? TIRA : ''}</div>`).join('')}
       </div></div></div>`;
   }
 
@@ -153,6 +159,7 @@ const SuperControle = (() => {
       node.onpointerdown = (e) => {
         if (e.button > 0) return;
         e.preventDefault(); e.stopPropagation();
+        if (e.target.closest('[data-tira]')) return apagarItem(item, ctx);
         try { node.setPointerCapture(e.pointerId); } catch {}
         const r = grade.getBoundingClientRect(), col = r.width / COLUNAS;
         const x0 = e.clientX, y0 = e.clientY;
@@ -168,7 +175,7 @@ const SuperControle = (() => {
           node.style.transform = `translate(${dx}px,${dy}px)`;
           const maxY = fimDos(s.itens) + 2;
           if (temArea(item)) {
-            nx = Math.max(0, Math.min(COLUNAS - item.w, Math.round(item.x + dx / col)));
+            nx = Math.max(0, Math.min(COLUNAS - item.w, Math.round((item.x + dx / col) * 2) / 2));
             ny = Math.max(0, Math.min(maxY, Math.round((item.y + dy / LINHA) * 2) / 2));
             Object.assign(alvo.style, { left: nx * 25 + '%', width: `calc(${item.w * 25}% - 6px)`, top: ny * LINHA + 'px', height: item.h * LINHA - 6 + 'px' });
             alvo.classList.toggle('ruim', sobrepoe(s.itens, { ...item, x: nx, y: ny }));
@@ -193,8 +200,16 @@ const SuperControle = (() => {
   const sobrepoe = (itens, b) => itens.some((o) => temArea(o) && o.id !== b.id && b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   // primeiro lugar livre da grade para um botão w×h, de cima para baixo
   function lugarLivre(itens, w, hh) {
-    for (let y = 0; y < 80; y += 0.5) for (let x = 0; x + w <= COLUNAS; x++) if (!sobrepoe(itens, { id: '_', x, y, w, h: hh })) return { x, y };
+    for (let y = 0; y < 80; y += 0.5) for (let x = 0; x + w <= COLUNAS; x += 0.5) if (!sobrepoe(itens, { id: '_', x, y, w, h: hh })) return { x, y };
     return { x: 0, y: 0 };
+  }
+
+  function apagarItem(item, ctx) {
+    const s = ctx.sup;
+    const qual = item.tipo === 'etiqueta' ? `a etiqueta “${item.texto}”` : item.tipo === 'trackpad' ? 'o trackpad' : `o botão “${item.icone || item.rotulo || nomeTecla(item.tecla)}”`;
+    if (!confirm(`Apagar ${qual} do super controle?`)) return;
+    s.itens = s.itens.filter((i) => i.id !== item.id);
+    return ctx.salvar({ itens: s.itens });
   }
 
   async function acao(qual, ctx) {
@@ -322,9 +337,9 @@ const SuperControle = (() => {
         ${f.forma === 'simbolo' ? `<div class="supSimbolos">${SIMBOLOS.map(([x, n]) => `<button class="${f.icone === x ? 'sel' : ''}" data-s="${h(x)}" title="${h(n)}">${h(x)}</button>`).join('')}</div>`
           : `<label class="campo"><span>Nome no botão</span><input id="supR" maxlength="24" value="${h(f.rotulo)}" placeholder="Ex.: Volume da TV"></label>`}
         <div class="supLinha"><span>Cor</span>${CORES.map(([v, n]) => `<button class="supCor ${f.cor === v ? 'sel' : ''}" data-cor="${v}" title="${n}" style="${v && v !== 'destaque' ? 'background:' + v : ''}">${v === 'destaque' ? '★' : v ? '' : 'A'}</button>`).join('')}</div>
-        <div class="supLinha"><span>Largura</span>${[1, 2, 3, 4].map((n) => `<button class="ficha ${f.w === n ? 'sel' : ''}" data-w="${n}">${n}</button>`).join('')}
-          <span style="margin-left:10px">Altura</span>${[1, 2].map((n) => `<button class="ficha ${f.h === n ? 'sel' : ''}" data-h="${n}">${n}</button>`).join('')}</div>
-        <div class="supPrevia"><button class="supB ${f.cor === 'destaque' ? 'destaque' : ''} ${f.cor && f.cor !== 'destaque' ? 'comCor' : ''} ${f.forma === 'simbolo' ? 'simbolo' : ''}" style="position:static;width:${f.w * 64}px;height:${f.h * LINHA - 6}px;${f.cor && f.cor !== 'destaque' ? '--c:' + f.cor : ''}" tabindex="-1">${h(previa)}</button></div>`;
+        <div class="supLinha"><span>Largura</span>${LARGURAS.map((n) => `<button class="ficha ${f.w === n ? 'sel' : ''}" data-w="${n}">${fracao(n)}</button>`).join('')}</div>
+        <div class="supLinha"><span>Altura</span>${ALTURAS.map((n) => `<button class="ficha ${f.h === n ? 'sel' : ''}" data-h="${n}">${fracao(n)}</button>`).join('')}</div>
+        <div class="supPrevia"><button class="supB ${f.w < 1 || f.h < 1 ? 'mini' : ''} ${f.cor === 'destaque' ? 'destaque' : ''} ${f.cor && f.cor !== 'destaque' ? 'comCor' : ''} ${f.forma === 'simbolo' ? 'simbolo' : ''}" style="position:static;width:${f.w * 64}px;height:${f.h * LINHA - 6}px;${f.cor && f.cor !== 'destaque' ? '--c:' + f.cor : ''}" tabindex="-1">${h(previa)}</button></div>`;
       const rolagem = j?.querySelector('.supCaixa')?.scrollTop || 0;
       j = janela(ctx, html, () => {
         lerNome();

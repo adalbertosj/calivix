@@ -21,14 +21,15 @@ struct SuperView: View {
     @State private var nome = ""
     @State private var apagar = false
     @State private var arrasto: (id: String, d: CGSize)?
-    @State private var segurando = false // um dedo num item do modo Montar: a rolagem para
+    @State private var segurando = false
+    @State private var tirar: ItemSuper? // 2.0.14: o ✕ do modo Montar pergunta antes de apagar // um dedo num item do modo Montar: a rolagem para
 
     private var controle: Bool { sup.fundo == "controle" }
 
     var body: some View {
         VStack(spacing: 8) {
             barra
-            if m.montando { Text("Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
+            if m.montando { Text("Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
             if sup.itens.isEmpty {
                 Text(m.montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”." : "Super controle vazio: toque em Montar.")
                     .font(.footnote).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
@@ -47,6 +48,9 @@ struct SuperView: View {
             if let e = etiqueta, sup.itens.contains(where: { $0.id == e.id }) { Button("Apagar", role: .destructive) { m.salvarSuper(sup, itens: sup.itens.filter { $0.id != e.id }) } }
             Button("Cancelar", role: .cancel) {}
         } message: { Text("Texto sobre um grupo de botões. Depois, arraste para o lugar que quiser.") }
+        .confirmationDialog(tirar.map { textoTirar($0) } ?? "", isPresented: Binding(get: { tirar != nil }, set: { if !$0 { tirar = nil } }), titleVisibility: .visible) {
+            Button("Apagar", role: .destructive) { if let t = tirar { m.salvarSuper(sup, itens: sup.itens.filter { $0.id != t.id }) }; tirar = nil }
+        }
         .alert("Nome do super controle", isPresented: $renomeando) {
             TextField("Nome", text: $nome)
             Button("Salvar") { let n = nome.trimmingCharacters(in: .whitespaces); if !n.isEmpty { m.salvarSuper(sup, nome: n) } }
@@ -146,6 +150,7 @@ struct SuperView: View {
                     let d = arrasto?.id == e.id ? arrasto!.d : .zero
                     rotulo(e)
                         .modifier(Montagem(ativo: m.montando, segurando: $segurando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
+                        .overlay(alignment: .topTrailing) { if m.montando && arrasto == nil { xis(e) } }
                         .offset(x: CGFloat(e.x) * col + d.width, y: CGFloat(e.y) * L - 2 + d.height)
                         .zIndex(arrasto?.id == e.id ? 6 : 3)
                 }
@@ -159,16 +164,19 @@ struct SuperView: View {
         let falta = b.lista.contains { c in let a = m.aparelho(c.aparelho); return a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(c.tecla)) }
         let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
         let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
-        let face = Text(texto).font(.system(size: b.icone?.isEmpty == false ? 19 : 14, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.6)
+        let mini = (b.w ?? 1) < 1 || (b.h ?? 1) < 1
+        let face = Text(texto).font(.system(size: mini ? (b.icone?.isEmpty == false ? 13 : 11) : (b.icone?.isEmpty == false ? 19 : 14), weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
             .foregroundStyle(destaque ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(destaque ? Cor.acento : (cor?.opacity(0.3) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(destaque ? Cor.acento : (cor ?? Cor.linha), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
+            .padding(.horizontal, mini ? 1 : 0)
+            .background(destaque ? Cor.acento : (cor?.opacity(0.3) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: mini ? 9 : 14))
+            .overlay(RoundedRectangle(cornerRadius: mini ? 9 : 14).stroke(destaque ? Cor.acento : (cor ?? Cor.linha), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
             .overlay(alignment: .topTrailing) { if b.varios { Text("\(b.lista.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(Cor.fraco).padding(.top, 3).padding(.trailing, 6) } }
             .opacity(falta ? 0.5 : 1)
         if m.montando {
             face.overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
                 .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (b.id, $0) }, aoSoltar: { soltarBotao(b, $0, col: col) }, aoTocar: { novoBotao = false; editando = b }))
+                .overlay(alignment: .topTrailing) { if arrasto == nil { xis(b) } }
         } else {
             BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) { face }
                 .accessibilityLabel(b.lista.map { "\(m.aparelho($0.aparelho)?.nome ?? "") \(SuperTabela.nome($0.tecla))" }.joined(separator: ", "))
@@ -181,12 +189,30 @@ struct SuperView: View {
             TrackpadView(nome: a?.nome ?? "?", falta: a == nil || !faltam.isEmpty, ativo: false) { _ in }
                 .overlay(RoundedRectangle(cornerRadius: 26).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
                 .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (t.id, $0) }, aoSoltar: { soltarBotao(t, $0, col: col) }, aoTocar: { novoBotao = false; editando = t }))
+                .overlay(alignment: .topTrailing) { if arrasto == nil { xis(t) } }
         } else {
             TrackpadView(nome: a?.nome ?? "?", falta: a == nil || !faltam.isEmpty, ativo: true, aoSegurar: { segurando = $0 }) { tecla in
                 m.enviar(ItemSuper(id: t.id, tipo: "botao", aparelho: t.aparelho, tecla: tecla, x: 0, y: 0), em: sup)
             }
             .accessibilityLabel("Trackpad de \(a?.nome ?? "aparelho")")
         }
+    }
+    /// o ✕ vermelho no canto de cada item do modo Montar (por fora, para não cobrir os botões pequenos)
+    private func xis(_ i: ItemSuper) -> some View {
+        let p: CGFloat = (i.w ?? 1) < 1 || (i.h ?? 1) < 1 ? 16 : 20
+        return Image(systemName: "xmark").font(.system(size: p * 0.45, weight: .bold)).foregroundStyle(.white)
+            .frame(width: p, height: p).background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Circle())
+            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+            .frame(width: 32, height: 32).contentShape(Rectangle()) // área de toque maior que o desenho
+            .offset(x: 14, y: -14)
+            .onTapGesture { tirar = i }
+            .accessibilityLabel("Apagar").accessibilityAddTraits(.isButton)
+    }
+    private func textoTirar(_ i: ItemSuper) -> String {
+        if i.tipo == "etiqueta" { return "Apagar a etiqueta “\(i.texto ?? "")”?" }
+        if i.trackpad { return "Apagar o trackpad?" }
+        let n = (i.icone?.isEmpty == false ? i.icone : nil) ?? (i.rotulo?.isEmpty == false ? i.rotulo : nil) ?? SuperTabela.nome(i.tecla)
+        return "Apagar o botão “\(n)”?"
     }
     private func rotulo(_ e: ItemSuper) -> some View {
         Text((e.texto ?? "").uppercased()).font(.system(size: 12, weight: .bold)).kerning(0.5).foregroundStyle(Cor.acento)
@@ -199,7 +225,7 @@ struct SuperView: View {
     // a coluna e a meia linha mais perto de onde o botão está; sem passar das bordas
     private func encaixe(_ b: ItemSuper, _ d: CGSize, col: CGFloat) -> ItemSuper {
         var n = b
-        n.x = max(0, min(SuperTabela.colunas - (b.w ?? 1), (b.x + Double(d.width / col)).rounded()))
+        n.x = max(0, min(SuperTabela.colunas - (b.w ?? 1), ((b.x + Double(d.width / col)) * 2).rounded() / 2))
         n.y = max(0, min(SuperTabela.fim(sup.itens) + 2, ((b.y + Double(d.height / SuperTabela.linha)) * 2).rounded() / 2))
         return n
     }
@@ -456,8 +482,8 @@ struct EditorBotao: View {
                     }.buttonStyle(.plain).accessibilityLabel(c.1)
                 }
             }
-            Stepper("Largura: \(Int(item.w ?? 1))", value: Binding(get: { item.w ?? 1 }, set: { item.w = $0 }), in: 1...4, step: 1)
-            Stepper("Altura: \(Int(item.h ?? 1))", value: Binding(get: { item.h ?? 1 }, set: { item.h = $0 }), in: 1...2, step: 1)
+            Stepper("Largura: \(SuperTabela.fracao(item.w ?? 1))", value: Binding(get: { item.w ?? 1 }, set: { item.w = $0 }), in: 0.5...4, step: 0.5)
+            Stepper("Altura: \(SuperTabela.fracao(item.h ?? 1))", value: Binding(get: { item.h ?? 1 }, set: { item.h = $0 }), in: 0.5...2, step: 0.5)
         }
     }
 

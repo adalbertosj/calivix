@@ -50,7 +50,7 @@ enum SuperTabela {
     }
     static func lugarLivre(_ itens: [ItemSuper], w: Double, h: Double) -> (Double, Double) {
         var y = 0.0
-        while y < 80 { var x = 0.0; while x + w <= colunas { let t = ItemSuper(id: "_", tipo: "botao", x: x, y: y, w: w, h: h); if !sobrepoe(itens, t) { return (x, y) }; x += 1 }; y += 0.5 }
+        while y < 80 { var x = 0.0; while x + w <= colunas { let t = ItemSuper(id: "_", tipo: "botao", x: x, y: y, w: w, h: h); if !sobrepoe(itens, t) { return (x, y) }; x += 0.5 }; y += 0.5 }
         return (0, 0)
     }
     static func fim(_ itens: [ItemSuper]) -> Double { itens.map { $0.temArea ? $0.y + ($0.h ?? 1) : $0.y + 0.6 }.max() ?? 0 }
@@ -63,6 +63,8 @@ enum SuperTabela {
         if max(abs(nx), abs(ny)) <= 0.5 { return "OK" }
         return abs(nx) > abs(ny) ? (nx > 0 ? "RIGHT" : "LEFT") : (ny > 0 ? "DOWN" : "UP")
     }
+    /// 0,5 → "½", 1,5 → "1½", 2 → "2" (tamanhos de meia em meia coluna, 2.0.14)
+    static func fracao(_ n: Double) -> String { n.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(n)) : (n < 1 ? "" : String(Int(n))) + "½" }
     static func novoId() -> String { String(UUID().uuidString.lowercased().filter { $0.isLetter || $0.isNumber }.prefix(8)) }
 }
 
