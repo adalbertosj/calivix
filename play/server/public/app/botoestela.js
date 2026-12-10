@@ -3,6 +3,9 @@
 // Somem sozinhos depois de alguns segundos sem mexer, ou com outro toque na imagem.
 //   Android (TV, TV box): setas, OK, Voltar, Início e Menu.
 //   Infravermelho (receptor): setas, OK, Canal + e −, Guia, Sair e "123" (mostra e esconde os números).
+// 2.0.15 (op.barra): a barra de cima do player e os botões andam juntos — o mesmo toque mostra ou esconde os dois,
+// o mouse mexendo mostra os dois e um relógio só esconde os dois (a barra some com a classe "quieto" no player).
+// Sem controle pronto para a fonte, só a barra aparece.
 // O aparelho é o mesmo do teclado físico e do painel do controle (Controle.alvo): o padrão da fonte, o detectado
 // na placa ou o último usado.
 const BotoesTela = (() => {
@@ -30,7 +33,11 @@ const BotoesTela = (() => {
     const pararRep = () => { clearTimeout(rep); clearInterval(rep); rep = null; };
 
     const esconder = () => { pararRep(); const era = aberto || !camada.hidden; aberto = false; numeros = false; camada.hidden = true; camada.innerHTML = ''; clearTimeout(timer); if (era) op.aoEsconder?.(); };
-    const adiar = () => { clearTimeout(timer); timer = setTimeout(esconder, ESPERA); };
+    const sinc = !!op.barra;
+    let visivel = true, escondidoEm = 0;
+    const esconderTudo = () => { esconder(); if (sinc) { visivel = false; escondidoEm = Date.now(); el.classList.add('quieto'); } };
+    const adiar = () => { clearTimeout(timer); timer = setTimeout(sinc ? esconderTudo : esconder, ESPERA); };
+    const mostrarTudo = () => { if (sinc) { visivel = true; el.classList.remove('quieto'); adiar(); } mostrar(); };
     const b = (t, conteudo, cls = '') => `<button class="btB ${cls}" data-t="${t}" aria-label="${ROTULOS[t] || conteudo}">${conteudo}</button>`;
     const cruz = () => `<div class="btCruz">${b('UP', ICONES.UP, 'btCima')}${b('LEFT', ICONES.LEFT, 'btEsq')}${b('OK', 'OK', 'btOk')}${b('RIGHT', ICONES.RIGHT, 'btDir')}${b('DOWN', ICONES.DOWN, 'btBaixo')}</div>`;
 
@@ -74,7 +81,7 @@ const BotoesTela = (() => {
       if (aparelho) { camada.hidden = false; desenhar(); adiar(); }
       const a = await Controle.alvo().catch(() => null);
       if (meu !== pedido || !aberto) return;
-      if (!a) { aparelho = null; esconder(); op.semControle?.(); return; } // sem controle pronto para esta fonte
+      if (!a) { aparelho = null; esconder(); if (sinc && visivel) adiar(); op.semControle?.(); return; } // sem controle pronto para esta fonte
       const mudou = !aparelho || a.id !== aparelho.id || !!a.ir !== !!aparelho.ir;
       aparelho = a;
       if (camada.hidden || mudou) { camada.hidden = false; desenhar(); adiar(); }
@@ -84,11 +91,21 @@ const BotoesTela = (() => {
       if (e.target !== camada && camada.contains(e.target) && e.target.closest('button')) return; // um botão da camada
       if (el.querySelector('.ctlCamada')) return; // o painel está no modo mouse: o toque é da TV
       op.aoToque?.();
+      if (sinc) { if (visivel) { pedido++; esconderTudo(); } else mostrarTudo(); return; }
       if (aberto) { pedido++; esconder(); } else mostrar();
     };
     el.addEventListener('click', aoToque);
+    if (sinc) {
+      // o mouse mexendo mostra tudo (logo depois de um clique que escondeu, não: a mão ainda está no mouse)
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        if (visivel) adiar(); else if (Date.now() - escondidoEm > 800) mostrarTudo();
+      });
+      // mexer na barra ou no painel mantém tudo na tela
+      el.addEventListener('pointerdown', (e) => { if (visivel && op.ignorar?.(e.target)) adiar(); }, true);
+    }
     window.addEventListener('resize', () => { if (aberto && aparelho && camada.isConnected) desenhar(); });
-    return { esconder, mostrar, get aberto() { return aberto; } };
+    return { esconder: sinc ? esconderTudo : esconder, mostrar: sinc ? mostrarTudo : mostrar, get aberto() { return aberto; } };
   }
   const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   return { ligar };

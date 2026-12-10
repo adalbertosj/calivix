@@ -8,7 +8,7 @@ options:
     watchOS: "10.0"
 settings:
   base:
-    MARKETING_VERSION: "2.0.14"
+    MARKETING_VERSION: "2.0.15"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 42KWQN2RHM
     CODE_SIGN_STYLE: Automatic

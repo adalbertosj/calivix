@@ -272,7 +272,7 @@ public class NoAr extends Activity {
         raiz.addView(telaPrincipal, new FrameLayout.LayoutParams(-1, -1));
         // um toque na imagem mostra os botões
         View toque = new View(this);
-        toque.setOnClickListener(v -> { mostrarBarra(); if (botoes != null) botoes.alternar(); });
+        toque.setOnClickListener(v -> alternarTudo());
         raiz.addView(toque, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout topo = new LinearLayout(this);
@@ -330,7 +330,7 @@ public class NoAr extends Activity {
         estado.setVisibility(View.GONE);
         raiz.addView(estado, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         // botões semitransparentes sobre a imagem (as teclas do controle desta placa)
-        botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte));
+        botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte), this::botoesSumiram, this::botoesSemControle);
         setContentView(raiz);
         atualizarBotoes();
     }
@@ -347,6 +347,21 @@ public class NoAr extends Activity {
         if (w != null) { w.hide(WindowInsets.Type.systemBars()); w.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
     }
 
+
+    // 2.0.15: barra de cima e botões na tela andam juntos. Um toque: se algo estiver na tela (os botões, ou só a
+    // barra quando não há controle para a fonte), esconde tudo; senão mostra tudo. Com os botões na tela, quem
+    // esconde a barra é o relógio deles (escondeu), para os dois sumirem ao mesmo tempo.
+    private boolean semControle;
+    private void esconderTudo() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); if (botoes != null) botoes.esconder(); }
+    private void alternarTudo() {
+        boolean algo = botoes != null && !semControle ? botoes.visiveis() : barra.getVisibility() == View.VISIBLE;
+        if (algo) { esconderTudo(); return; }
+        mostrarBarra();
+        
+        if (botoes != null) { semControle = false; h.removeCallbacks(esconderBarra); botoes.mostrar(); } // sem controle, a página avisa e a barra volta ao relógio dela
+    }
+    private void botoesSumiram() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
+    private void botoesSemControle() { semControle = true; mostrarBarra(); }
     private final Runnable esconderBarra = () -> barra.setVisibility(View.GONE);
     private void mostrarBarra() {
         barra.setVisibility(View.VISIBLE);

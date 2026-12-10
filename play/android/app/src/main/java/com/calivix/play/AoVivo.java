@@ -122,13 +122,12 @@ public class AoVivo extends Activity {
     }
     /** Botões semitransparentes sobre a imagem (as teclas do controle desta placa); criados no primeiro toque,
      *  quando o nome da placa já é conhecido. */
-    private void alternarBotoes() {
+    private void criarBotoes() {
         if (botoes == null) {
             String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
-            botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + android.net.Uri.encode(Ajustes.token(this)) + "&fonte=" + android.net.Uri.encode("local:" + n));
+            botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + android.net.Uri.encode(Ajustes.token(this)) + "&fonte=" + android.net.Uri.encode("local:" + n), this::botoesSumiram, this::botoesSemControle);
             if (painel != null) botoes.margemDireita(dp(360));
         }
-        botoes.alternar();
     }
     private final class PonteControle {
         @android.webkit.JavascriptInterface public void fecharControle() { h.post(AoVivo.this::fecharControle); }
@@ -155,7 +154,7 @@ public class AoVivo extends Activity {
             @Override public void surfaceChanged(SurfaceHolder s, int f, int w, int hh) { usarJanela(0, s.getSurface(), w, hh); }
             @Override public void surfaceDestroyed(SurfaceHolder s) { usarJanela(0, null, 0, 0); }
         });
-        sv.setOnClickListener(v -> { mostrarBarra(); alternarBotoes(); });
+        sv.setOnClickListener(v -> alternarTudo());
 
         LinearLayout topo = new LinearLayout(this);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -217,6 +216,21 @@ public class AoVivo extends Activity {
         if (w != null) { w.hide(WindowInsets.Type.systemBars()); w.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
     }
 
+
+    // 2.0.15: barra de cima e botões na tela andam juntos. Um toque: se algo estiver na tela (os botões, ou só a
+    // barra quando não há controle para a fonte), esconde tudo; senão mostra tudo. Com os botões na tela, quem
+    // esconde a barra é o relógio deles (escondeu), para os dois sumirem ao mesmo tempo.
+    private boolean semControle;
+    private void esconderTudo() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); if (botoes != null) botoes.esconder(); }
+    private void alternarTudo() {
+        boolean algo = botoes != null && !semControle ? botoes.visiveis() : barra.getVisibility() == View.VISIBLE;
+        if (algo) { esconderTudo(); return; }
+        mostrarBarra();
+        criarBotoes(); // criados no primeiro toque, com o nome da placa já conhecido
+        if (botoes != null) { semControle = false; h.removeCallbacks(esconderBarra); botoes.mostrar(); } // sem controle, a página avisa e a barra volta ao relógio dela
+    }
+    private void botoesSumiram() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
+    private void botoesSemControle() { semControle = true; mostrarBarra(); }
     private final Runnable esconderBarra = () -> barra.setVisibility(View.GONE);
     private void mostrarBarra() {
         barra.setVisibility(View.VISIBLE);

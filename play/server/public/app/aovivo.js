@@ -353,14 +353,11 @@ const AoVivo = (() => {
     // controle remoto: a imagem já vem sem reserva no navegador (atraso baixo); rapido() vale para quem adapta
     const controle = () => Controle.abrir(el, { placa: f.id, nomeFonte: f.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); V?.corte?.ajustar(); } });
     Controle.atalhos(f.id); // teclado do computador/iPad vai para a TV (botão Ativado), mesmo com o painel fechado
-    V.botoes = BotoesTela.ligar(el, video, { ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') }); // botões sobre a imagem
+    V.botoes = BotoesTela.ligar(el, video, { barra: true, ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') }); // botões sobre a imagem
     $('#ctlAo', el).onclick = controle;
     if (pref.get('aovivo.controleAberto', false)) controle(); // estava aberto da última vez
     video.ondblclick = () => $('#telaAo', el).click();
-    let quieto;
-    const acordar = () => { el.classList.remove('quieto'); clearTimeout(quieto); quieto = setTimeout(() => el.classList.add('quieto'), 3000); };
-    el.addEventListener('mousemove', acordar); el.addEventListener('touchstart', acordar, { passive: true });
-    acordar();
+    V.botoes.mostrar(); // barra de cima e botões na tela aparecem e somem juntos (2.0.15)
   }
 
   // ---------- tela ao vivo (Na Mão) ----------
@@ -402,13 +399,10 @@ const AoVivo = (() => {
     const controle = () => Controle.abrir(el, { fonte: 'local:' + cfg.nome, nomeFonte: cfg.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.corte?.ajustar(); } });
     $('#ctlAo', el).onclick = controle;
     Controle.atalhos(null, 'local:' + cfg.nome); // teclado físico vai para o aparelho desta placa
-    V.botoes = BotoesTela.ligar(el, video, { ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') });
+    V.botoes = BotoesTela.ligar(el, video, { barra: true, ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') });
     if (pref.get('aovivo.controleAberto', false)) controle();
     video.ondblclick = () => $('#telaAo', el).click();
-    let quieto;
-    const acordar = () => { el.classList.remove('quieto'); clearTimeout(quieto); quieto = setTimeout(() => el.classList.add('quieto'), 3000); };
-    el.addEventListener('mousemove', acordar); el.addEventListener('touchstart', acordar, { passive: true });
-    acordar();
+    V.botoes.mostrar(); // barra de cima e botões na tela aparecem e somem juntos (2.0.15)
     await ligar();
   }
 
