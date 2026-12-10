@@ -175,3 +175,32 @@
 .controle .ctlAtalhos table{width:100%;border-collapse:collapse;font-size:13px}
 .controle .ctlAtalhos td{padding:5px 4px;border-top:1px solid var(--linha);vertical-align:top}
 .controle .ctlAtalhos kbd{font:600 12px/1.4 ui-monospace,Menlo,monospace;background:var(--cartao2);border:1px solid var(--linha);border-bottom-width:2px;border-radius:6px;padding:1px 6px;white-space:normal}
+
+/* 2.0.11: super controle — arrasto com contorno de encaixe, fundo de controle remoto e botões de vários comandos */
+.controle .supB.arrastando,.controle .supEtiqueta.arrastando{transition:none;opacity:.9;z-index:4;box-shadow:0 8px 20px #0009}
+.controle .supAlvo{position:absolute;margin:3px;border:2px dashed var(--acento);border-radius:14px;background:#f59e0b1a;pointer-events:none;z-index:1}
+.controle .supAlvo.ruim{border-color:#e5484d;background:#e5484d1f}
+.controle .super.montando .supEtiqueta{padding:4px 8px;margin:-5px 0 0 -2px;touch-action:none}
+.controle .super.montando .supB{touch-action:none}
+.controle .supFundo{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--fraco,#94a3b8)}
+.controle .supFundo .ficha{padding:3px 8px;font-size:12px}
+.controle .supCorpo{position:relative}
+.controle .fundoControle .supCorpo{max-width:300px;margin:4px auto 10px;padding:40px 14px 46px;border-radius:44px 44px 56px 56px;
+  background:linear-gradient(160deg,#232c52,#141a33 55%,#0e1328);border:1px solid #2e3a63;
+  box-shadow:inset 0 1px 0 #ffffff14,inset 0 -10px 24px #0006,0 14px 34px #0008}
+.controle .fundoControle .supCorpo::before{content:"";position:absolute;top:14px;left:50%;width:34px;height:8px;margin-left:-17px;border-radius:99px;background:#05070f;box-shadow:inset 0 0 4px #e5484d55}
+.controle .fundoControle .supCorpo::after{content:"CALIVIX";position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:10px;font-weight:700;letter-spacing:.35em;color:#ffffff2e}
+.controle .supB .supQtd{position:absolute;top:3px;right:5px;font:700 9px/1 inherit;font-style:normal;color:var(--fraco,#94a3b8)}
+.controle .supAjuda{margin:-4px 0 8px;font-size:12px}
+.controle .supPassos{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
+.controle .supPasso{display:flex;gap:8px;align-items:flex-start;background:#1b2242;border:1px solid var(--linha,#26304f);border-radius:12px;padding:8px}
+.controle .supN{flex:none;width:22px;height:22px;border-radius:50%;background:var(--acento);color:#1a1205;font-size:12px;display:grid;place-items:center;margin-top:6px}
+.controle .supPassoCampos{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
+.controle .supPassoCampos select{padding:6px 8px;font-size:13px}
+.controle .supEspera{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fraco,#94a3b8)}
+.controle .supEspera b{color:#fff;min-width:44px;text-align:center}
+.controle .supEspera .ficha{padding:2px 10px}
+.controle .supMover{display:flex;flex-direction:column;gap:3px}
+.controle .supMover .ficha{padding:2px 7px;font-size:12px}
+.controle .supMover .ficha:disabled{opacity:.3;cursor:default}
+.controle .super:not(.fundoControle) .supCorpo{background:#0f1530;border:1px solid #1e2747;border-radius:16px;padding:6px}

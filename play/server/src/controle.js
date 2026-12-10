@@ -52,7 +52,7 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
   const supers = (db.superControles ||= {});
   const COLUNAS = 4, NOME_SUPER = /^[^<>]{1,40}$/, TECLA_SUPER = /^[A-Z][A-Z0-9_]{0,19}$/;
   const erroS = (st, m) => Object.assign(new Error(m), { status: st });
-  const passo = (v, min, max, p) => Math.min(max, Math.max(min, Math.round((Number(v) || 0) / p) * p));
+  const passo = (v, min, max, p) => Math.min(max, Math.max(min, Number((Math.round((Number(v) || 0) / p) * p).toFixed(2))));
   function validarItens(itens) {
     if (itens == null) return [];
     if (!Array.isArray(itens) || itens.length > 200) throw erroS(400, 'Itens inválidos');
@@ -73,8 +73,52 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
       if (/[<>]/.test(rotulo + icone)) throw erroS(400, 'Nome de botão inválido');
       const cor = /^#[0-9a-f]{6}$/i.test(String(x.cor || '')) || x.cor === 'destaque' ? String(x.cor) : '';
       const w = passo(x.w ?? 1, 1, COLUNAS, 1), h = passo(x.h ?? 1, 1, 2, 0.5);
-      return { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+      const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 1), y: passo(x.y, 0, 80, 0.5), w, h };
+      // 2.0.11: vários comandos num botão (em sequência, com espera antes de cada um, ou todos juntos).
+      // aparelho/tecla repetem o primeiro, para os apps antigos.
+      if (Array.isArray(x.comandos) && x.comandos.length >= 2) {
+        if (x.comandos.length > 12) throw erroS(400, 'No máximo 12 comandos por botão');
+        b.comandos = x.comandos.map((c, i) => {
+          const ap = String(c?.aparelho || ''), te = String(c?.tecla || '');
+          if (!/^[0-9a-f]{16}$/.test(ap) || !TECLA_SUPER.test(te)) throw erroS(400, 'Comando sem aparelho ou tecla');
+          return { aparelho: ap, tecla: te, espera: i ? passo(c.espera ?? 0, 0, 30000, 100) : 0 };
+        });
+        b.modo = x.modo === 'junto' ? 'junto' : 'sequencia';
+        b.aparelho = b.comandos[0].aparelho; b.tecla = b.comandos[0].tecla;
+      }
+      return b;
     });
+  }
+  const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const emAndamento = new Map(); // botão -> sequência que ainda está rodando (apertar de novo não começa outra)
+  async function apertarBotao(sid, iid) {
+    const b = supers[sid]?.itens?.find((i) => i.id === iid && i.tipo === 'botao');
+    if (!b) throw erroS(404, 'Botão não encontrado');
+    const lista = b.comandos?.length ? b.comandos : [{ aparelho: b.aparelho, tecla: b.tecla, espera: 0 }];
+    const chave = sid + ':' + iid;
+    if (emAndamento.has(chave)) return { ok: true, andando: true };
+    const nome = (id) => tvs.controle.lista().find((a) => a.id === id)?.nome || 'aparelho';
+    const um = (c) => Promise.resolve().then(() => tvs.controle.tecla(c.aparelho, c.tecla)).catch((e) => { throw erroS(e.status || 502, `${nome(c.aparelho)}: ${e.message}`); });
+    if (b.modo === 'junto') {
+      const r = await Promise.allSettled(lista.map(um));
+      const falhou = r.find((x) => x.status === 'rejected');
+      if (falhou) throw falhou.reason;
+      return { ok: true };
+    }
+    // em sequência: o primeiro já responde; o resto segue no servidor
+    const seq = (async () => {
+      const erros = [];
+      for (const [i, c] of lista.entries()) {
+        if (i && c.espera) await dormir(c.espera);
+        try { await um(c); } catch (e) { erros.push(e); if (i === 0) throw e; }
+      }
+      return erros;
+    })().finally(() => emAndamento.delete(chave));
+    emAndamento.set(chave, seq);
+    seq.catch(() => {}); // um erro depois da resposta não derruba o servidor
+    const primeira = await Promise.race([seq.then(() => null, (e) => e), dormir(lista[1].espera + 400).then(() => null)]);
+    if (primeira) throw primeira;
+    return { ok: true, comandos: lista.length };
   }
   const listaSupers = () => Object.entries(supers).map(([id, c]) => ({ id, ...c })).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
   function salvarSuper(id, b, novo) {
@@ -82,6 +126,7 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
     if (!c) throw erroS(404, 'Super controle não encontrado');
     if (novo || b.nome !== undefined) { const n = String(b.nome || '').trim(); if (!NOME_SUPER.test(n)) throw erroS(400, 'Dê um nome ao super controle'); c.nome = n; }
     if (b.itens !== undefined) c.itens = validarItens(b.itens);
+    if (novo || b.fundo !== undefined) c.fundo = b.fundo === 'controle' ? 'controle' : 'plano'; // 2.0.11: montar sobre um plano ou o desenho de um controle
     if (b.ordem !== undefined) c.ordem = Number(b.ordem) || 0;
     supers[id] = c; banco.gravar();
     return { id, ...c };
@@ -168,6 +213,13 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
   async function tratar(req, res, p, sessao) {
     if (p === '/api/controle' && req.method === 'GET') {
       json(res, 200, { ligado: true, endereco: '', ...tvs.controle.situacao(), noAr: await noAr(), padroes, supers: listaSupers() });
+      return true;
+    }
+    // 2.0.11: apertar um botão de vários comandos; quem executa é o servidor (a sequência não depende do app aberto)
+    const mb = p.match(/^\/api\/controle\/supers\/([0-9a-f]{16})\/botoes\/([a-z0-9]{1,16})$/);
+    if (mb && req.method === 'POST') {
+      try { json(res, 200, await apertarBotao(mb[1], mb[2])); }
+      catch (e) { json(res, e.status || 500, { erro: e.message }); }
       return true;
     }
     if (p === '/api/controle/supers' && req.method === 'GET') { json(res, 200, { supers: listaSupers() }); return true; }

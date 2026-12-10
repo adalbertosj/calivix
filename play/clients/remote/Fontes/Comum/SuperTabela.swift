@@ -33,6 +33,13 @@ enum SuperTabela {
     static let corDaTecla = ["RED": "#e5484d", "GREEN": "#30a46c", "YELLOW": "#f5d90a", "BLUE": "#3e63dd", "POWER": "#e5484d"]
     static let cores: [(String, String)] = [("", "Normal"), ("destaque", "Destaque"), ("#e5484d", "Vermelho"), ("#30a46c", "Verde"), ("#f5d90a", "Amarelo"), ("#3e63dd", "Azul")]
     static let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "DEL", "REWIND", "FORWARD"]
+    /// as teclas na ordem de um controle: ligar primeiro, depois navegação, volume e canais, mídia, números e cores
+    static let ordem: [String] = ["POWER", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "VOL_UP", "VOL_DOWN", "MUTE", "CH_UP", "CH_DOWN", "LAST",
+        "GUIDE", "INFO", "EXIT", "INPUT", "PLAY_PAUSE", "STOP", "REWIND", "FORWARD", "PREV", "NEXT", "SEARCH", "ASSIST", "CAPTIONS"]
+        + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map { "NUM_\($0)" } + ["RED", "GREEN", "YELLOW", "BLUE", "DEL", "ENTER"]
+    static func ordenar(_ l: [String]) -> [String] { l.sorted { (ordem.firstIndex(of: $0) ?? 99) < (ordem.firstIndex(of: $1) ?? 99) } }
+    /// 0,1 s de cada vez até 1 s; depois, 0,5 s (até 10 s)
+    static func passoEspera(_ v: Double, _ dir: Double) -> Double { max(0, min(10000, v + dir * ((dir > 0 ? v >= 1000 : v > 1000) ? 500 : 100))) }
     static func nome(_ t: String?) -> String { nomes[t ?? ""] ?? (t ?? "") }
     static func cor(_ hex: String) -> Color? {
         guard hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return nil }

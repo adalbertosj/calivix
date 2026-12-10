@@ -298,6 +298,16 @@ const Controle = (() => {
         if (a.ir && !(a.aprendidas || []).includes(b.tecla)) return aviso(`A tecla “${SuperControle.nomeTecla(b.tecla)}” ainda não foi ensinada a ${a.nome}: ensine no controle dele (aba Aparelhos › Controlar › Ensinar teclas).`, 7000);
         enviar(b.tecla, null, a);
       },
+      // botão de vários comandos (2.0.11): o servidor executa a sequência
+      apertar: (b) => {
+        for (const c of b.comandos) {
+          const a = porId(c.aparelho);
+          if (!a) return aviso('Um dos comandos é de um aparelho que não existe mais. Toque em Montar para trocar.');
+          if (a.ir && !(a.aprendidas || []).includes(c.tecla)) return aviso(`A tecla “${SuperControle.nomeTecla(c.tecla)}” ainda não foi ensinada a ${a.nome}.`, 7000);
+        }
+        vibrar();
+        api(`/api/controle/supers/${sup.id}/botoes/${b.id}`, 'POST').then(() => marcar(true)).catch((e) => aviso(e.message, 6000));
+      },
       salvar: async (mud) => {
         try {
           const n = await api('/api/controle/supers/' + sup.id, 'PATCH', mud);

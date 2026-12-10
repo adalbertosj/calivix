@@ -2,6 +2,8 @@
 // Android, o receptor pelo infravermelho…) e etiquetas soltas sobre grupos de botões. Mesmo formato do app Feixe:
 // grade de 4 colunas; botão { id, tipo:'botao', aparelho, tecla, rotulo, icone, cor, x, y, w, h } (x/w inteiros,
 // y em meias linhas, h 1–2); etiqueta { id, tipo:'etiqueta', texto, x, y } (posição livre, passo 0,05).
+// 2.0.11: fundo do super controle ("plano" ou "controle", o desenho de um controle remoto) e botões de vários
+// comandos { comandos:[{aparelho,tecla,espera}], modo:'sequencia'|'junto' } — quem executa é o servidor.
 // Dois modos: Usar (os botões mandam a tecla ao aparelho de cada um) e Montar (acrescentar, arrastar, editar).
 // Quem desenha o painel é o controle.js: aqui só a tela do super controle e a janela de edição.
 const SuperControle = (() => {
@@ -33,35 +35,45 @@ const SuperControle = (() => {
 
   const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const novoId = () => Math.random().toString(36).slice(2, 10);
-  const teclasDe = (a, todas) => (a?.ir ? TECLAS_IR : (todas || []).filter((t) => NOMES[t]));
+  // as teclas na ordem de um controle: ligar primeiro, depois navegação, volume e canais, mídia, números e cores
+  const ORDEM = ['POWER', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'OK', 'BACK', 'HOME', 'MENU', 'SETTINGS', 'VOL_UP', 'VOL_DOWN', 'MUTE', 'CH_UP', 'CH_DOWN', 'LAST',
+    'GUIDE', 'INFO', 'EXIT', 'INPUT', 'PLAY_PAUSE', 'STOP', 'REWIND', 'FORWARD', 'PREV', 'NEXT', 'SEARCH', 'ASSIST', 'CAPTIONS',
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => 'NUM_' + n), 'RED', 'GREEN', 'YELLOW', 'BLUE', 'DEL', 'ENTER'];
+  const ordenar = (l) => [...l].sort((a, b) => (ORDEM.indexOf(a) + 1 || 99) - (ORDEM.indexOf(b) + 1 || 99));
+  const teclasDe = (a, todas) => ordenar(a?.ir ? TECLAS_IR : (todas || []).filter((t) => NOMES[t]));
+  const comandosDe = (b) => (b.comandos?.length ? b.comandos : [{ aparelho: b.aparelho, tecla: b.tecla, espera: 0 }]);
   const nomeTecla = (t) => NOMES[t] || t;
   const fimDos = (itens) => Math.max(0, ...itens.map((i) => (i.tipo === 'botao' ? i.y + i.h : i.y + 0.6)));
 
   // ---------- desenho ----------
   function botaoHtml(b, ctx) {
-    const a = ctx.aparelho(b.aparelho);
-    const falta = a?.ir && !(a.aprendidas || []).includes(b.tecla);
+    const cmds = comandosDe(b);
+    const probs = cmds.map((c) => { const a = ctx.aparelho(c.aparelho); return !a ? 'sem' : a.ir && !(a.aprendidas || []).includes(c.tecla) ? 'falta' : ''; });
+    const a = ctx.aparelho(b.aparelho), falta = probs.includes('falta');
     const cor = b.cor && b.cor !== 'destaque' ? `--c:${b.cor};` : '';
     const texto = b.icone || b.rotulo || nomeTecla(b.tecla);
-    const dica = `${a ? a.nome : 'Aparelho que não existe mais'} · ${nomeTecla(b.tecla)}${falta ? ' (ainda não ensinada)' : ''}`;
-    return `<button class="supB ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${!a || falta ? 'falta' : ''}"
-      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${h(texto)}</button>`;
+    const dica = cmds.length > 1
+      ? `${cmds.length} comandos ${b.modo === 'junto' ? 'ao mesmo tempo' : 'em sequência'}: ` + cmds.map((c) => `${ctx.aparelho(c.aparelho)?.nome || '?'} · ${nomeTecla(c.tecla)}`).join(' → ')
+      : `${a ? a.nome : 'Aparelho que não existe mais'} · ${nomeTecla(b.tecla)}${falta ? ' (ainda não ensinada)' : ''}`;
+    return `<button class="supB ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''}"
+      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${h(texto)}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}</button>`;
   }
   function tela(ctx) {
     const s = ctx.sup;
-    const fundo = Math.max(3, fimDos(s.itens)) + (ctx.montando ? 1.5 : 0.3);
+    const fundo = Math.max(s.fundo === 'controle' ? 7 : 3, fimDos(s.itens)) + (ctx.montando ? 1.5 : 0.3); // o desenho do controle é comprido
     const barra = ctx.montando
       ? `<div class="supBarra"><button class="b p" data-sup="botao">＋ Botão</button><button class="b" data-sup="etiqueta">＋ Etiqueta</button>
+          <span class="supFundo">Fundo <button class="ficha ${s.fundo !== 'controle' ? 'sel' : ''}" data-sup="plano">Plano</button><button class="ficha ${s.fundo === 'controle' ? 'sel' : ''}" data-sup="controle">Controle</button></span>
           <span class="espaco"></span><button class="b" data-sup="nome">Renomear</button><button class="b x" data-sup="apagar">Apagar</button><button class="b p" data-sup="pronto">Concluir</button></div>
           <p class="fraco supDica">Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar.</p>`
       : `<div class="supBarra"><b class="supNome">${h(s.nome)}</b><span class="espaco"></span><button class="b" data-sup="montar">Montar</button></div>`;
     const vazio = !s.itens.length ? `<p class="fraco supVazio">${ctx.montando ? 'Toque em “＋ Botão” para escolher um aparelho e uma tecla.' : 'Super controle vazio: toque em Montar.'}</p>` : '';
-    return `<div class="super ${ctx.montando ? 'montando' : ''}">${barra}${vazio}
-      <div class="supGrade" style="height:${fundo * LINHA}px">
+    return `<div class="super ${ctx.montando ? 'montando' : ''} ${s.fundo === 'controle' ? 'fundoControle' : ''}">${barra}${vazio}
+      <div class="supCorpo"><div class="supGrade" style="height:${fundo * LINHA}px">
         ${ctx.montando ? `<div class="supLinhas" style="background-size:25% ${LINHA / 2}px"></div>` : ''}
         ${s.itens.filter((i) => i.tipo === 'botao').map((b) => botaoHtml(b, ctx)).join('')}
         ${s.itens.filter((i) => i.tipo === 'etiqueta').map((e) => `<div class="supEtiqueta" data-item="${e.id}" style="left:${e.x * 25}%;top:${e.y * LINHA}px">${h(e.texto)}</div>`).join('')}
-      </div></div>`;
+      </div></div></div>`;
   }
 
   // ---------- uso e montagem ----------
@@ -77,6 +89,7 @@ const SuperControle = (() => {
         b.onpointerdown = (e) => {
           e.preventDefault();
           b.classList.add('apertado');
+          if (item.comandos?.length > 1) return ctx.apertar(item); // vários comandos: o servidor executa, sem repetir
           ctx.enviar(item);
           if (REPETE.test(item.tecla)) timer = setTimeout(() => { timer = setInterval(() => ctx.enviar(item), 150); }, 450);
         };
@@ -84,34 +97,45 @@ const SuperControle = (() => {
       });
       return;
     }
-    // montar: arrastar move (botões se encaixam na grade e não cobrem outro botão); tocar edita
+    // montar: o item acompanha o dedo (ou o mouse) livremente; um contorno mostra onde o botão vai se encaixar
+    // (vermelho se lá já houver outro botão). Ao soltar, encaixa. Tocar sem arrastar edita.
     grade.querySelectorAll('[data-item]').forEach((node) => {
       const item = s.itens.find((i) => i.id === node.dataset.item);
       node.onpointerdown = (e) => {
-        e.preventDefault();
+        if (e.button > 0) return;
+        e.preventDefault(); e.stopPropagation();
         try { node.setPointerCapture(e.pointerId); } catch {}
         const r = grade.getBoundingClientRect(), col = r.width / COLUNAS;
         const x0 = e.clientX, y0 = e.clientY;
-        let andou = false, nx = item.x, ny = item.y;
+        let andou = false, nx = item.x, ny = item.y, alvo = null;
+        const limpar = () => { node.onpointermove = node.onpointerup = node.onpointercancel = null; node.classList.remove('arrastando'); node.style.transform = ''; alvo?.remove(); };
         node.onpointermove = (m) => {
           const dx = m.clientX - x0, dy = m.clientY - y0;
-          if (!andou && Math.hypot(dx, dy) < 6) return;
-          andou = true; node.classList.add('arrastando');
+          if (!andou && Math.hypot(dx, dy) < 5) return;
+          if (!andou) {
+            andou = true; node.classList.add('arrastando');
+            if (item.tipo === 'botao') { alvo = document.createElement('div'); alvo.className = 'supAlvo'; grade.appendChild(alvo); }
+          }
+          node.style.transform = `translate(${dx}px,${dy}px)`;
+          const maxY = fimDos(s.itens) + 2;
           if (item.tipo === 'botao') {
             nx = Math.max(0, Math.min(COLUNAS - item.w, Math.round(item.x + dx / col)));
-            ny = Math.max(0, Math.round((item.y + dy / LINHA) * 2) / 2);
+            ny = Math.max(0, Math.min(maxY, Math.round((item.y + dy / LINHA) * 2) / 2));
+            Object.assign(alvo.style, { left: nx * 25 + '%', width: `calc(${item.w * 25}% - 6px)`, top: ny * LINHA + 'px', height: item.h * LINHA - 6 + 'px' });
+            alvo.classList.toggle('ruim', sobrepoe(s.itens, { ...item, x: nx, y: ny }));
           } else {
             nx = Math.max(0, Math.min(COLUNAS - 0.5, Math.round((item.x + dx / col) * 20) / 20));
-            ny = Math.max(0, Math.round((item.y + dy / LINHA) * 20) / 20);
+            ny = Math.max(0, Math.min(maxY, Math.round((item.y + dy / LINHA) * 20) / 20));
           }
-          node.style.left = nx * 25 + '%'; node.style.top = ny * LINHA + 'px';
         };
+        node.onpointercancel = () => limpar();
         node.onpointerup = () => {
-          node.onpointermove = node.onpointerup = null;
-          node.classList.remove('arrastando');
+          limpar();
           if (!andou) return editar(item, ctx);
-          if (item.tipo === 'botao' && sobrepoe(s.itens, { ...item, x: nx, y: ny })) { ctx.aviso('Esse lugar já tem outro botão.'); return ctx.redesenhar(); }
+          if (item.tipo === 'botao' && sobrepoe(s.itens, { ...item, x: nx, y: ny })) { ctx.aviso('Esse lugar já tem outro botão.'); return; }
+          if (nx === item.x && ny === item.y) return;
           item.x = nx; item.y = ny;
+          node.style.left = nx * 25 + '%'; node.style.top = ny * LINHA + 'px';
           ctx.salvar({ itens: s.itens });
         };
       };
@@ -128,6 +152,7 @@ const SuperControle = (() => {
     const s = ctx.sup;
     if (qual === 'montar') return ctx.montar(true);
     if (qual === 'pronto') return ctx.montar(false);
+    if (qual === 'plano' || qual === 'controle') return (s.fundo || 'plano') === qual ? undefined : ctx.salvar({ fundo: qual });
     if (qual === 'botao') return editar(null, ctx);
     if (qual === 'etiqueta') return editarEtiqueta(null, ctx);
     if (qual === 'nome') {
@@ -175,17 +200,44 @@ const SuperControle = (() => {
     const s = ctx.sup, aparelhos = ctx.aparelhos();
     if (!aparelhos.length) return ctx.aviso('Adicione um aparelho antes (aba Aparelhos).');
     const f = item ? { ...item, forma: item.icone ? 'simbolo' : 'nome' } : { aparelho: aparelhos[0].id, tecla: '', rotulo: '', icone: '', cor: '', w: 1, h: 1, forma: 'simbolo' };
+    // vários comandos: a lista de passos (o primeiro é o aparelho/tecla do botão)
+    f.multi = !!(item?.comandos?.length > 1);
+    f.comandos = f.multi ? item.comandos.map((c) => ({ ...c })) : [{ aparelho: f.aparelho, tecla: f.tecla, espera: 0 }];
+    f.modo = item?.modo || 'sequencia';
+    // 0,1 s de cada vez até 1 s; depois, 0,5 s (até 10 s)
+    const passoEspera = (v, dir) => Math.max(0, Math.min(10000, v + dir * ((dir > 0 ? v >= 1000 : v > 1000) ? 500 : 100)));
+    const sugerir = (t) => { // símbolo e cor sugeridos pela tecla (dá para trocar)
+      if (SIMBOLO_DA_TECLA[t] && (!f.icone || SIMBOLOS.some(([x]) => x === f.icone))) f.icone = SIMBOLO_DA_TECLA[t];
+      if (!SIMBOLO_DA_TECLA[t] && f.forma === 'simbolo' && !f.icone) f.forma = 'nome';
+      if (COR_DA_TECLA[t] && !f.cor) f.cor = COR_DA_TECLA[t];
+    };
     let j;
     const lerNome = () => { const r = j?.querySelector('#supR'); if (r) f.rotulo = r.value; };
     const desenharJanela = () => {
       const a = ctx.aparelho(f.aparelho);
       const teclas = teclasDe(a, ctx.teclas());
-      const previa = f.forma === 'simbolo' ? (f.icone || '?') : (f.rotulo || nomeTecla(f.tecla) || '?');
+      const t1 = f.multi ? f.comandos[0]?.tecla : f.tecla;
+      const previa = f.forma === 'simbolo' ? (f.icone || '?') : (f.rotulo || nomeTecla(t1) || '?');
+      const opcoesAp = (sel) => aparelhos.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${h(x.nome)}${x.ir ? ' (infravermelho)' : ''}</option>`).join('');
+      const seq = f.modo !== 'junto';
+      const passos = f.comandos.map((c, i) => {
+        const ap = ctx.aparelho(c.aparelho);
+        const ts = teclasDe(ap, ctx.teclas());
+        return `<li class="supPasso"><b class="supN">${i + 1}</b>
+          <div class="supPassoCampos"><select data-pa="${i}" aria-label="Aparelho do comando ${i + 1}">${opcoesAp(c.aparelho)}</select>
+          <select data-pt="${i}" aria-label="Tecla do comando ${i + 1}"><option value="">Escolha a tecla…</option>${ts.map((t) => `<option value="${t}" ${c.tecla === t ? 'selected' : ''}>${h(nomeTecla(t))}${ap?.ir && !(ap.aprendidas || []).includes(t) ? ' (não ensinada)' : ''}</option>`).join('')}</select>
+          ${seq && i ? `<div class="supEspera"><span>Esperar antes</span><button class="ficha" data-em="${i}" aria-label="Menos tempo">−</button><b>${(c.espera / 1000).toFixed(1).replace('.', ',')} s</b><button class="ficha" data-ep="${i}" aria-label="Mais tempo">＋</button></div>` : ''}</div>
+          <div class="supMover"><button class="ficha" data-sobe="${i}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="ficha" data-desce="${i}" ${i < f.comandos.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button class="ficha" data-tira="${i}" ${f.comandos.length > 2 ? '' : 'disabled'} aria-label="Tirar">✕</button></div></li>`;
+      }).join('');
       const html = `<h3>${item ? 'Botão' : 'Novo botão'}</h3>
-        <label class="campo"><span>Aparelho</span><select id="supAp">${aparelhos.map((x) => `<option value="${x.id}" ${x.id === f.aparelho ? 'selected' : ''}>${h(x.nome)}${x.ir ? ' (infravermelho)' : ''}</option>`).join('')}</select></label>
+        <div class="supLinha"><span>Comandos</span><button class="ficha ${f.multi ? '' : 'sel'}" data-multi="0">Um</button><button class="ficha ${f.multi ? 'sel' : ''}" data-multi="1">Vários</button></div>
+        ${f.multi ? `<div class="supLinha"><span>Como</span><button class="ficha ${seq ? 'sel' : ''}" data-modo="sequencia">Em sequência</button><button class="ficha ${seq ? '' : 'sel'}" data-modo="junto">Ao mesmo tempo</button></div>
+          <p class="fraco supAjuda">${seq ? 'Um depois do outro, na ordem da lista; “Esperar antes” dá tempo ao aparelho (ex.: ligar a TV e esperar 3 s antes de trocar a entrada).' : 'Todos ao mesmo tempo (ex.: ligar a TV e o receptor juntos).'}</p>
+          <ol class="supPassos">${passos}</ol>${f.comandos.length < 12 ? '<button class="b" data-mais>＋ Comando</button>' : ''}`
+        : `<label class="campo"><span>Aparelho</span><select id="supAp">${opcoesAp(f.aparelho)}</select></label>
         <div class="supRotulo">Tecla</div>
         <div class="supTeclas">${teclas.map((t) => `<button class="${f.tecla === t ? 'sel' : ''} ${a?.ir && !(a.aprendidas || []).includes(t) ? 'falta' : ''}" data-t="${t}">${h(nomeTecla(t))}</button>`).join('')}</div>
-        ${a?.ir ? '<p class="fraco">As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.</p>' : ''}
+        ${a?.ir ? '<p class="fraco">As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.</p>' : ''}`}
         <div class="supLinha"><span>Mostrar</span><button class="ficha ${f.forma === 'simbolo' ? 'sel' : ''}" data-forma="simbolo">Símbolo</button><button class="ficha ${f.forma === 'nome' ? 'sel' : ''}" data-forma="nome">Nome</button></div>
         ${f.forma === 'simbolo' ? `<div class="supSimbolos">${SIMBOLOS.map(([x, n]) => `<button class="${f.icone === x ? 'sel' : ''}" data-s="${h(x)}" title="${h(n)}">${h(x)}</button>`).join('')}</div>`
           : `<label class="campo"><span>Nome no botão</span><input id="supR" maxlength="24" value="${h(f.rotulo)}" placeholder="Ex.: Volume da TV"></label>`}
@@ -196,9 +248,16 @@ const SuperControle = (() => {
       const rolagem = j?.querySelector('.supCaixa')?.scrollTop || 0;
       j = janela(ctx, html, () => {
         lerNome();
+        if (f.multi) {
+          const vazio = f.comandos.findIndex((c) => !c.tecla);
+          if (vazio >= 0) { ctx.aviso(`Escolha a tecla do comando ${vazio + 1}.`); return false; }
+          if (f.comandos.length < 2) f.multi = false;
+          f.aparelho = f.comandos[0].aparelho; f.tecla = f.comandos[0].tecla;
+        }
         if (!f.tecla) { ctx.aviso('Escolha a tecla.'); return false; }
         if (f.forma === 'simbolo' && !f.icone) f.forma = 'nome';
-        const novo = { id: item?.id || novoId(), tipo: 'botao', aparelho: f.aparelho, tecla: f.tecla, rotulo: f.forma === 'nome' ? f.rotulo.trim() : '', icone: f.forma === 'simbolo' ? f.icone : '', cor: f.cor, w: f.w, h: f.h, x: item?.x ?? 0, y: item?.y ?? 0 };
+        const novo = { id: item?.id || novoId(), tipo: 'botao', aparelho: f.aparelho, tecla: f.tecla,
+          ...(f.multi ? { comandos: f.comandos.map((c, i) => ({ aparelho: c.aparelho, tecla: c.tecla, espera: i ? c.espera : 0 })), modo: f.modo } : {}), rotulo: f.forma === 'nome' ? f.rotulo.trim() : '', icone: f.forma === 'simbolo' ? f.icone : '', cor: f.cor, w: f.w, h: f.h, x: item?.x ?? 0, y: item?.y ?? 0 };
         const outros = s.itens.filter((i) => i.id !== novo.id);
         if (novo.x + novo.w > COLUNAS) novo.x = COLUNAS - novo.w;
         if (!item || sobrepoe(outros, novo)) Object.assign(novo, lugarLivre(outros, novo.w, novo.h));
@@ -206,16 +265,32 @@ const SuperControle = (() => {
         return ctx.salvar({ itens: s.itens });
       }, { ok: item ? 'Salvar' : 'Acrescentar', apagar: item && (() => { s.itens = s.itens.filter((i) => i.id !== item.id); return ctx.salvar({ itens: s.itens }); }) });
       j.querySelector('.supCaixa').scrollTop = rolagem;
-      j.querySelector('#supAp').onchange = (e) => { lerNome(); f.aparelho = e.target.value; f.tecla = ''; desenharJanela(); };
+      j.querySelector('#supAp')?.addEventListener('change', (e) => { lerNome(); f.aparelho = e.target.value; f.tecla = ''; desenharJanela(); });
+      j.querySelectorAll('[data-multi]').forEach((b) => b.onclick = () => {
+        lerNome();
+        const m = b.dataset.multi === '1';
+        if (m === f.multi) return;
+        if (m) {
+          f.comandos = [{ aparelho: f.aparelho, tecla: f.tecla, espera: 0 }];
+          if (f.comandos.length < 2) f.comandos.push({ aparelho: f.aparelho, tecla: '', espera: 500 });
+        } else { f.aparelho = f.comandos[0].aparelho; f.tecla = f.comandos[0].tecla; }
+        f.multi = m; desenharJanela();
+      });
+      j.querySelectorAll('[data-modo]').forEach((b) => b.onclick = () => { lerNome(); f.modo = b.dataset.modo; desenharJanela(); });
+      j.querySelectorAll('[data-pa]').forEach((x) => x.onchange = () => { lerNome(); const c = f.comandos[+x.dataset.pa]; c.aparelho = x.value; c.tecla = ''; desenharJanela(); });
+      j.querySelectorAll('[data-pt]').forEach((x) => x.onchange = () => { lerNome(); const i = +x.dataset.pt; f.comandos[i].tecla = x.value; if (!i) sugerir(x.value); desenharJanela(); });
+      j.querySelectorAll('[data-em],[data-ep]').forEach((x) => x.onclick = () => { lerNome(); const c = f.comandos[+(x.dataset.em ?? x.dataset.ep)]; c.espera = passoEspera(c.espera, x.dataset.ep !== undefined ? 1 : -1); desenharJanela(); });
+      const trocar = (i, k) => { lerNome(); [f.comandos[i], f.comandos[k]] = [f.comandos[k], f.comandos[i]]; if (!i || !k) sugerir(f.comandos[0].tecla); desenharJanela(); };
+      j.querySelectorAll('[data-sobe]').forEach((x) => x.onclick = () => trocar(+x.dataset.sobe, +x.dataset.sobe - 1));
+      j.querySelectorAll('[data-desce]').forEach((x) => x.onclick = () => trocar(+x.dataset.desce, +x.dataset.desce + 1));
+      j.querySelectorAll('[data-tira]').forEach((x) => x.onclick = () => { lerNome(); f.comandos.splice(+x.dataset.tira, 1); desenharJanela(); });
+      j.querySelector('[data-mais]')?.addEventListener('click', () => { lerNome(); const u = f.comandos[f.comandos.length - 1]; f.comandos.push({ aparelho: u.aparelho, tecla: '', espera: 500 }); desenharJanela(); });
       j.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => {
         lerNome(); f.tecla = b.dataset.t;
-        // símbolo e cor sugeridos pela tecla (dá para trocar)
-        if (SIMBOLO_DA_TECLA[f.tecla] && (!f.icone || SIMBOLOS.some(([x]) => x === f.icone))) f.icone = SIMBOLO_DA_TECLA[f.tecla];
-        if (!SIMBOLO_DA_TECLA[f.tecla] && f.forma === 'simbolo' && !f.icone) f.forma = 'nome';
-        if (COR_DA_TECLA[f.tecla] && !f.cor) f.cor = COR_DA_TECLA[f.tecla];
+        sugerir(f.tecla);
         desenharJanela();
       });
-      j.querySelectorAll('[data-forma]').forEach((b) => b.onclick = () => { lerNome(); f.forma = b.dataset.forma; if (f.forma === 'simbolo' && !f.icone) f.icone = SIMBOLO_DA_TECLA[f.tecla] || ''; desenharJanela(); });
+      j.querySelectorAll('[data-forma]').forEach((b) => b.onclick = () => { lerNome(); f.forma = b.dataset.forma; if (f.forma === 'simbolo' && !f.icone) f.icone = SIMBOLO_DA_TECLA[f.multi ? f.comandos[0].tecla : f.tecla] || ''; desenharJanela(); });
       j.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { f.icone = b.dataset.s; desenharJanela(); });
       j.querySelectorAll('[data-cor]').forEach((b) => b.onclick = () => { lerNome(); f.cor = b.dataset.cor; desenharJanela(); });
       j.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { lerNome(); f.w = Number(b.dataset.w); desenharJanela(); });

@@ -455,11 +455,10 @@ struct SuperRelogio: View {
     }
     static let linha: CGFloat = 36
     private func botao(_ b: ItemSuper) -> some View {
-        let a = m.aparelho(b.aparelho)
-        let falta = a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(b.tecla ?? ""))
+        let falta = b.lista.contains { c in let a = m.aparelho(c.aparelho); return a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(c.tecla)) }
         let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
         let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
-        return BotaoTecla(repete: SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b) }) {
+        return BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) {
             Text(texto).font(.system(size: b.icone?.isEmpty == false ? 14 : 10, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
                 .foregroundStyle(destaque ? Color.black : .white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

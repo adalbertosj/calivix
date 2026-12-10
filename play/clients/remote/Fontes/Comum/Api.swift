@@ -47,6 +47,13 @@ struct SuperControle: Codable, Identifiable, Equatable {
     let id: String
     var nome: String
     var itens: [ItemSuper]
+    var fundo: String?          // 2.0.11: "plano" ou "controle" (o desenho de um controle remoto)
+}
+/// 2.0.11: um dos comandos de um botão de vários comandos; espera = ms antes dele (em sequência)
+struct ComandoSuper: Codable, Equatable {
+    var aparelho: String
+    var tecla: String
+    var espera: Double
 }
 struct ItemSuper: Codable, Identifiable, Equatable {
     var id: String
@@ -61,10 +68,16 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var y: Double
     var w: Double?
     var h: Double?
+    var comandos: [ComandoSuper]?
+    var modo: String?           // "sequencia" ou "junto"
     var botao: Bool { tipo == "botao" }
+    var varios: Bool { (comandos?.count ?? 0) > 1 }
+    /// todos os comandos do botão (um só, nos botões comuns)
+    var lista: [ComandoSuper] { varios ? comandos! : [ComandoSuper(aparelho: aparelho ?? "", tecla: tecla ?? "", espera: 0)] }
     var json: [String: Any] {
         var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
-        if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1 }
+        if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1
+            if varios { d["comandos"] = comandos!.map { ["aparelho": $0.aparelho, "tecla": $0.tecla, "espera": $0.espera] }; d["modo"] = modo ?? "sequencia" } }
         else { d["texto"] = texto ?? "" }
         return d
     }
@@ -197,9 +210,11 @@ final class Api {
     /// Controle padrão de uma fonte (placa); vazio tira o padrão.
     func padrao(fonte: String, nome: String, aparelho: String?) async throws { let _: Ok = try await chamar("PUT", "/api/controle/padrao", ["fonte": fonte, "nome": nome, "aparelho": aparelho ?? ""]) }
     func criarSuper(_ nome: String) async throws -> SuperControle { try await chamar("POST", "/api/controle/supers", ["nome": nome, "itens": [Any]()]) }
-    func alterarSuper(_ id: String, nome: String? = nil, itens: [ItemSuper]? = nil) async throws -> SuperControle {
+    func apertarSuper(_ id: String, _ item: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/supers/\(id)/botoes/\(item)") }
+    func alterarSuper(_ id: String, nome: String? = nil, itens: [ItemSuper]? = nil, fundo: String? = nil) async throws -> SuperControle {
         var c: [String: Any] = [:]
         if let nome { c["nome"] = nome }
+        if let fundo { c["fundo"] = fundo }
         if let itens { c["itens"] = itens.map(\.json) }
         return try await chamar("PATCH", "/api/controle/supers/\(id)", c)
     }

@@ -1,6 +1,10 @@
-// Super controle (2.0.10) no iPhone/iPad: botões de vários aparelhos num controle só, com etiquetas soltas.
-// Usar: cada botão manda a tecla ao aparelho dele. Montar: acrescentar, arrastar (botões se encaixam na grade
-// de 4 colunas, sem cobrir outro botão; etiquetas ficam onde forem soltas) e tocar para editar.
+// Super controle no iPhone/iPad: botões de vários aparelhos num controle só, com etiquetas soltas.
+// Usar: cada botão manda a tecla ao aparelho dele (ou, com vários comandos, o servidor executa a sequência).
+// Montar: acrescentar, arrastar (botões se encaixam na grade de 4 colunas, sem cobrir outro botão; etiquetas
+// ficam onde forem soltas) e tocar para editar. Fundo: um plano ou o desenho de um controle remoto (2.0.11).
+//
+// Arrasto (2.0.11): o gesto mede no espaço da grade (não no do próprio item, que se move e fazia tremer) e já no
+// primeiro toque num item a rolagem da tela para, para ela não roubar o gesto (as etiquetas não saíam do lugar).
 import SwiftUI
 
 struct SuperView: View {
@@ -14,6 +18,9 @@ struct SuperView: View {
     @State private var nome = ""
     @State private var apagar = false
     @State private var arrasto: (id: String, d: CGSize)?
+    @State private var segurando = false // um dedo num item do modo Montar: a rolagem para
+
+    private var controle: Bool { sup.fundo == "controle" }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -23,7 +30,8 @@ struct SuperView: View {
                 Text(m.montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla." : "Super controle vazio: toque em Montar.")
                     .font(.footnote).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
             }
-            ScrollView { grade }
+            ScrollView { corpo.padding(.bottom, 12) }
+                .scrollDisabled(segurando)
         }
         .padding(.horizontal, 16)
         .sheet(item: $editando) { b in EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]) }
@@ -52,14 +60,43 @@ struct SuperView: View {
                     .buttonStyle(.borderedProminent).disabled(m.aparelhos.isEmpty)
                 Button("＋ Etiqueta") { textoEtiqueta = ""; etiqueta = ItemSuper(id: SuperTabela.novoId(), tipo: "etiqueta", x: 0, y: SuperTabela.fim(sup.itens)) }.buttonStyle(.bordered)
                 Spacer()
-                Menu { Button("Renomear", systemImage: "pencil") { nome = sup.nome; renomeando = true }; Button("Apagar", systemImage: "trash", role: .destructive) { apagar = true } }
-                    label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                Menu {
+                    Picker("Fundo", selection: Binding(get: { controle ? "controle" : "plano" }, set: { m.salvarSuper(sup, fundo: $0) })) {
+                        Label("Plano", systemImage: "rectangle").tag("plano")
+                        Label("Desenho de controle", systemImage: "appletvremote.gen4").tag("controle")
+                    }
+                    Button("Renomear", systemImage: "pencil") { nome = sup.nome; renomeando = true }
+                    Button("Apagar", systemImage: "trash", role: .destructive) { apagar = true }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
                 Button("Concluir") { m.montando = false }.buttonStyle(.borderedProminent)
             } else {
                 Spacer()
                 Button("Montar") { m.montando = true }.buttonStyle(.bordered)
             }
         }.font(.footnote.bold()).tint(Cor.acento)
+    }
+
+    /// A grade sobre o fundo escolhido: um plano, ou o corpo de um controle remoto (com a janelinha do
+    /// infravermelho em cima e o nome embaixo)
+    @ViewBuilder private var corpo: some View {
+        if controle {
+            let forma = UnevenRoundedRectangle(topLeadingRadius: 44, bottomLeadingRadius: 56, bottomTrailingRadius: 56, topTrailingRadius: 44)
+            grade
+                .padding(.horizontal, 14).padding(.top, 40).padding(.bottom, 46)
+                .background {
+                    forma.fill(LinearGradient(colors: [Color(red: 0.14, green: 0.17, blue: 0.32), Color(red: 0.08, green: 0.1, blue: 0.2), Color(red: 0.05, green: 0.07, blue: 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(forma.stroke(Color(red: 0.18, green: 0.23, blue: 0.39)))
+                        .shadow(color: .black.opacity(0.5), radius: 16, y: 10)
+                }
+                .overlay(alignment: .top) { Capsule().fill(Color.black).frame(width: 34, height: 8).overlay(Capsule().stroke(Color.red.opacity(0.3))).padding(.top, 14).allowsHitTesting(false) }
+                .overlay(alignment: .bottom) { Text("CALIVIX").font(.system(size: 10, weight: .bold)).kerning(3.5).foregroundStyle(.white.opacity(0.18)).padding(.bottom, 16).allowsHitTesting(false) }
+                .frame(maxWidth: 320).frame(maxWidth: .infinity)
+                .padding(.top, 4)
+        } else {
+            grade.padding(6)
+                .background(Color(red: 0.06, green: 0.08, blue: 0.19), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cor.linha.opacity(0.7)).allowsHitTesting(false))
+        }
     }
 
     private var grade: some View {
@@ -72,25 +109,38 @@ struct SuperView: View {
                         var y: CGFloat = 0; while y < g.size.height { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: g.size.width, y: y)); y += L / 2 }
                     }.stroke(Cor.linha.opacity(0.5), lineWidth: 0.5)
                 }
+                // onde o botão arrastado vai se encaixar (vermelho: já tem outro botão lá)
+                if let a = arrasto, let b = sup.itens.first(where: { $0.id == a.id && $0.botao }) {
+                    let n = encaixe(b, a.d, col: col), ruim = SuperTabela.sobrepoe(sup.itens, n)
+                    RoundedRectangle(cornerRadius: 14).fill((ruim ? Color.red : Cor.acento).opacity(0.12))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(ruim ? Color.red : Cor.acento, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+                        .frame(width: CGFloat(n.w ?? 1) * col - 6, height: CGFloat(n.h ?? 1) * L - 6)
+                        .offset(x: CGFloat(n.x) * col + 3, y: CGFloat(n.y) * L + 3)
+                        .allowsHitTesting(false)
+                }
                 ForEach(sup.itens.filter(\.botao)) { b in
+                    let d = arrasto?.id == b.id ? arrasto!.d : .zero
                     botao(b, col: col).frame(width: CGFloat(b.w ?? 1) * col - 6, height: CGFloat(b.h ?? 1) * L - 6)
-                        .offset(x: CGFloat(b.x) * col + 3 + (arrasto?.id == b.id ? arrasto!.d.width : 0), y: CGFloat(b.y) * L + 3 + (arrasto?.id == b.id ? arrasto!.d.height : 0))
-                        .zIndex(arrasto?.id == b.id ? 2 : 0)
+                        .scaleEffect(arrasto?.id == b.id ? 1.06 : 1)
+                        .shadow(color: .black.opacity(arrasto?.id == b.id ? 0.5 : 0), radius: 8, y: 4)
+                        .offset(x: CGFloat(b.x) * col + 3 + d.width, y: CGFloat(b.y) * L + 3 + d.height)
+                        .zIndex(arrasto?.id == b.id ? 5 : 0)
                 }
                 ForEach(sup.itens.filter { !$0.botao }) { e in
+                    let d = arrasto?.id == e.id ? arrasto!.d : .zero
                     rotulo(e)
-                        .offset(x: CGFloat(e.x) * col + (arrasto?.id == e.id ? arrasto!.d.width : 0), y: CGFloat(e.y) * L - 2 + (arrasto?.id == e.id ? arrasto!.d.height : 0))
-                        .zIndex(3)
-                        .modifier(Montagem(ativo: m.montando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
+                        .modifier(Montagem(ativo: m.montando, segurando: $segurando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
+                        .offset(x: CGFloat(e.x) * col + d.width, y: CGFloat(e.y) * L - 2 + d.height)
+                        .zIndex(arrasto?.id == e.id ? 6 : 3)
                 }
             }
+            .coordinateSpace(name: "grade")
         }
-        .frame(height: CGFloat(max(3, SuperTabela.fim(sup.itens)) + (m.montando ? 1.5 : 0.3)) * SuperTabela.linha)
+        .frame(height: CGFloat(max(controle ? 7 : 3, SuperTabela.fim(sup.itens)) + (m.montando ? 1.5 : 0.3)) * SuperTabela.linha)
     }
 
     @ViewBuilder private func botao(_ b: ItemSuper, col: CGFloat) -> some View {
-        let a = m.aparelho(b.aparelho)
-        let falta = a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(b.tecla ?? ""))
+        let falta = b.lista.contains { c in let a = m.aparelho(c.aparelho); return a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(c.tecla)) }
         let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
         let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
         let face = Text(texto).font(.system(size: b.icone?.isEmpty == false ? 19 : 14, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.6)
@@ -98,35 +148,44 @@ struct SuperView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(destaque ? Cor.acento : (cor?.opacity(0.3) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(destaque ? Cor.acento : (cor ?? Cor.linha), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
+            .overlay(alignment: .topTrailing) { if b.varios { Text("\(b.lista.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(Cor.fraco).padding(.top, 3).padding(.trailing, 6) } }
             .opacity(falta ? 0.5 : 1)
         if m.montando {
             face.overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
-                .modifier(Montagem(ativo: true, aoArrastar: { arrasto = (b.id, $0) }, aoSoltar: { soltarBotao(b, $0, col: col) }, aoTocar: { novoBotao = false; editando = b }))
+                .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (b.id, $0) }, aoSoltar: { soltarBotao(b, $0, col: col) }, aoTocar: { novoBotao = false; editando = b }))
         } else {
-            BotaoTecla(repete: SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b) }) { face }
-                .accessibilityLabel("\(a?.nome ?? "") \(SuperTabela.nome(b.tecla))")
+            BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) { face }
+                .accessibilityLabel(b.lista.map { "\(m.aparelho($0.aparelho)?.nome ?? "") \(SuperTabela.nome($0.tecla))" }.joined(separator: ", "))
         }
     }
     private func rotulo(_ e: ItemSuper) -> some View {
         Text((e.texto ?? "").uppercased()).font(.system(size: 12, weight: .bold)).kerning(0.5).foregroundStyle(Cor.acento)
-            .padding(.horizontal, 6).padding(.vertical, 1).fixedSize()
-            .overlay { if m.montando { RoundedRectangle(cornerRadius: 4).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) } }
+            .padding(.horizontal, m.montando ? 9 : 6).padding(.vertical, m.montando ? 6 : 1).fixedSize()
+            .overlay { if m.montando { RoundedRectangle(cornerRadius: 6).stroke(Cor.fraco.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) } }
+            .background { if arrasto?.id == e.id { RoundedRectangle(cornerRadius: 6).fill(Cor.cartao2) } }
+            .contentShape(Rectangle())
     }
 
-    // a coluna e a meia linha mais perto de onde o botão foi solto; sem cobrir outro botão
-    private func soltarBotao(_ b: ItemSuper, _ d: CGSize, col: CGFloat) {
-        arrasto = nil
+    // a coluna e a meia linha mais perto de onde o botão está; sem passar das bordas
+    private func encaixe(_ b: ItemSuper, _ d: CGSize, col: CGFloat) -> ItemSuper {
         var n = b
         n.x = max(0, min(SuperTabela.colunas - (b.w ?? 1), (b.x + Double(d.width / col)).rounded()))
-        n.y = max(0, ((b.y + Double(d.height / SuperTabela.linha)) * 2).rounded() / 2)
+        n.y = max(0, min(SuperTabela.fim(sup.itens) + 2, ((b.y + Double(d.height / SuperTabela.linha)) * 2).rounded() / 2))
+        return n
+    }
+    private func soltarBotao(_ b: ItemSuper, _ d: CGSize, col: CGFloat) {
+        let n = encaixe(b, d, col: col)
+        arrasto = nil
         if SuperTabela.sobrepoe(sup.itens, n) { m.aviso = "Esse lugar já tem outro botão."; return }
+        if n.x == b.x && n.y == b.y { return }
         m.salvarSuper(sup, itens: sup.itens.map { $0.id == b.id ? n : $0 })
     }
     private func soltar(_ e: ItemSuper, _ d: CGSize, col: CGFloat) {
         arrasto = nil
         var n = e
         n.x = max(0, min(SuperTabela.colunas - 0.5, ((e.x + Double(d.width / col)) * 20).rounded() / 20))
-        n.y = max(0, ((e.y + Double(d.height / SuperTabela.linha)) * 20).rounded() / 20)
+        n.y = max(0, min(SuperTabela.fim(sup.itens) + 2, ((e.y + Double(d.height / SuperTabela.linha)) * 20).rounded() / 20))
+        if n.x == e.x && n.y == e.y { return }
         m.salvarSuper(sup, itens: sup.itens.map { $0.id == e.id ? n : $0 })
     }
     private func salvarEtiqueta() {
@@ -139,22 +198,36 @@ struct SuperView: View {
     }
 }
 
-/// Arrastar (com uma pequena folga, para o toque continuar sendo toque) e tocar, só no modo Montar.
+/// Montar: um gesto só para tocar e arrastar. Começa no primeiro toque (para a rolagem na hora); andou menos de
+/// 6 pontos = toque (edita); mais = arrasto, medido no espaço da grade.
 private struct Montagem: ViewModifier {
     let ativo: Bool
+    @Binding var segurando: Bool
     let aoArrastar: (CGSize) -> Void
     let aoSoltar: (CGSize) -> Void
     let aoTocar: () -> Void
+    @State private var andou = false
     func body(content: Content) -> some View {
         if ativo {
             content.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 6).onChanged { aoArrastar($0.translation) }.onEnded { aoSoltar($0.translation) })
-                .simultaneousGesture(TapGesture().onEnded { aoTocar() })
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .named("grade"))
+                        .onChanged { g in
+                            if !segurando { segurando = true }
+                            if !andou && hypot(g.translation.width, g.translation.height) >= 6 { andou = true }
+                            if andou { aoArrastar(g.translation) }
+                        }
+                        .onEnded { g in
+                            if andou { aoSoltar(g.translation) } else { aoTocar() }
+                            andou = false; segurando = false
+                        }
+                )
         } else { content }
     }
 }
 
-/// Acrescentar ou editar um botão: aparelho, tecla, símbolo ou nome, cor e tamanho.
+/// Acrescentar ou editar um botão: um comando (aparelho e tecla) ou vários (em sequência, com espera antes de
+/// cada um, ou ao mesmo tempo), e a aparência (símbolo ou nome, cor e tamanho).
 struct EditorBotao: View {
     @EnvironmentObject var m: Modelo
     @Environment(\.dismiss) private var fechar
@@ -162,60 +235,27 @@ struct EditorBotao: View {
     @State var item: ItemSuper
     let novo: Bool
     @State private var simbolo = true
+    @State private var varios = false
+    @State private var cmds: [ComandoSuper] = []
+    @State private var modo = "sequencia"
 
     init(sup: SuperControle, item: ItemSuper, novo: Bool) {
         self.sup = sup; self._item = State(initialValue: item); self.novo = novo
         self._simbolo = State(initialValue: novo || item.icone?.isEmpty == false)
+        self._varios = State(initialValue: item.varios)
+        self._cmds = State(initialValue: item.varios ? item.comandos! : [])
+        self._modo = State(initialValue: item.modo ?? "sequencia")
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Aparelho") {
-                    Picker("Aparelho", selection: Binding(get: { item.aparelho ?? "" }, set: { item.aparelho = $0; item.tecla = nil })) {
-                        ForEach(m.aparelhos) { a in Text(a.nome + (a.infravermelho ? " (infravermelho)" : "")).tag(a.id) }
-                    }
-                }
                 Section {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 6)], spacing: 6) {
-                        ForEach(teclas, id: \.self) { t in
-                            let falta = aparelho?.infravermelho == true && !(aparelho?.aprendidas ?? []).contains(t)
-                            Button { escolherTecla(t) } label: {
-                                Text(SuperTabela.nome(t)).font(.footnote).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.vertical, 7)
-                                    .background(item.tecla == t ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 9))
-                                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(item.tecla == t ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 3] : [])))
-                                    .foregroundStyle(item.tecla == t ? Cor.acento : .white)
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                } header: { Text("Tecla") } footer: { if aparelho?.infravermelho == true { Text("As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.") } }
-                Section("Aparência") {
-                    Picker("Mostrar", selection: $simbolo) { Text("Símbolo").tag(true); Text("Nome").tag(false) }.pickerStyle(.segmented)
-                    if simbolo {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
-                            ForEach(SuperTabela.simbolos, id: \.0) { s in
-                                Button { item.icone = s.0 } label: {
-                                    Text(s.0).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 36)
-                                        .background(item.icone == s.0 ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 8))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(item.icone == s.0 ? Cor.acento : Cor.linha))
-                                }.buttonStyle(.plain).accessibilityLabel(s.1)
-                            }
-                        }
-                    } else {
-                        TextField("Nome no botão (ex.: Volume da TV)", text: Binding(get: { item.rotulo ?? "" }, set: { item.rotulo = String($0.prefix(24)) }))
-                    }
-                    HStack(spacing: 10) {
-                        Text("Cor").foregroundStyle(Cor.fraco)
-                        ForEach(SuperTabela.cores, id: \.0) { c in
-                            Button { item.cor = c.0 } label: {
-                                Circle().fill(c.0 == "destaque" ? Cor.acento : SuperTabela.cor(c.0) ?? Cor.cartao2).frame(width: 28, height: 28)
-                                    .overlay(Circle().stroke((item.cor ?? "") == c.0 ? Color.white : Cor.linha, lineWidth: (item.cor ?? "") == c.0 ? 2 : 1))
-                            }.buttonStyle(.plain).accessibilityLabel(c.1)
-                        }
-                    }
-                    Stepper("Largura: \(Int(item.w ?? 1))", value: Binding(get: { item.w ?? 1 }, set: { item.w = $0 }), in: 1...4, step: 1)
-                    Stepper("Altura: \(Int(item.h ?? 1))", value: Binding(get: { item.h ?? 1 }, set: { item.h = $0 }), in: 1...2, step: 1)
-                }
+                    Picker("Comandos", selection: Binding(get: { varios }, set: { mudarVarios($0) })) { Text("Um comando").tag(false); Text("Vários comandos").tag(true) }
+                        .pickerStyle(.segmented)
+                } footer: { if varios { Text(modo == "junto" ? "Todos ao mesmo tempo (ex.: ligar a TV e o receptor juntos)." : "Um depois do outro, na ordem da lista. “Esperar antes” dá tempo ao aparelho (ex.: ligar a TV e esperar 3 s antes de trocar a entrada).") } }
+                if varios { secaoVarios } else { secaoUm }
+                secaoAparencia
                 if !novo {
                     Section { Button("Apagar botão", role: .destructive) { m.salvarSuper(sup, itens: sup.itens.filter { $0.id != item.id }); fechar() } }
                 }
@@ -224,25 +264,142 @@ struct EditorBotao: View {
             .navigationTitle(novo ? "Novo botão" : "Botão").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
-                ToolbarItem(placement: .confirmationAction) { Button(novo ? "Acrescentar" : "Salvar") { salvar() }.disabled(item.tecla == nil || item.aparelho == nil) }
+                ToolbarItem(placement: .confirmationAction) { Button(novo ? "Acrescentar" : "Salvar") { salvar() }.disabled(!pronto) }
             }
         }
     }
 
-    private var aparelho: Aparelho? { m.aparelho(item.aparelho) }
-    private var teclas: [String] {
-        if aparelho?.infravermelho == true { return SuperTabela.teclasIr }
-        return (m.situacao?.teclas ?? []).filter { SuperTabela.nomes[$0] != nil }
+    private var pronto: Bool { varios ? cmds.count >= 2 && cmds.allSatisfy { !$0.tecla.isEmpty && !$0.aparelho.isEmpty } : item.tecla != nil && item.aparelho != nil }
+
+    // ---------- um comando ----------
+    @ViewBuilder private var secaoUm: some View {
+        Section("Aparelho") {
+            Picker("Aparelho", selection: Binding(get: { item.aparelho ?? "" }, set: { item.aparelho = $0; item.tecla = nil })) {
+                ForEach(m.aparelhos) { a in Text(a.nome + (a.infravermelho ? " (infravermelho)" : "")).tag(a.id) }
+            }
+        }
+        Section {
+            let ap = m.aparelho(item.aparelho)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 6)], spacing: 6) {
+                ForEach(teclas(ap), id: \.self) { t in
+                    let falta = ap?.infravermelho == true && !(ap?.aprendidas ?? []).contains(t)
+                    Button { item.tecla = t; sugerir(t) } label: {
+                        Text(SuperTabela.nome(t)).font(.footnote).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(item.tecla == t ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(item.tecla == t ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 3] : [])))
+                            .foregroundStyle(item.tecla == t ? Cor.acento : .white)
+                    }.buttonStyle(.plain)
+                }
+            }
+        } header: { Text("Tecla") } footer: { if m.aparelho(item.aparelho)?.infravermelho == true { Text("As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.") } }
     }
-    private func escolherTecla(_ t: String) {
-        item.tecla = t
-        // símbolo e cor sugeridos pela tecla (dá para trocar)
+
+    // ---------- vários comandos ----------
+    @ViewBuilder private var secaoVarios: some View {
+        Section {
+            Picker("Como", selection: $modo) { Text("Em sequência").tag("sequencia"); Text("Ao mesmo tempo").tag("junto") }.pickerStyle(.segmented)
+        }
+        Section {
+            ForEach(cmds.indices, id: \.self) { i in passo(i) }
+                .onDelete { idx in if cmds.count - idx.count >= 2 { cmds.remove(atOffsets: idx) } }
+            if cmds.count < 12 {
+                Button { cmds.append(ComandoSuper(aparelho: cmds.last?.aparelho ?? m.aparelhos.first?.id ?? "", tecla: "", espera: 500)) } label: { Label("Comando", systemImage: "plus") }
+            }
+        } header: { Text("Comandos") } footer: { Text("Use as setas para mudar a ordem; deslize para a esquerda para tirar um comando.") }
+    }
+    private func passo(_ i: Int) -> some View {
+        let ap = m.aparelho(cmds[i].aparelho)
+        return HStack(alignment: .top, spacing: 10) {
+            Text("\(i + 1)").font(.caption.bold()).foregroundStyle(Color(red: 0.1, green: 0.07, blue: 0.02))
+                .frame(width: 22, height: 22).background(Cor.acento, in: Circle()).padding(.top, 4)
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("Aparelho", selection: Binding(get: { cmds[i].aparelho }, set: { cmds[i].aparelho = $0; cmds[i].tecla = "" })) {
+                    ForEach(m.aparelhos) { a in Text(a.nome + (a.infravermelho ? " (IR)" : "")).tag(a.id) }
+                }.pickerStyle(.menu).labelsHidden()
+                Picker("Tecla", selection: Binding(get: { cmds[i].tecla }, set: { cmds[i].tecla = $0; if i == 0 { sugerir($0) } })) {
+                    Text("Escolha a tecla…").tag("")
+                    ForEach(teclas(ap), id: \.self) { t in
+                        let falta = ap?.infravermelho == true && !(ap?.aprendidas ?? []).contains(t)
+                        Text(SuperTabela.nome(t) + (falta ? " (não ensinada)" : "")).tag(t)
+                    }
+                }.pickerStyle(.menu).labelsHidden()
+                if modo != "junto" && i > 0 {
+                    Stepper {
+                        Text("Esperar antes: ").foregroundStyle(Cor.fraco) + Text(String(format: "%.1f s", cmds[i].espera / 1000).replacingOccurrences(of: ".", with: ",")).bold()
+                    } onIncrement: { cmds[i].espera = SuperTabela.passoEspera(cmds[i].espera, 1) }
+                      onDecrement: { cmds[i].espera = SuperTabela.passoEspera(cmds[i].espera, -1) }
+                        .font(.footnote)
+                }
+            }
+            VStack(spacing: 6) {
+                Button { mover(i, i - 1) } label: { Image(systemName: "arrow.up") }.disabled(i == 0)
+                Button { mover(i, i + 1) } label: { Image(systemName: "arrow.down") }.disabled(i == cmds.count - 1)
+            }.buttonStyle(.bordered).font(.caption).padding(.top, 2)
+        }
+    }
+    private func mover(_ i: Int, _ k: Int) {
+        guard cmds.indices.contains(k) else { return }
+        withAnimation { cmds.swapAt(i, k) }
+        if i == 0 || k == 0 { sugerir(cmds[0].tecla) }
+    }
+    private func mudarVarios(_ v: Bool) {
+        guard v != varios else { return }
+        if v {
+            cmds = [ComandoSuper(aparelho: item.aparelho ?? m.aparelhos.first?.id ?? "", tecla: item.tecla ?? "", espera: 0)]
+            cmds.append(ComandoSuper(aparelho: cmds[0].aparelho, tecla: "", espera: 500))
+        } else if let c = cmds.first { item.aparelho = c.aparelho; item.tecla = c.tecla.isEmpty ? nil : c.tecla }
+        varios = v
+    }
+
+    // ---------- aparência ----------
+    @ViewBuilder private var secaoAparencia: some View {
+        Section("Aparência") {
+            Picker("Mostrar", selection: $simbolo) { Text("Símbolo").tag(true); Text("Nome").tag(false) }.pickerStyle(.segmented)
+            if simbolo {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
+                    ForEach(SuperTabela.simbolos, id: \.0) { s in
+                        Button { item.icone = s.0 } label: {
+                            Text(s.0).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 36)
+                                .background(item.icone == s.0 ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(item.icone == s.0 ? Cor.acento : Cor.linha))
+                        }.buttonStyle(.plain).accessibilityLabel(s.1)
+                    }
+                }
+            } else {
+                TextField("Nome no botão (ex.: Ligar tudo)", text: Binding(get: { item.rotulo ?? "" }, set: { item.rotulo = String($0.prefix(24)) }))
+            }
+            HStack(spacing: 10) {
+                Text("Cor").foregroundStyle(Cor.fraco)
+                ForEach(SuperTabela.cores, id: \.0) { c in
+                    Button { item.cor = c.0 } label: {
+                        Circle().fill(c.0 == "destaque" ? Cor.acento : SuperTabela.cor(c.0) ?? Cor.cartao2).frame(width: 28, height: 28)
+                            .overlay(Circle().stroke((item.cor ?? "") == c.0 ? Color.white : Cor.linha, lineWidth: (item.cor ?? "") == c.0 ? 2 : 1))
+                    }.buttonStyle(.plain).accessibilityLabel(c.1)
+                }
+            }
+            Stepper("Largura: \(Int(item.w ?? 1))", value: Binding(get: { item.w ?? 1 }, set: { item.w = $0 }), in: 1...4, step: 1)
+            Stepper("Altura: \(Int(item.h ?? 1))", value: Binding(get: { item.h ?? 1 }, set: { item.h = $0 }), in: 1...2, step: 1)
+        }
+    }
+
+    private func teclas(_ ap: Aparelho?) -> [String] {
+        if ap?.infravermelho == true { return SuperTabela.ordenar(SuperTabela.teclasIr) }
+        return SuperTabela.ordenar((m.situacao?.teclas ?? []).filter { SuperTabela.nomes[$0] != nil })
+    }
+    // símbolo e cor sugeridos pela tecla (dá para trocar)
+    private func sugerir(_ t: String) {
+        guard !t.isEmpty else { return }
         if let s = SuperTabela.simboloDaTecla[t], item.icone?.isEmpty != false || SuperTabela.simbolos.contains(where: { $0.0 == item.icone }) { item.icone = s }
         if SuperTabela.simboloDaTecla[t] == nil && simbolo && item.icone?.isEmpty != false { simbolo = false }
         if let c = SuperTabela.corDaTecla[t], item.cor?.isEmpty != false { item.cor = c }
     }
     private func salvar() {
         var n = item
+        if varios {
+            let lista = cmds.enumerated().map { i, c in ComandoSuper(aparelho: c.aparelho, tecla: c.tecla, espera: i == 0 ? 0 : c.espera) }
+            n.comandos = lista; n.modo = modo
+            n.aparelho = lista[0].aparelho; n.tecla = lista[0].tecla
+        } else { n.comandos = nil; n.modo = nil }
         if simbolo && n.icone?.isEmpty != false { simbolo = false }
         if simbolo { n.rotulo = "" } else { n.icone = ""; n.rotulo = (n.rotulo ?? "").trimmingCharacters(in: .whitespaces) }
         let outros = sup.itens.filter { $0.id != n.id }
