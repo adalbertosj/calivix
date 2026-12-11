@@ -41,11 +41,14 @@ const BotoesTela = (() => {
     const b = (t, conteudo, cls = '') => `<button class="btB ${cls}" data-t="${t}" aria-label="${ROTULOS[t] || conteudo}">${conteudo}</button>`;
     const cruz = () => `<div class="btCruz">${b('UP', ICONES.UP, 'btCima')}${b('LEFT', ICONES.LEFT, 'btEsq')}${b('OK', 'OK', 'btOk')}${b('RIGHT', ICONES.RIGHT, 'btDir')}${b('DOWN', ICONES.DOWN, 'btBaixo')}</div>`;
 
-    function desenhar() {
-      pararRep();
-      // a camada cobre só a imagem (com o painel do controle aberto, ela fica menor)
+    // a camada cobre só a imagem (com o painel do controle aberto, ela fica menor)
+    function posicionar() {
       const r = el.getBoundingClientRect(), v = (video || el).getBoundingClientRect();
       Object.assign(camada.style, { left: v.left - r.left + 'px', top: v.top - r.top + 'px', width: v.width + 'px', height: v.height + 'px' });
+    }
+    function desenhar() {
+      pararRep();
+      posicionar();
       const ir = !!aparelho.ir;
       const lado = ir
         ? `<div class="btColuna">${b('CH_UP', 'CH+', 'btTexto')}${b('CH_DOWN', 'CH−', 'btTexto')}</div>`
@@ -105,6 +108,14 @@ const BotoesTela = (() => {
       el.addEventListener('pointerdown', (e) => { if (visivel && op.ignorar?.(e.target)) adiar(); }, true);
     }
     window.addEventListener('resize', () => { if (aberto && aparelho && camada.isConnected) desenhar(); });
+    // 2.0.22: a imagem muda de lugar sem a janela mudar (painel do controle abrindo ou fechando, corte das faixas):
+    // a camada acompanha. Antes, ao fechar o painel, os botões ficavam onde a imagem estava com ele aberto.
+    if (video && video !== el) {
+      let quadro = 0;
+      const seguir = () => { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(() => { if (camada.isConnected) posicionar(); }); };
+      new MutationObserver(seguir).observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(seguir).observe(el);
+    }
     return { esconder: sinc ? esconderTudo : esconder, mostrar: sinc ? mostrarTudo : mostrar, get aberto() { return aberto; } };
   }
   const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

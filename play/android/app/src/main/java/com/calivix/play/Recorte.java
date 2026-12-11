@@ -74,10 +74,10 @@ final class Recorte {
         if (cx < w / 60) cx = 0;
         if (cy < h / 60) cy = 0;
         cx = Math.min(cx, w / 3); cy = Math.min(cy, h / 3);
-        if ((cx | cy) != 0 && !proporcaoComum(w - 2 * cx, h - 2 * cy)) {
+        if ((cx | cy) != 0 && !aceita(w, h, cx, cy)) {
             // não deu numa proporção conhecida: tenta só um dos eixos
-            if (cx != 0 && proporcaoComum(w - 2 * cx, h)) cy = 0;
-            else if (cy != 0 && proporcaoComum(w, h - 2 * cy)) cx = 0;
+            if (cx != 0 && aceita(w, h, cx, 0)) cy = 0;
+            else if (cy != 0 && aceita(w, h, 0, cy)) cx = 0;
             else return; // provavelmente uma cena escura com algo claro no meio
         }
         long agora = System.currentTimeMillis();
@@ -100,6 +100,16 @@ final class Recorte {
             if (nx > mx + w * 3 / 100) mx = (int) nx;
             if (ny > my + h * 3 / 100) my = (int) ny;
         }
+    }
+
+    // 2.0.22: faixa fina (menos de 6%) que deixa a imagem quase na proporção do quadro (16:10, 1.85 num quadro 16:9)
+    // é a margem escura de um menu (a tela inicial da BTV tem 4% de cada lado), não faixa: virava um zoom que ia e
+    // voltava. Faixas de verdade mudam bem a proporção (4:3, 21:9) ou são grandes nos dois lados (vídeo num iPad).
+    private static boolean aceita(int w, int h, int cx, int cy) {
+        int wc = w - 2 * cx, hc = h - 2 * cy;
+        if (!proporcaoComum(wc, hc)) return false;
+        if (Math.max((float) cx / w, (float) cy / h) >= 0.06f) return true;
+        return Math.abs(((float) wc / hc) / ((float) w / h) - 1) >= 0.12f;
     }
 
     private static boolean proporcaoComum(int w, int h) {

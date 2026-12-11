@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.21"
+version: "2.0.22"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar: a box não trava mais quando a rede do carro enche (troca de qualidade sem dobrar o tráfego, novo degrau em 1080p mais leve); o corte das faixas pretas é decidido antes de a imagem aparecer, sem zoom espontâneo. Calivix Carro 1.9.4 volta por cima da tela de fábrica também quando a box acorda.
+  No Ar: as margens escuras de menus (como a tela inicial da BTV) não viram mais um zoom discreto que vai e volta; só faixas pretas de verdade são cortadas. Os botões na tela voltam ao lugar certo ao fechar o painel do controle remoto.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

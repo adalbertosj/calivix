@@ -256,6 +256,14 @@ const NoAr = (() => {
    */
   const PROPORCOES = [16 / 9, 4 / 3, 21 / 9, 2.39, 1.85, 3 / 2, 16 / 10, 1, 9 / 16, 3 / 4];
   const comum = (w, h) => w > 0 && h > 0 && PROPORCOES.some((p) => Math.abs(w / h / p - 1) < 0.035);
+  // 2.0.22: faixa fina (menos de 6%) que deixa a imagem quase na proporção do quadro (16:10, 1.85 num quadro 16:9)
+  // não é faixa: é a margem escura de um menu (a tela inicial da BTV tem 4% de cada lado e virava um zoom que ia e
+  // voltava). Faixas de verdade mudam bem a proporção (4:3, 21:9) ou são grandes nos dois lados (vídeo num iPad).
+  const aceita = (w0, h0, fx, fy) => {
+    const w = w0 * (1 - 2 * fx), h = h0 * (1 - 2 * fy);
+    if (!comum(w, h)) return false;
+    return Math.max(fx, fy) >= 0.06 || Math.abs((w / h) / (w0 / h0) - 1) >= 0.12;
+  };
 
   // op.aoCorte(fx, fy): em vez de recortar a imagem na página, só avisa a fração das faixas de cada lado
   // (a box recorta no OpenGL ao desenhar nas telas dela)
@@ -298,10 +306,10 @@ const NoAr = (() => {
       if (fx < 1 / 60) fx = 0;
       if (fy < 1 / 60) fy = 0;
       fx = Math.min(fx, 1 / 3); fy = Math.min(fy, 1 / 3);
-      if ((fx || fy) && !comum(w0 * (1 - 2 * fx), h0 * (1 - 2 * fy))) {
-        if (fx && comum(w0 * (1 - 2 * fx), h0)) fy = 0;
-        else if (fy && comum(w0, h0 * (1 - 2 * fy))) fx = 0;
-        else return;
+      if ((fx || fy) && !aceita(w0, h0, fx, fy)) {
+        if (fx && aceita(w0, h0, fx, 0)) fy = 0;
+        else if (fy && aceita(w0, h0, 0, fy)) fx = 0;
+        else return; // margem de menu ou cena escura: não diz nada sobre as faixas
       }
       const agora = Date.now();
       medidas.push([agora, fx, fy]);
