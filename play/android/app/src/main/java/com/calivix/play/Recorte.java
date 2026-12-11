@@ -30,12 +30,19 @@ final class Recorte {
     int w() { return W - 2 * mx; }
     int h() { return H - 2 * my; }
 
-    void zerar() { medidas.clear(); mx = my = 0; }
+    // 2.0.21: o primeiro corte é decidido logo (4 medidas); depois, só faixas de verdade (mais de 3% de cada lado)
+    // aumentam o corte. Antes ele crescia 3 s depois de a imagem aparecer e uma borda fina virava um zoom espontâneo.
+    private boolean decidido;
+    void zerar() { medidas.clear(); mx = my = 0; decidido = false; }
 
     /** Mede um quadro (RGB_565). Chamar algumas vezes por segundo, não em todos. */
     void medir(Bitmap bm) {
         int w = bm.getWidth(), h = bm.getHeight();
-        if (w != W || h != H) { W = w; H = h; zerar(); px = null; }
+        if (w != W || h != H) {
+            // nova resolução: o corte segue a mesma fração da imagem
+            if (W > 0 && H > 0) { mx = mx * w / W; my = my * h / H; }
+            W = w; H = h; medidas.clear(); px = null;
+        }
         if (bm.getConfig() != Bitmap.Config.RGB_565) return;
         if (px == null || px.capacity() < w * h) px = ShortBuffer.allocate(w * h);
         px.clear();
@@ -76,6 +83,13 @@ final class Recorte {
         long agora = System.currentTimeMillis();
         medidas.addLast(new long[] { agora, cx, cy });
         while (!medidas.isEmpty() && agora - medidas.peekFirst()[0] > JANELA_MS) medidas.removeFirst();
+        if (!decidido) {
+            if (medidas.size() < 4) return;
+            long nx = Long.MAX_VALUE, ny = Long.MAX_VALUE;
+            for (long[] m : medidas) { nx = Math.min(nx, m[1]); ny = Math.min(ny, m[2]); }
+            mx = (int) nx; my = (int) ny; decidido = true;
+            return;
+        }
         // imagem apareceu fora do corte: diminui já
         if (cx < mx) mx = cx;
         if (cy < my) my = cy;
@@ -83,8 +97,8 @@ final class Recorte {
         if (agora - medidas.peekFirst()[0] >= JANELA_MS * 3 / 4) {
             long nx = Long.MAX_VALUE, ny = Long.MAX_VALUE;
             for (long[] m : medidas) { nx = Math.min(nx, m[1]); ny = Math.min(ny, m[2]); }
-            if (nx > mx + 2) mx = (int) nx;
-            if (ny > my + 2) my = (int) ny;
+            if (nx > mx + w * 3 / 100) mx = (int) nx;
+            if (ny > my + h * 3 / 100) my = (int) ny;
         }
     }
 

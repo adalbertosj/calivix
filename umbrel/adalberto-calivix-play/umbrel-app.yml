@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.20"
+version: "2.0.21"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Box: a lista do No Ar também guarda as placas abertas por outro app do Umbrel numa lista recolhida "Em uso por outros apps", como no Mac, no iPhone e no iPad.
+  No Ar: a box não trava mais quando a rede do carro enche (troca de qualidade sem dobrar o tráfego, novo degrau em 1080p mais leve); o corte das faixas pretas é decidido antes de a imagem aparecer, sem zoom espontâneo. Calivix Carro 1.9.4 volta por cima da tela de fábrica também quando a box acorda.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

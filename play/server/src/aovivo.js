@@ -27,9 +27,12 @@ const PADRAO = { qualidade: 'alta', fps: 30, som: true };
 // rajadas grandes: numa rede de celular, uma rajada enche a fila e a imagem engasga.
 // 2.0.10: antes de baixar a resolução, a mesma 1080p com menos dados (o que mais incomodava na box era a imagem
 // pequena); e degraus mais generosos em cada altura.
+// 2.0.21: mais um degrau em 1080p (2200k) antes de baixar a resolução: na rede do carro, a box quase sempre se
+// acerta com ele, sem a imagem ficar menor.
 const DEGRAUS = [
   { altura: 1080, kbps: 3500 },
-  { altura: 720, kbps: 2200 },
+  { altura: 1080, kbps: 2200 },
+  { altura: 720, kbps: 1600 },
   { altura: 540, kbps: 1200 },
   { altura: 360, kbps: 550 },
 ];

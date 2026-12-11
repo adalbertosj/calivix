@@ -26,7 +26,7 @@ const NoAr = (() => {
   function conectar(video, id, op = {}) {
     let pc = null, antigo = null, fechado = false, tentativas = 0, timerRe = null, vigia = null, prox = null;
     const estado = (m) => op.aoEstado?.(m);
-    const chave = 'noar.nivel2.' + id; // (2.0.10: degraus novos; todos começam de novo pelo melhor)
+    const chave = 'noar.nivel3.' + id; // (2.0.10 e 2.0.21: degraus novos; todos começam de novo pelo melhor)
     let niveis = 1; // quantos níveis a placa tem (vem do servidor)
     let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
     let rapido = false; // controle remoto aberto: reserva menor no aparelho, a imagem responde logo aos botões
@@ -65,13 +65,19 @@ const NoAr = (() => {
     }
 
     // troca de nível com a conexão funcionando: a nova entra por baixo e só aparece quando já tem imagem
-    function trocar(n) {
+    // 2.0.21: duro = a rede está cheia ou a imagem parou. Aí a conexão antiga fecha antes de a nova abrir: as duas
+    // juntas dobravam o tráfego numa rede de celular já cheia, e a nova nunca chegava (box com a imagem parada).
+    function trocar(n, duro = false) {
       if (fechado || n === nivel || n < 0 || n >= niveis) return;
       if (n < nivel) { bloqueioSubir = Date.now() + 20000; } // se a subida engasgar logo, volta e espera mais
       else if (Date.now() < bloqueioSubir) { esperaSubir = Math.min(esperaSubir * 2, 600000); }
       nivel = n; guardar();
       op.aoNivel?.(nivel);
-      ligar(true);
+      ligar(!duro);
+    }
+    // medidas para o registro do servidor (dá para ver depois o que aconteceu na box)
+    function enviarMedidas(m) {
+      fetch(`/api/aovivo/${encodeURIComponent(id)}/medidas`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) }, body: JSON.stringify({ nivel, ...m }) }).catch(() => {});
     }
 
     async function ligar(semPreto = false) {
@@ -165,8 +171,21 @@ const NoAr = (() => {
         if (quadros > 0 && quadros !== ultimo) {
           if (ultimo <= 0) { tentativas = 0; estado(null); op.aoTocar?.(); op.aoNivel?.(nivel); }
           ultimo = quadros; parado = 0;
-        } else if (ultimo > 0) { if (++parado >= 2) { if (op.adaptar && nivel < niveis - 1) return trocar(nivel + 1); return reconectar('A imagem parou.'); } return; }
-        else { if (++nunca >= 8) reconectar('A placa não está mandando imagem (está sendo usada por outro app?).'); return; }
+        } else if (ultimo > 0) {
+          if (++parado >= 2) {
+            if (op.adaptar) enviarMedidas({ rtt, motivo: 'imagem parou' });
+            if (op.adaptar && nivel < niveis - 1) return trocar(nivel + 1, true);
+            return reconectar('A imagem parou.');
+          }
+          return;
+        } else {
+          // 2.0.21: com adaptar, a imagem que não chega desce um nível (antes tentava de novo sempre no mesmo, pesado
+          // demais para a rede do carro, e a box ficava sem imagem)
+          if (op.adaptar && ++nunca >= 5 && nivel < niveis - 1) { enviarMedidas({ rtt, motivo: 'imagem não chegou' }); return trocar(nivel + 1, true); }
+          if (!op.adaptar) ++nunca;
+          if (nunca >= 8) reconectar('A placa não está mandando imagem (está sendo usada por outro app?).');
+          return;
+        }
         if (antigo) return;
         if (!op.adaptar) { // sem adaptar (computador, iPad): só manda as medidas, para dar para ver de onde vêm os trancos
           if (ant && Date.now() - medidoEm > 30000) {
@@ -207,7 +226,7 @@ const NoAr = (() => {
             fetch(`/api/aovivo/${encodeURIComponent(id)}/medidas`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) }, body: JSON.stringify({ nivel, largura, altura, fps, fpsAlvo, rtt, rttMin: Number.isFinite(rttMin) ? rttMin : null, perda, msQuadro, pulados: dPul, motivo: [filaCheia && 'fila', perda > 0.03 && 'perda', semFolego && 'decodificar'].filter(Boolean).join('+') }) }).catch(() => {});
           }
           bons = folgado ? bons + 1 : 0;
-          if (ruins >= 2 && nivel < niveis - 1) { ant = null; return trocar(nivel + 1); }
+          if (ruins >= 2 && nivel < niveis - 1) { ant = null; return trocar(nivel + 1, filaCheia || perda > 0.03); }
           if (nivel > 0 && Date.now() > bloqueioSubir && bons * 1500 >= esperaSubir) { ant = null; return trocar(nivel - 1); }
         }
         ant = novo;
@@ -244,11 +263,19 @@ const NoAr = (() => {
     const cv = document.createElement('canvas');
     const cx2 = cv.getContext('2d', { willReadFrequently: true });
     let ligado = true, mx = 0, my = 0, medidas = [], timer = null, vw = 0, vh = 0;
+    // 2.0.21: o corte crescia 3 s depois de a imagem aparecer, e uma borda fina da fonte virava um zoom espontâneo
+    // logo no começo. Agora o primeiro corte é decidido em 1 s, com a imagem ainda escondida, e depois só faixas
+    // de verdade (de mais de 3% de cada lado, como as de um filme) mudam o corte.
+    let decidido = false, visto = false, primeiraEm = 0; // visto: a imagem já apareceu uma vez
+    const PASSO = 0.03;
 
     function medir() {
       const w0 = video.videoWidth, h0 = video.videoHeight;
       if (!w0 || !h0 || video.readyState < 2) return;
-      if (w0 !== vw || h0 !== vh) { vw = w0; vh = h0; mx = my = 0; medidas = []; }
+      // nova resolução (troca de nível): as faixas são frações da imagem, o corte continua o mesmo
+      if (w0 !== vw || h0 !== vh) { vw = w0; vh = h0; medidas = []; }
+      if (!primeiraEm) primeiraEm = Date.now();
+      if (!decidido && Date.now() - primeiraEm > 1600) { decidido = visto = true; aplicar(); } // só quadros escuros: mostra
       const W = 160, H = Math.max(2, Math.round(160 * h0 / w0));
       cv.width = W; cv.height = H;
       try { cx2.drawImage(video, 0, 0, W, H); } catch { return; }
@@ -280,12 +307,18 @@ const NoAr = (() => {
       medidas.push([agora, fx, fy]);
       medidas = medidas.filter((m) => agora - m[0] <= 4000);
       let mudou = false;
+      if (!decidido) {
+        if (medidas.length < 4) return;
+        mx = Math.min(...medidas.map((m) => m[1])); my = Math.min(...medidas.map((m) => m[2]));
+        decidido = visto = true;
+        return aplicar();
+      }
       if (fx < mx) { mx = fx; mudou = true; }
       if (fy < my) { my = fy; mudou = true; }
       if (agora - medidas[0][0] >= 3000) {
         const nx = Math.min(...medidas.map((m) => m[1])), ny = Math.min(...medidas.map((m) => m[2]));
-        if (nx > mx + 0.002) { mx = nx; mudou = true; }
-        if (ny > my + 0.002) { my = ny; mudou = true; }
+        if (nx > mx + PASSO) { mx = nx; mudou = true; }
+        if (ny > my + PASSO) { my = ny; mudou = true; }
       }
       if (mudou) aplicar();
     }
@@ -304,10 +337,10 @@ const NoAr = (() => {
       if (painel?.classList.contains('lados') && ladoE && ladoD) { x0 = ladoE.offsetWidth; W = ladoD.offsetLeft - x0; } // controle dos dois lados da imagem
       else if (painel) { if (painel.offsetTop > 0) H = painel.offsetTop; else W = painel.offsetLeft; }
       const w0 = video.videoWidth, h0 = video.videoHeight;
-      if (!W || !H || !w0 || !h0) { video.removeAttribute('style'); return; }
+      if (!W || !H || !w0 || !h0) { video.removeAttribute('style'); if (!visto && ligado) video.style.opacity = '0'; return; }
       const fx = ligado ? mx : 0, fy = ligado ? my : 0;
       const s = Math.min(W / (w0 * (1 - 2 * fx)), H / (h0 * (1 - 2 * fy)));
-      Object.assign(video.style, { position: 'absolute', left: x0 + W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill' });
+      Object.assign(video.style, { position: 'absolute', left: x0 + W / 2 + 'px', top: H / 2 + 'px', width: w0 * s + 'px', height: h0 * s + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'translate(-50%,-50%)', objectFit: 'fill', opacity: visto || !ligado ? '' : '0' });
     }
 
     // Ao girar o iPhone/iPad, o "resize" chega antes de a tela terminar de se rearrumar (e o painel do controle
@@ -324,7 +357,7 @@ const NoAr = (() => {
     video.addEventListener('loadedmetadata', aoMudar);
     timer = setInterval(() => { if (ligado) medir(); }, 250);
     return {
-      ligar(v) { ligado = v; if (!v) { mx = my = 0; medidas = []; } aplicar(); },
+      ligar(v) { ligado = v; medidas = []; if (!v) mx = my = 0; else { decidido = false; primeiraEm = 0; } aplicar(); }, // ligado de novo: decide logo, sem esconder
       /** O espaço da imagem mudou (painel do controle aberto ou fechado). */
       ajustar() {
         const painel = caixa.querySelector(':scope > .controle');

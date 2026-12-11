@@ -193,7 +193,8 @@ export async function parear({ host, porta, codigo, jwk, nomeChave = 'calivix@se
 // ---------- 3. porta ----------
 
 // Fala CNXN numa porta e diz o que respondeu: 'tls' (depuração por Wi-Fi), 'adb' (ADB clássico) ou null.
-export function sondarAdb(host, porta, ms = 2500) {
+// 2.0.21: 6 s (era 2,5): pela rede do celular do carro a ida e volta passa de 1,5 s, e a resposta não chegava a tempo
+export function sondarAdb(host, porta, ms = 6000) {
   return new Promise((resolve) => {
     const s = net.createConnection({ host, port: porta });
     let buf = Buffer.alloc(0);
@@ -219,7 +220,7 @@ export function sondarAdb(host, porta, ms = 2500) {
 
 // Procura a porta da depuração por Wi-Fi: primeiro as conhecidas, depois a faixa de portas efêmeras do Linux.
 // Leva ~1 min pela Tailnet quando a porta mudou.
-export async function acharPortaTls(host, conhecidas = [], { de = 30000, ate = 65535, paralelo = 400, ms = 1200 } = {}) {
+export async function acharPortaTls(host, conhecidas = [], { de = 30000, ate = 65535, paralelo = 600, ms = 4000 } = {}) {
   for (const p of conhecidas.filter(Boolean)) if (await sondarAdb(host, p) === 'tls') return p;
   const abertas = [];
   let prox = de;

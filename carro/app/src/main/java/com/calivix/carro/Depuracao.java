@@ -33,6 +33,7 @@ public class Depuracao extends BroadcastReceiver {
         final Context app = c.getApplicationContext();
         final boolean partida = !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction());
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (partida) anotar(app, "partida (" + i.getAction() + "): tela inicial " + telaInicial(app));
             if (partida && !ehTelaInicial(app)) {
                 Log.w(TAG, "a tela inicial não é o Calivix Carro: abrindo por cima");
                 try { app.startActivity(new Intent(app, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
@@ -49,6 +50,29 @@ public class Depuracao extends BroadcastReceiver {
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
             return r != null && r.activityInfo != null && c.getPackageName().equals(r.activityInfo.packageName);
         } catch (Exception e) { return true; }
+    }
+
+    /** Qual app o Android abre como tela inicial agora (pacote/atividade, ou "escolher" se não houver padrão). */
+    static String telaInicial(Context c) {
+        try {
+            android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            return r == null || r.activityInfo == null ? "nenhuma" : r.activityInfo.packageName + "/" + r.activityInfo.name;
+        } catch (Exception e) { return "?"; }
+    }
+
+    /** 1.9.4: registro curto das partidas em /sdcard/Calivix/partidas.log, para entender quando a de fábrica volta. */
+    static synchronized void anotar(Context c, String linha) {
+        Log.i(TAG, linha);
+        try {
+            java.io.File f = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "Calivix/partidas.log");
+            f.getParentFile().mkdirs();
+            if (f.length() > 64 * 1024) { java.io.File v = new java.io.File(f.getPath() + ".1"); v.delete(); f.renameTo(v); }
+            try (java.io.FileWriter w = new java.io.FileWriter(f, true)) {
+                w.write(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date())
+                        + " " + linha + "\n");
+            }
+        } catch (Exception ignored) {}
     }
 
     static boolean podeLigar(Context c) {
