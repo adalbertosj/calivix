@@ -41,8 +41,29 @@ const TEXTO = (() => {
   for (const [c, u] of Object.entries(par)) m[c] = [u, 0];
   for (const [c, u] of Object.entries(shift)) m[c] = [u, 2];
   m['\n'] = [0x28, 0]; m['\t'] = [0x2B, 0];
+  // 2.0.19: cedilha pelo Alt+C do mapa de teclado padrão do Android (Generic.kcm), o mesmo de qualquer teclado USB
+  m['ç'] = [0x06, 4]; m['Ç'] = [0x06, 6]; m['ß'] = [0x16, 4];
   return m;
 })();
+// 2.0.19: acentos pelas teclas mortas do mapa padrão do Android: Alt+E agudo, Alt+I circunflexo, Alt+N til,
+// Alt+U trema, Alt+` crase. A tecla morta e depois a letra (com Shift, se maiúscula) dão a letra acentuada; a
+// tecla morta e depois o espaço dão o acento sozinho. [uso HID, modificadores] (4 = Alt, 2 = Shift)
+const MORTAS = { '\u0301': [0x08, 4], '\u0302': [0x0C, 4], '\u0303': [0x11, 4], '\u0308': [0x18, 4], '\u0300': [0x35, 4] };
+const SOLTOS = { '´': '\u0301', '¨': '\u0308', 'ˆ': '\u0302', '˜': '\u0303' };
+// Sem tecla no teclado da TV: o equivalente mais próximo (aspas e travessões do iPhone, ordinais, grau…)
+const PARECIDOS = { '“': '"', '”': '"', '„': '"', '«': '"', '»': '"', '‘': "'", '’': "'", '‚': "'", '–': '-', '—': '-', '…': '...',
+  '\u00a0': ' ', 'º': 'o', 'ª': 'a', '°': 'o', '€': 'EUR', '£': 'GBP', '×': 'x', '÷': '/', '•': '-' };
+// Caractere -> teclas [[uso, mods], ...] no teclado de texto da TV (vazio se não houver como digitar)
+function teclasDe(ch) {
+  if (TEXTO[ch]) return [TEXTO[ch]];
+  if (SOLTOS[ch]) return [MORTAS[SOLTOS[ch]], TEXTO[' ']];
+  if (PARECIDOS[ch]) return [...PARECIDOS[ch]].map((c) => TEXTO[c]);
+  const [base, ...marcas] = [...ch.normalize('NFD')];
+  if (marcas.length === 1 && MORTAS[marcas[0]] && TEXTO[base]) return [MORTAS[marcas[0]], TEXTO[base]];
+  // sem tecla morta para este acento (ex.: å, ł): a letra sem o acento, melhor que nada
+  const simples = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return [...simples].map((c) => TEXTO[c]).filter(Boolean);
+}
 const NOME_V = /^[\w .\-()À-ÿ]{1,60}$/;
 // Infravermelho: além das teclas do Android, as comuns nos controles de receptor (sair, cores, canal anterior…)
 const TECLA_IR = /^[A-Z][A-Z0-9_]{0,19}$/;
@@ -310,13 +331,14 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
 
   // Digita um texto no campo que estiver com o foco na TV (pelo teclado virtual; sem ele, "input text").
   function texto(id, s) {
-    s = String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 500);
+    s = String(s ?? '').normalize('NFC').slice(0, 500);
     if (!s) throw erro(400, 'Texto vazio');
     return usar(id, async (c) => {
       const adb = await adbDe(id, c);
       const t = await tecladoDe(c, adb);
-      if (t) return t.enviar([...s].map((ch) => TEXTO[ch]).filter(Boolean).map(([u, m]) => `t ${u} ${m}\n`).join(''));
-      const limpo = s.replace(/[^\w .,@-]/g, '').replace(/ /g, '%s');
+      if (t) return t.enviar([...s].flatMap(teclasDe).map(([u, m]) => `t ${u} ${m}\n`).join(''));
+      // sem o teclado virtual: "input text" só aceita o básico (sem acentos)
+      const limpo = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .,@-]/g, '').replace(/ /g, '%s');
       if (limpo) await adb.shell(`input text '${limpo}'`, 15000);
     });
   }

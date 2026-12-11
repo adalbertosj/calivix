@@ -728,14 +728,20 @@ const Controle = (() => {
     });
     if (inp) {
       let antes = '';
-      inp.addEventListener('input', () => {
+      // 2.0.19: um acento digitado sozinho (tecla morta: ´ ` ^ ~ ¨) fica esperando a letra que vem depois, que já
+      // chega acentuada (á, ê, õ…); assim a TV não recebe o acento solto seguido de um apagar
+      const MORTO = /[´`^~¨ˆ˜\u0300-\u036f]$/;
+      const sinc = (e) => {
         const agora = inp.value;
+        if (e?.isComposing && MORTO.test(agora)) return;
         let i = 0; while (i < antes.length && i < agora.length && antes[i] === agora[i]) i++;
         const apagar = antes.length - i, novo = agora.slice(i);
         for (let k = 0; k < apagar; k++) enviar('DEL');
         if (novo) digitar(novo);
         antes = agora;
-      });
+      };
+      inp.addEventListener('input', sinc);
+      inp.addEventListener('compositionend', () => sinc());
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); enviar('ENTER'); inp.value = ''; antes = ''; }
         else if (e.key === 'Backspace' && !inp.value) enviar('DEL');
