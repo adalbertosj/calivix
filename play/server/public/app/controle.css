@@ -137,6 +137,8 @@
   grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;grid-template-areas:"nome nome nome" "lado num cruz" "baixo baixo baixo";
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;animation:btEntra .15s ease-out}
 @keyframes btEntra{from{opacity:0}to{opacity:1}}
+/* 2.0.17: a barra de cima aparece junto com os botões (2.0.15) e tem que ficar por cima da camada deles, senão os cliques nela vão para a camada */
+#player .barraTopo{z-index:2}
 .btTela .btNome{grid-area:nome;justify-self:center;font-size:12px;font-weight:600;color:#fffc;background:#0006;padding:3px 10px;border-radius:99px;text-shadow:0 1px 2px #000}
 .btTela .btColuna{grid-area:lado;display:flex;flex-direction:column;gap:14px}
 .btTela .btLinha{grid-area:baixo;display:flex;justify-content:center;gap:12px}

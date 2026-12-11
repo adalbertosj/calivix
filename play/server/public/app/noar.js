@@ -180,7 +180,7 @@ const NoAr = (() => {
         }
         // medida da rede (a cada 1,5 s)
         if (rtt != null) rttMin = Math.min(rttMin, rtt);
-        const novo = { recebidos, perdidos, quadros, pulados, decodif };
+        const novo = { recebidos, perdidos, quadros, pulados, decodif, em: Date.now() };
         if (ant && Date.now() - inicio > 4000) {
           const dr = novo.recebidos - ant.recebidos, dp = Math.max(0, novo.perdidos - ant.perdidos);
           const perda = dr + dp > 0 ? dp / (dr + dp) : 0;
@@ -191,7 +191,12 @@ const NoAr = (() => {
           const msQuadro = dq > 0 ? ((novo.decodif - ant.decodif) * 1000) / dq : 0;
           // (2.0.10: poucos quadros por segundo sozinho não conta mais: vinha da rede ou de mostrar a imagem, e
           // baixar a resolução por isso deixava a imagem pequena por 10 minutos sem ganhar quadros)
-          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
+          // 2.0.17: o tempo de decodificar sozinho não conta mais. No Android (box) o decodificador de vídeo do
+          // aparelho trabalha em fila, e o WebView mede a espera na fila (20 a 50 ms por quadro até em 360p), não o
+          // fôlego dele: a box ia para 640×360 mostrando os 30 quadros por segundo sem jogar nenhum fora. Agora o
+          // tempo alto só conta se os quadros mostrados também ficam abaixo dos que a placa manda.
+          const fpsReal = dq > 0 && ant.em ? dq / ((novo.em - ant.em) / 1000) : 0;
+          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo && fpsReal < fpsAlvo * 0.85) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
           if (semFolego) esperaSubir = Math.max(esperaSubir, 600000); // não volta logo para a imagem pesada
           const ruim = filaCheia || perda > 0.03 || semFolego;
           const folgado = (rtt == null || rtt < Math.max(0.15, rttMin * 1.6)) && perda < 0.005;
