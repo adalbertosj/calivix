@@ -97,6 +97,13 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .sub.on{border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}.sub.on b{color:var(--acento)}
 .fontesAr{display:flex;flex-direction:column;align-items:center;gap:12px;padding:0 0 30px}
 .fonteAr h2{margin:0;font-size:18px}.fonteAr p{margin:6px 0 12px}
+/* 2.0.18: placas em uso por outros apps, numa lista que abre e fecha (como a lista alternante do Notion) */
+.presas{width:min(520px,100%)}.presas>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--fraco);font-size:14px;padding:6px 4px;border-radius:8px;-webkit-user-select:none;user-select:none}
+.presas>summary::-webkit-details-marker{display:none}
+.presas>summary::before{content:'';width:0;height:0;border-left:6px solid currentColor;border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;transition:transform .15s}
+.presas[open]>summary::before{transform:rotate(90deg)}.presas>summary:hover{background:var(--cartao)}
+.presas>summary span{font-size:12px;background:var(--cartao2);border-radius:99px;padding:1px 8px}
+.presas .fontesAr{padding:8px 0 0}.presas .caixaAo{width:100%;box-sizing:border-box;opacity:.7}
 .nomeAr{display:flex;align-items:center;gap:10px}.ponto{width:10px;height:10px;border-radius:50%;background:var(--linha);flex:none}.ponto.on{background:#e5484d;box-shadow:0 0 8px #e5484d}
 #player{overflow:hidden}
 /* miniatura aberta e o app em uso: o player fica fora da vista, o vídeo segue na janelinha */
@@ -145,7 +152,7 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .controle .ctlTopo .icone{flex:none}.controle .ctlTopo .icone svg{width:22px;height:22px}
 .controle .ctlAtivado{flex:none;margin-left:auto;background:var(--cartao);border:1px solid var(--linha);border-radius:99px;padding:5px 11px;font-size:13px;color:var(--fraco)}
 .controle .ctlAtivado.on{background:#22d3ee22;border-color:var(--ok);color:var(--ok);font-weight:600}
-.controle .ctlTeclar{display:flex;gap:8px;padding:0 16px;flex:none!important;max-width:none!important}.controle .ctlTeclar.on{background:#f59e0b33;border-color:var(--acento)}
+.controle .ctlTeclar{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;flex:none!important;max-width:none!important}.controle .ctlTeclar.on{background:#f59e0b33;border-color:var(--acento)}
 .controle .ctlTexto p{margin:6px 0 0;font-size:12px}
 @media (pointer:coarse) and (max-width:700px){.controle .ctlDica{display:none}}
 .controle .ctlLista{display:flex;flex-direction:column;gap:8px}

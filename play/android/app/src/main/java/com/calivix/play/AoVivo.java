@@ -63,7 +63,7 @@ public class AoVivo extends Activity {
     private boolean aberto;
     // 2.0.10: controle remoto ao lado da imagem, como no No Ar (com o controle padrão desta placa)
     private FrameLayout raiz;
-    private android.webkit.WebView painel;
+    private NoAr.Web painel;
     private TextView botaoCtl;
     private String nomePlaca = "";
     private BotoesNaTela botoes;
@@ -96,9 +96,7 @@ public class AoVivo extends Activity {
 
     private void abrirControle() {
         if (painel != null || raiz == null) return;
-        painel = NoAr.criarWeb(this, new PonteControle());
-        painel.setBackgroundColor(0xf20b1022);
-        painel.setFocusable(true);
+        painel = NoAr.criarPainel(this, new PonteControle());
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + android.net.Uri.encode(Ajustes.token(this))
@@ -131,6 +129,7 @@ public class AoVivo extends Activity {
     }
     private final class PonteControle {
         @android.webkit.JavascriptInterface public void fecharControle() { h.post(AoVivo.this::fecharControle); }
+        @android.webkit.JavascriptInterface public void teclado(boolean on) { h.post(() -> { if (painel != null) painel.teclado(on); }); }
     }
 
     private TextView pilula(String t) {

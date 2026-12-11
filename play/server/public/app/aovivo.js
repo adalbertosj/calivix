@@ -242,6 +242,7 @@ const AoVivo = (() => {
     return p.join(' · ');
   };
   let NA = { fontes: [] }; // última lista do servidor
+  let indispAberta = false; // a lista "Em uso por outros apps" aberta (vale enquanto o app estiver aberto)
 
   async function desenharNoAr(el, silencioso) {
     if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no Umbrel…</div>';
@@ -256,11 +257,20 @@ const AoVivo = (() => {
     ultimaLista = assinatura;
     if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo Umbrel não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
     else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no Umbrel.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p></div>`;
-    else el.innerHTML = `<div class="fontesAr">${j.fontes.map((f) => `<div class="caixaAo fonteAr">
+    else {
+      // 2.0.18: as placas abertas por outro app do Umbrel ficam numa lista recolhida no fim ("Em uso por outros apps")
+      const livres = j.fontes.filter((f) => !f.ocupada), presas = j.fontes.filter((f) => f.ocupada);
+      const cartao = (f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}">
         <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
-        <p class="fraco">${h(descricaoFonte(f))}</p>
-        <div class="linha"><button class="b p" data-ver="${h(f.id)}">Assistir</button><button class="b" data-nome="${h(f.id)}">Renomear</button><button class="b" data-qual="${h(f.id)}">Qualidade</button></div>
-      </div>`).join('')}<p class="fraco" style="text-align:center;font-size:13px">Os nomes e a qualidade das placas do Umbrel são os mesmos em todos os seus aparelhos.</p></div>`;
+        <p class="fraco">${f.ocupada ? 'Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
+        <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}</div>
+      </div>`;
+      el.innerHTML = `<div class="fontesAr">${livres.map(cartao).join('') || '<div class="vazio"><p>Nenhuma placa livre agora.</p></div>'}
+        ${presas.length ? `<details class="presas" ${indispAberta ? 'open' : ''}><summary>Em uso por outros apps <span>${presas.length}</span></summary><div class="fontesAr">${presas.map(cartao).join('')}</div></details>` : ''}
+        <p class="fraco" style="text-align:center;font-size:13px">Os nomes e a qualidade das placas do Umbrel são os mesmos em todos os seus aparelhos.</p></div>`;
+      const d = $('details.presas', el);
+      if (d) d.ontoggle = () => { indispAberta = d.open; };
+    }
     const achar = (id) => NA.fontes.find((f) => f.id === id);
     el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => abrirNoAr(achar(b.dataset.ver)));
     el.querySelectorAll('[data-nome]').forEach((b) => b.onclick = () => renomearAr(achar(b.dataset.nome), () => desenharNoAr(el, true)));

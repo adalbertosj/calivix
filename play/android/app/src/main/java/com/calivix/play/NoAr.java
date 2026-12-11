@@ -57,7 +57,7 @@ public class NoAr extends Activity {
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
     private FrameLayout raiz;
-    private WebView painel; // controle remoto (Calivix Remote), ao lado da imagem
+    private Web painel; // controle remoto (Calivix Remote), ao lado da imagem
     private BotoesNaTela botoes; // botões semitransparentes sobre a imagem
     private android.view.SurfaceView telaPrincipal; // a imagem na tela da box (encolhe para o painel caber ao lado)
     private TextView botaoCtl;
@@ -272,8 +272,36 @@ public class NoAr extends Activity {
             + "&mudo=" + (mudo ? 1 : 0) + "&recorte=" + (recorte ? 1 : 0);
     }
 
+    /**
+     * 2.0.18: WebView cujo teclado da box abre por cima da tela (sem o modo de tela cheia do Android deitado, que
+     * mostra o texto numa janela branca separada e esconde o campo e a imagem).
+     */
+    static final class Web extends WebView {
+        Web(Context c) { super(c); }
+        @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo ei) {
+            android.view.inputmethod.InputConnection ic = super.onCreateInputConnection(ei);
+            ei.imeOptions |= android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN;
+            return ic;
+        }
+        /** Painel do controle: o campo de texto da página recebe o foco e o teclado da box aparece (ou some). */
+        void teclado(boolean on) {
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (on) { requestFocus(); if (imm != null) imm.showSoftInput(this, 0); }
+            else if (imm != null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
+        }
+    }
+
+    /** Painel do controle remoto (Calivix Remote) ao lado da imagem: aceita o toque e o teclado da box. */
+    static Web criarPainel(Context c, Object ponte) {
+        Web w = (Web) criarWeb(c, ponte);
+        w.setBackgroundColor(0xf20b1022);
+        w.setFocusable(true);
+        w.setFocusableInTouchMode(true); // sem isto o campo de texto da página não pega o foco e o teclado não abre
+        return w;
+    }
+
     static WebView criarWeb(Context c, Object ponte) {
-        WebView w = new WebView(c);
+        WebView w = new Web(c);
         w.setBackgroundColor(Color.BLACK);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
@@ -503,9 +531,7 @@ public class NoAr extends Activity {
             recreate();
             return;
         }
-        painel = criarWeb(this, new PonteControle());
-        painel.setBackgroundColor(0xf20b1022);
-        painel.setFocusable(true);
+        painel = criarPainel(this, new PonteControle());
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome));
         js("window.calivix && calivix.rapido(true)");
@@ -543,6 +569,7 @@ public class NoAr extends Activity {
     }
     private final class PonteControle {
         @JavascriptInterface public void fecharControle() { h.post(NoAr.this::fecharControle); }
+        @JavascriptInterface public void teclado(boolean on) { h.post(() -> { if (painel != null) painel.teclado(on); }); }
     }
 
     private void js(String s) { if (web != null) web.evaluateJavascript(s, null); }

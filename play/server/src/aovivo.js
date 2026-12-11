@@ -87,10 +87,22 @@ const HLS_DEGRAUS_CPU = HLS_DEGRAUS.filter((d) => d.altura <= 720); // sem placa
 const SCRIPT_HLS = `#!/bin/sh
 # Gerado pelo Calivix: liga o ffmpeg do modo Estável de cada vaga enquanto alguém assiste (hls/<n>.pedido
 # renovado há menos de 30 s) e desliga quando ninguém mais pede ou quando o comando muda.
+# 2.0.18: também testa, quando o servidor pede (sondar/pedido), se as placas estão ocupadas por outro app do Umbrel
+# (outro transmissor com a câmera aberta): o ffmpeg responde "Resource busy". Resultado em sondar/<videoN>.
 d=/config/hls
-mkdir -p $d
+s=/config/sondar
+mkdir -p $d $s
+rm -f $s/rodando
 while true; do
   agora=$(date +%s)
+  if [ -s $s/pedido ] && [ ! -e $s/rodando ]; then
+    mv $s/pedido $s/lista; touch $s/rodando
+    ( while read -r dev; do
+        case "$dev" in /dev/video[0-9]*) ;; *) continue;; esac
+        if timeout 5 ffmpeg -hide_banner -loglevel error -f v4l2 -i "$dev" -frames:v 1 -f null - 2>&1 | grep -qi busy; then e=ocupada; else e=livre; fi
+        echo $e > "$s/$(basename "$dev")"
+      done < $s/lista; rm -f $s/rodando ) &
+  fi
   for cmd in $d/*.cmd; do
     [ -e "$cmd" ] || continue
     n=$(basename "$cmd" .cmd)
@@ -421,10 +433,29 @@ export function criarAoVivo({ dados, db, gravar }) {
     return { caminho, tipo };
   }
 
+  // 2.0.18: placas abertas por outro app do Umbrel (OmniView, EndoScope…): o vigia do go2rtc testa e o servidor
+  // só lê. Testa de novo a cada 15 s as ocupadas e a cada 2 min as livres (numa câmera livre, o teste acende a
+  // luz dela por um instante); as que o Calivix está transmitindo não são testadas.
+  const dirSondar = path.join(dir, 'sondar');
+  function ocupadas(fontes, st) {
+    const agora = Date.now(), pedir = [], res = new Set();
+    for (const f of fontes) {
+      if (!f.disp || f.teste || (st[nomeStream(f.id)]?.consumers || []).length) continue;
+      const arq = path.join(dirSondar, path.basename(f.disp));
+      let estado = '', idade = Infinity;
+      try { idade = agora - fs.statSync(arq).mtimeMs; estado = ler(arq); } catch {}
+      if (estado === 'ocupada' && idade < 120000) res.add(f.id);
+      if (idade > (estado === 'ocupada' ? 15000 : 120000)) pedir.push(f.disp);
+    }
+    if (pedir.length) try { fs.mkdirSync(dirSondar, { recursive: true }); if (!fs.existsSync(path.join(dirSondar, 'pedido'))) fs.writeFileSync(path.join(dirSondar, 'pedido'), pedir.join('\n') + '\n'); } catch {}
+    return res;
+  }
+
   async function lista() {
     let fontes;
     try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix no Umbrel.', fontes: [] }; }
     const st = await streams();
+    const emUso = ocupadas(fontes, st);
     return {
       disponivel: true,
       qualidades: Object.entries(QUALIDADES_AO_VIVO).map(([id, q]) => ({ id, nome: q.nome })),
@@ -435,7 +466,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         return {
           id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
           temSom: !!f.som, ajustes: aj, modo, niveis: niveis(modo, aj), ...resumoModos(f),
-          assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null,
+          assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null, ocupada: emUso.has(f.id),
         };
       }),
     };

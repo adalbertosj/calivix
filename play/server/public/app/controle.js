@@ -724,6 +724,7 @@ const Controle = (() => {
       C.digitando = !C.digitando; caixa.hidden = !C.digitando;
       el.querySelector('[data-digitar]').classList.toggle('on', C.digitando);
       if (C.digitando) inp.focus(); else inp.blur();
+      try { window.CalivixBox?.teclado?.(C.digitando); } catch {} // box: pede o teclado do Android (2.0.18)
     });
     if (inp) {
       let antes = '';
