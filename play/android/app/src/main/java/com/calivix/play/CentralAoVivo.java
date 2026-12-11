@@ -42,6 +42,7 @@ public class CentralAoVivo extends Activity {
     private JSONObject ultimaAr;
     private String assinaturaAr = "";
     private boolean visivel;
+    private boolean presasAbertas; // a lista "Em uso por outros apps" aberta
 
     @Override
     protected void onCreate(Bundle b) {
@@ -259,9 +260,31 @@ public class CentralAoVivo extends Activity {
         View focado = getCurrentFocus();
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         corpo.removeAllViews();
-        for (int i = 0; i < fs.length(); i++) {
-            JSONObject f = fs.optJSONObject(i);
+        // 2.0.20: as placas abertas por outro app do Umbrel ficam numa lista recolhida no fim ("Em uso por outros
+        // apps"), como no app do Mac, do iPhone e do iPad
+        int livres = 0, presas = 0;
+        for (int i = 0; i < fs.length(); i++) if (fs.optJSONObject(i).optBoolean("ocupada")) presas++; else livres++;
+        if (livres == 0) { TextView t = texto("Nenhuma placa livre agora.", 16, 0xff94a3b8); t.setPadding(0, dp(6), 0, dp(14)); corpo.addView(t); }
+        for (int i = 0; i < fs.length(); i++) if (!fs.optJSONObject(i).optBoolean("ocupada")) cartaoAr(j, fs.optJSONObject(i));
+        if (presas > 0) {
+            TextView alt = texto((presasAbertas ? "▾  " : "▸  ") + "Em uso por outros apps  (" + presas + ")", 15, 0xff94a3b8);
+            alt.setPadding(dp(8), dp(8), dp(8), dp(8));
+            alt.setBackgroundResource(R.drawable.botao);
+            alt.setFocusable(true);
+            alt.setTag("presas");
+            alt.setOnClickListener(v -> { presasAbertas = !presasAbertas; mostrarAr(j); View x = corpo.findViewWithTag("presas"); if (x != null) x.requestFocus(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.bottomMargin = dp(12);
+            corpo.addView(alt, lp);
+            if (presasAbertas) for (int i = 0; i < fs.length(); i++) if (fs.optJSONObject(i).optBoolean("ocupada")) cartaoAr(j, fs.optJSONObject(i));
+        }
+        if (focadoTag != null) { View v = corpo.findViewWithTag(focadoTag); if (v != null) v.requestFocus(); }
+    }
+
+    private void cartaoAr(JSONObject j, JSONObject f) {
+        {
             String id = f.optString("id");
+            boolean presa = f.optBoolean("ocupada");
             JSONObject aj = f.optJSONObject("ajustes");
             JSONObject modo = f.optJSONObject("modo");
             StringBuilder d = new StringBuilder();
@@ -270,24 +293,27 @@ public class CentralAoVivo extends Activity {
             d.append(f.optBoolean("temSom") ? (aj != null && aj.optBoolean("som", true) ? "com som" : "som desligado") : "sem som");
             int n = f.optInt("assistindo");
             if (n > 0) d.append(" · ").append(n).append(n == 1 ? " assistindo" : " assistindo");
-            LinearLayout c = cartao(f.optString("nome"), d.toString(), n > 0);
+            LinearLayout c = cartao(f.optString("nome"), presa ? "Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera." : d.toString(), n > 0);
+            if (presa) c.setAlpha(0.7f);
             LinearLayout l = linhaBotoes(c);
-            TextView ver = botao("Assistir", true);
-            ver.setTag("ver:" + id);
-            ver.setOnClickListener(v -> startActivity(new Intent(this, NoAr.class).putExtra("fonte", id).putExtra("nome", f.optString("nome")).putExtra("json", f.toString())));
-            adicionar(l, ver);
+            if (!presa) {
+                TextView ver = botao("Assistir", true);
+                ver.setTag("ver:" + id);
+                ver.setOnClickListener(v -> startActivity(new Intent(this, NoAr.class).putExtra("fonte", id).putExtra("nome", f.optString("nome")).putExtra("json", f.toString())));
+                adicionar(l, ver);
+            }
             TextView ren = botao("Renomear", false);
             ren.setTag("nome:" + id);
             ren.setOnClickListener(v -> renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", novo -> {
                 try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
             }));
             adicionar(l, ren);
+            if (presa) return;
             TextView q = botao("Qualidade", false);
             q.setTag("qual:" + id);
             q.setOnClickListener(v -> qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); }));
             adicionar(l, q);
         }
-        if (focadoTag != null) { View v = corpo.findViewWithTag(focadoTag); if (v != null) v.requestFocus(); }
     }
 
     private void falhou(String m, int st) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }

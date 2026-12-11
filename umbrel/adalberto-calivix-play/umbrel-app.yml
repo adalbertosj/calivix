@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.19"
+version: "2.0.20"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: o teclado agora digita acentos, cedilha e ß na TV (á, ê, õ, ç, Ç…), pelo teclado da tela ou pelo teclado do computador. Aspas curvas, reticências e travessões do iPhone viram os equivalentes simples.
+  Box: a lista do No Ar também guarda as placas abertas por outro app do Umbrel numa lista recolhida "Em uso por outros apps", como no Mac, no iPhone e no iPad.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
