@@ -24,6 +24,8 @@ import android.util.Log;
  * 1.9.5: também vigia o Wi-Fi. A depuração por Wi-Fi (por onde o Calivix alcança a box) só funciona com Wi-Fi, e
  * o Android a desliga quando a box está só nos dados do celular. Antes ela era religada uma vez por partida, e se
  * o Wi-Fi chegasse depois ficava desligada até alguém ligar à mão. Agora, a cada Wi-Fi que conecta, ela é religada.
+ *
+ * 1.9.6: ao acordar, depois do Calivix Carro, abre o app escolhido para a partida (veja Depuracao.abrirDepois).
  */
 public class Ouvinte extends NotificationListenerService {
     private static final String TAG = "CarroOuvinte";
@@ -83,6 +85,7 @@ public class Ouvinte extends NotificationListenerService {
     static void conferir(Context app, String quando) {
         boolean eh = Depuracao.ehTelaInicial(app);
         Depuracao.anotar(app, quando + ": tela inicial " + Depuracao.telaInicial(app));
+        Depuracao.abrirDepois(app);
         if (eh || System.currentTimeMillis() - ultimo < 10_000) return;
         ultimo = System.currentTimeMillis();
         try { app.startActivity(new Intent(app, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }

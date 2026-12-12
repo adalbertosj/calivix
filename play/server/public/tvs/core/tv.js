@@ -411,7 +411,10 @@ export async function voltarTelaInicial(adb, home, log) {
   const agora = await homeAtual(adb);
   if (agora !== home) throw new Error('A TV não voltou para ' + home + ' (responde: ' + (agora || 'seletor') + ')');
   log('✓ tela inicial de volta: ' + home);
-  if (limpar(await adb.shell(`settings get system ${APP_AO_LIGAR}`)).trim() === CARRO) await adb.shell(`settings delete system ${APP_AO_LIGAR}`);
+  if (limpar(await adb.shell(`settings get system ${APP_AO_LIGAR}`)).trim() === CARRO) {
+    const depois = limpar(await adb.shell('settings get system calivix_app_ao_ligar')).trim();
+    await adb.shell(/^[\w.]+$/.test(depois) && depois !== 'null' ? `settings put system ${APP_AO_LIGAR} ${depois}` : `settings delete system ${APP_AO_LIGAR}`);
+  }
 }
 const APP_AO_LIGAR = 'setting_key_bootup_app'; // ajuste de fábrica das boxes de carro (Suding): app aberto a cada partida
 
@@ -474,10 +477,11 @@ export async function instalarCarro(adb, apk, log, { inicio = false } = {}) {
   log(`✓ Calivix Carro é a tela inicial (a de fábrica, ${anterior}, continua instalada)`);
   // 2.0.24: a box tem o ajuste de fábrica "app ao ligar" (setting_key_bootup_app), que abre um app (era o YouTube)
   // por cima da tela inicial a cada partida. Com o Calivix Carro como tela inicial, ele passa a ser esse app.
+  // 2.0.25: o app que estava lá fica guardado em calivix_app_ao_ligar, e o Calivix Carro (1.9.6) o abre logo depois dele.
   const aoLigar = limpar(await adb.shell(`settings get system ${APP_AO_LIGAR}`)).trim();
-  if (aoLigar && aoLigar !== 'null' && aoLigar !== CARRO) {
-    await adb.shell(`settings put system ${APP_AO_LIGAR} ${CARRO}`);
-    log(`✓ app ao ligar: era ${aoLigar}, agora o Calivix Carro`);
+  if (/^[\w.]+$/.test(aoLigar) && aoLigar !== 'null' && aoLigar !== CARRO) {
+    await adb.shell(`settings put system ${APP_AO_LIGAR} ${CARRO}; settings put system calivix_app_ao_ligar ${aoLigar}`);
+    log(`✓ ao ligar: primeiro o Calivix Carro, depois ${aoLigar}`);
   }
   return { anterior };
 }

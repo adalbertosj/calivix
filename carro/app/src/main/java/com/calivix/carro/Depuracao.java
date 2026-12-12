@@ -40,7 +40,32 @@ public class Depuracao extends BroadcastReceiver {
                 catch (Exception e) { Log.w(TAG, "não abri o Calivix Carro", e); }
             }
             Inicio.ligarEspelho(app);
+            if (partida) abrirDepois(app);
         }, partida ? 3000 : 500);
+    }
+
+    /**
+     * 1.9.6: o app que abre a cada partida. A box tem o ajuste de fábrica "app ao ligar" (setting_key_bootup_app),
+     * que abria o YouTube por cima e o Calivix Carro não aparecia. Agora esse ajuste aponta para o Calivix Carro, e o
+     * app que estava lá fica guardado em calivix_app_ao_ligar (o servidor grava os dois). O Calivix Carro abre
+     * primeiro (espelho e ajustes da tela ligados) e, 4 s depois, abre esse app. Uma vez a cada 3 minutos, porque a
+     * box avisa o acordar e a partida separados.
+     */
+    private static long ultimoDepois;
+    static void abrirDepois(Context c) {
+        final Context app = c.getApplicationContext();
+        String pacote;
+        try { pacote = android.provider.Settings.System.getString(app.getContentResolver(), "calivix_app_ao_ligar"); } catch (Exception e) { pacote = null; }
+        if (pacote == null || pacote.trim().isEmpty() || pacote.equals(app.getPackageName())) return;
+        if (System.currentTimeMillis() - ultimoDepois < 180_000) return;
+        ultimoDepois = System.currentTimeMillis();
+        final String p = pacote.trim();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            Intent i = app.getPackageManager().getLaunchIntentForPackage(p);
+            if (i == null) { anotar(app, "app ao ligar não encontrado: " + p); return; }
+            try { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); anotar(app, "app ao ligar aberto depois do Calivix Carro: " + p); }
+            catch (Exception e) { Log.w(TAG, "não abri " + p, e); anotar(app, "não abri o app ao ligar " + p + ": " + e.getMessage()); }
+        }, 4000);
     }
 
     /** O Calivix Carro é a tela inicial padrão? */
