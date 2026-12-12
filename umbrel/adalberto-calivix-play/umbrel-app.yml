@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.24"
+version: "2.0.25"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar: cada aparelho tem a sua lista de placas, que começa vazia; o botão Adicionar placa só deixa adicionar as que nenhum outro app do Umbrel está usando. A box volta à qualidade cheia logo depois de um tranco de rede, em vez de ficar presa na imagem leve. Box do carro: o Calivix Carro passa a ser o app aberto a cada partida e religa a depuração por Wi-Fi sempre que um Wi-Fi conecta.
+  Box do carro: o Calivix Carro abre primeiro a cada partida e, logo em seguida, abre o app que estava como app ao ligar de fábrica (por exemplo, o YouTube), uma vez só.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
