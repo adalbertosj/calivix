@@ -9,7 +9,7 @@ services:
       PROXY_AUTH_ADD: "false"
 
   server:
-    image: ghcr.io/adalbertosj/calivix-server:2.0.22
+    image: ghcr.io/adalbertosj/calivix-server:2.0.23
     restart: on-failure
     stop_grace_period: 10s
     environment:
@@ -46,7 +46,7 @@ services:
   # o ffmpeg de uma placa só roda enquanto alguém está assistindo.
   go2rtc:
     # a mesma imagem do servidor: leva o go2rtc 1.9.14 e o amixer (liga a captura de som das placas)
-    image: ghcr.io/adalbertosj/calivix-server:2.0.22
+    image: ghcr.io/adalbertosj/calivix-server:2.0.23
     restart: on-failure
     healthcheck:
       disable: true

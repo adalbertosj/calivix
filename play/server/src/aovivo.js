@@ -439,26 +439,39 @@ export function criarAoVivo({ dados, db, gravar }) {
   // 2.0.18: placas abertas por outro app do Umbrel (OmniView, EndoScope…): o vigia do go2rtc testa e o servidor
   // só lê. Testa de novo a cada 15 s as ocupadas e a cada 2 min as livres (numa câmera livre, o teste acende a
   // luz dela por um instante); as que o Calivix está transmitindo não são testadas.
+  // 2.0.23: vale sempre o último resultado do teste, mesmo antigo (o teste novo corre por trás). Antes, depois de
+  // 2 min sem ninguém olhar, a placa ocupada voltava a contar como livre: a lista abria com todas as placas e só
+  // escondia as ocupadas alguns segundos depois. Placa ainda sem nenhum teste (servidor recém-ligado): a lista
+  // espera o primeiro resultado (até 7 s) em vez de mostrá-la como livre.
   const dirSondar = path.join(dir, 'sondar');
   function ocupadas(fontes, st) {
-    const agora = Date.now(), pedir = [], res = new Set();
+    const agora = Date.now(), pedir = [], res = new Set(), semTeste = [];
     for (const f of fontes) {
       if (!f.disp || f.teste || (st[nomeStream(f.id)]?.consumers || []).length) continue;
       const arq = path.join(dirSondar, path.basename(f.disp));
       let estado = '', idade = Infinity;
       try { idade = agora - fs.statSync(arq).mtimeMs; estado = ler(arq); } catch {}
-      if (estado === 'ocupada' && idade < 120000) res.add(f.id);
+      if (estado === 'ocupada') res.add(f.id);
+      if (!estado) semTeste.push(f.id);
       if (idade > (estado === 'ocupada' ? 15000 : 120000)) pedir.push(f.disp);
     }
     if (pedir.length) try { fs.mkdirSync(dirSondar, { recursive: true }); if (!fs.existsSync(path.join(dirSondar, 'pedido'))) fs.writeFileSync(path.join(dirSondar, 'pedido'), pedir.join('\n') + '\n'); } catch {}
-    return res;
+    return { res, semTeste };
+  }
+  async function ocupadasJa(fontes, st) {
+    let r = ocupadas(fontes, st);
+    for (const fim = Date.now() + 7000; r.semTeste.length && Date.now() < fim;) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      r = ocupadas(fontes, st);
+    }
+    return r.res;
   }
 
   async function lista() {
     let fontes;
     try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix no Umbrel.', fontes: [] }; }
     const st = await streams();
-    const emUso = ocupadas(fontes, st);
+    const emUso = await ocupadasJa(fontes, st);
     return {
       disponivel: true,
       qualidades: Object.entries(QUALIDADES_AO_VIVO).map(([id, q]) => ({ id, nome: q.nome })),

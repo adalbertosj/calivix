@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.22"
+version: "2.0.23"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar: as margens escuras de menus (como a tela inicial da BTV) não viram mais um zoom discreto que vai e volta; só faixas pretas de verdade são cortadas. Os botões na tela voltam ao lugar certo ao fechar o painel do controle remoto.
+  No Ar: a lista já abre só com as placas que podem ser usadas (as que estão em uso por outros apps do Umbrel não aparecem primeiro para sumir depois).
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
