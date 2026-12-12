@@ -79,6 +79,10 @@ public class Depuracao extends BroadcastReceiver {
         return c.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED;
     }
 
+    static boolean wifiLigada(Context c) {
+        return Settings.Global.getInt(c.getContentResolver(), "adb_wifi_enabled", 0) == 1;
+    }
+
     static void ligar(Context c) {
         if (!podeLigar(c)) return;
         try {

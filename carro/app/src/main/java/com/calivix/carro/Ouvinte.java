@@ -4,6 +4,10 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Handler;
 import android.os.Looper;
 import android.service.notification.NotificationListenerService;
@@ -16,10 +20,15 @@ import android.util.Log;
  * carro quase nunca reinicia de verdade: com o carro desligado ela dorme, e ao acordar o aviso de partida
  * (BOOT_COMPLETED, que abre o Calivix Carro por cima da tela de fábrica) não chega. Agora, a cada vez que a tela
  * acende, se a tela inicial não for o Calivix Carro, ele abre por cima do mesmo jeito.
+ *
+ * 1.9.5: também vigia o Wi-Fi. A depuração por Wi-Fi (por onde o Calivix alcança a box) só funciona com Wi-Fi, e
+ * o Android a desliga quando a box está só nos dados do celular. Antes ela era religada uma vez por partida, e se
+ * o Wi-Fi chegasse depois ficava desligada até alguém ligar à mão. Agora, a cada Wi-Fi que conecta, ela é religada.
  */
 public class Ouvinte extends NotificationListenerService {
     private static final String TAG = "CarroOuvinte";
     private BroadcastReceiver acordar;
+    private ConnectivityManager.NetworkCallback wifi;
 
     @Override
     public void onListenerConnected() {
@@ -34,12 +43,38 @@ public class Ouvinte extends NotificationListenerService {
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         try { registerReceiver(acordar, f); } catch (Exception e) { Log.w(TAG, "não vigio o acordar", e); acordar = null; }
+        vigiarWifi();
+    }
+
+    private void vigiarWifi() {
+        if (wifi != null) return;
+        final Context app = getApplicationContext();
+        final Handler h = new Handler(Looper.getMainLooper());
+        wifi = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) {
+                // o Android desliga a depuração ao trocar de rede e só depois liga o Wi-Fi novo: religa duas vezes
+                h.postDelayed(() -> religar(app), 3000);
+                h.postDelayed(() -> religar(app), 15000);
+            }
+        };
+        try {
+            getSystemService(ConnectivityManager.class).registerNetworkCallback(
+                new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifi, h);
+        } catch (Exception e) { Log.w(TAG, "não vigio o Wi-Fi", e); wifi = null; }
+    }
+
+    private static void religar(Context app) {
+        boolean antes = Depuracao.wifiLigada(app);
+        Depuracao.ligar(app);
+        if (!antes) Depuracao.anotar(app, "Wi-Fi conectou: depuração por Wi-Fi religada");
     }
 
     @Override
     public void onListenerDisconnected() {
         if (acordar != null) try { unregisterReceiver(acordar); } catch (Exception ignored) {}
         acordar = null;
+        if (wifi != null) try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(wifi); } catch (Exception ignored) {}
+        wifi = null;
     }
 
     private static long ultimo;
