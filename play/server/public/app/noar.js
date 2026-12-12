@@ -28,7 +28,10 @@ const NoAr = (() => {
     const estado = (m) => op.aoEstado?.(m);
     const chave = 'noar.nivel3.' + id; // (2.0.10 e 2.0.21: degraus novos; todos começam de novo pelo melhor)
     let niveis = 1; // quantos níveis a placa tem (vem do servidor)
-    let nivel = op.adaptar ? Math.max(0, Number(localStorage.getItem(chave)) || 0) : 0;
+    // 2.0.24: o nível guardado só vale por 10 minutos. Antes a box guardava o degrau mais leve de vez e começava
+    // toda vez em 2.200 kbps (imagem borrada) mesmo com a rede boa; agora cada sessão nova começa pela qualidade cheia.
+    const nivelGuardado = () => { try { const g = JSON.parse(localStorage.getItem(chave) || 'null'); return g && Date.now() - g.em < 600000 ? Math.max(0, Number(g.nivel) || 0) : 0; } catch { return 0; } };
+    let nivel = op.adaptar ? nivelGuardado() : 0;
     let rapido = false; // controle remoto aberto: reserva menor no aparelho, a imagem responde logo aos botões
     let fpsAlvo = 30; // quadros por segundo que a placa manda (vem do servidor)
     let bloqueioSubir = 0, esperaSubir = 60000; // depois de uma subida que não deu certo, espera mais para tentar de novo
@@ -52,7 +55,7 @@ const NoAr = (() => {
       estado(motivo ? `${motivo}\nTentando de novo…` : 'Reconectando…');
       timerRe = setTimeout(ligar, espera);
     }
-    function guardar() { if (op.adaptar) try { localStorage.setItem(chave, String(nivel)); } catch {} }
+    function guardar() { if (op.adaptar) try { localStorage.setItem(chave, JSON.stringify({ nivel, em: Date.now() })); } catch {} }
 
     async function niveisDaPlaca() {
       try {
@@ -70,7 +73,7 @@ const NoAr = (() => {
     function trocar(n, duro = false) {
       if (fechado || n === nivel || n < 0 || n >= niveis) return;
       if (n < nivel) { bloqueioSubir = Date.now() + 20000; } // se a subida engasgar logo, volta e espera mais
-      else if (Date.now() < bloqueioSubir) { esperaSubir = Math.min(esperaSubir * 2, 600000); }
+      else if (Date.now() < bloqueioSubir) { esperaSubir = Math.min(esperaSubir * 2, 240000); }
       nivel = n; guardar();
       op.aoNivel?.(nivel);
       ligar(!duro);
@@ -215,8 +218,11 @@ const NoAr = (() => {
           // fôlego dele: a box ia para 640×360 mostrando os 30 quadros por segundo sem jogar nenhum fora. Agora o
           // tempo alto só conta se os quadros mostrados também ficam abaixo dos que a placa manda.
           const fpsReal = dq > 0 && ant.em ? dq / ((novo.em - ant.em) / 1000) : 0;
-          const semFolego = (dq > 0 && msQuadro > 800 / fpsAlvo && fpsReal < fpsAlvo * 0.85) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
-          if (semFolego) esperaSubir = Math.max(esperaSubir, 600000); // não volta logo para a imagem pesada
+          // 2.0.24: na box o tempo de decodificar fica sempre entre 20 e 30 ms (é a fila do decodificador), então um
+          // tranco de rede de 3 s com poucos quadros já contava como "sem fôlego" e prendia a imagem leve por 10 min.
+          // Agora só conta tempo bem alto (mais que 1,5 quadro) ou quadros jogados fora, e a espera é de 2 min.
+          const semFolego = (dq > 0 && msQuadro > 1500 / fpsAlvo && fpsReal < fpsAlvo * 0.85) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
+          if (semFolego) esperaSubir = Math.max(esperaSubir, 120000); // não volta logo para a imagem pesada
           const ruim = filaCheia || perda > 0.03 || semFolego;
           const folgado = (rtt == null || rtt < Math.max(0.15, rttMin * 1.6)) && perda < 0.005;
           ruins = ruim ? ruins + 1 : 0;

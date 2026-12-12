@@ -42,7 +42,6 @@ public class CentralAoVivo extends Activity {
     private JSONObject ultimaAr;
     private String assinaturaAr = "";
     private boolean visivel;
-    private boolean presasAbertas; // a lista "Em uso por outros apps" aberta
 
     @Override
     protected void onCreate(Bundle b) {
@@ -260,25 +259,90 @@ public class CentralAoVivo extends Activity {
         View focado = getCurrentFocus();
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         corpo.removeAllViews();
-        // 2.0.20: as placas abertas por outro app do Umbrel ficam numa lista recolhida no fim ("Em uso por outros
-        // apps"), como no app do Mac, do iPhone e do iPad
-        int livres = 0, presas = 0;
-        for (int i = 0; i < fs.length(); i++) if (fs.optJSONObject(i).optBoolean("ocupada")) presas++; else livres++;
-        if (livres == 0) { TextView t = texto("Nenhuma placa livre agora.", 16, 0xff94a3b8); t.setPadding(0, dp(6), 0, dp(14)); corpo.addView(t); }
-        for (int i = 0; i < fs.length(); i++) if (!fs.optJSONObject(i).optBoolean("ocupada")) cartaoAr(j, fs.optJSONObject(i));
-        if (presas > 0) {
-            TextView alt = texto((presasAbertas ? "▾  " : "▸  ") + "Em uso por outros apps  (" + presas + ")", 15, 0xff94a3b8);
-            alt.setPadding(dp(8), dp(8), dp(8), dp(8));
-            alt.setBackgroundResource(R.drawable.botao);
-            alt.setFocusable(true);
-            alt.setTag("presas");
-            alt.setOnClickListener(v -> { presasAbertas = !presasAbertas; mostrarAr(j); View x = corpo.findViewWithTag("presas"); if (x != null) x.requestFocus(); });
+        // 2.0.24: cada aparelho tem a sua lista de placas. No começo ela vem vazia; "Adicionar placa" mostra as placas
+        // do Umbrel e só deixa adicionar as que nenhum outro app está usando (igual em todos os apps)
+        java.util.Set<String> minhas = escolhidas();
+        int naLista = 0, fora = 0;
+        for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naLista++; else fora++;
+        if (naLista == 0) {
+            TextView t = texto("Nenhuma placa na sua lista.", 17, Color.WHITE); t.setPadding(0, dp(10), 0, dp(4)); corpo.addView(t);
+            TextView d = texto("Use Adicionar placa para escolher entre as placas ligadas no Umbrel.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
+        }
+        for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) cartaoAr(j, fs.optJSONObject(i));
+        if (fora > 0) {
+            TextView ad = botao("＋  Adicionar placa  (" + fora + ")", naLista == 0);
+            ad.setTag("adicionar");
+            ad.setOnClickListener(v -> abrirAdicionar());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.bottomMargin = dp(12);
-            corpo.addView(alt, lp);
-            if (presasAbertas) for (int i = 0; i < fs.length(); i++) if (fs.optJSONObject(i).optBoolean("ocupada")) cartaoAr(j, fs.optJSONObject(i));
+            corpo.addView(ad, lp);
         }
+        TextView nota = texto("A lista é só desta box. Os nomes e a qualidade das placas valem para todos os seus aparelhos.", 13, 0xff94a3b8);
+        corpo.addView(nota);
         if (focadoTag != null) { View v = corpo.findViewWithTag(focadoTag); if (v != null) v.requestFocus(); }
+        else if (naLista == 0) { View v = corpo.findViewWithTag("adicionar"); if (v != null) v.requestFocus(); }
+        if (dialogoAd != null && dialogoAd.isShowing()) encherAdicionar();
+    }
+
+    // ---------- lista desta box ----------
+    private java.util.Set<String> escolhidas() {
+        return new java.util.HashSet<>(getSharedPreferences("play", MODE_PRIVATE).getStringSet("aovivo.lista", new java.util.HashSet<>()));
+    }
+    private void guardarEscolhidas(java.util.Set<String> v) {
+        getSharedPreferences("play", MODE_PRIVATE).edit().putStringSet("aovivo.lista", new java.util.HashSet<>(v)).apply();
+    }
+
+    private AlertDialog dialogoAd;
+    private LinearLayout listaAd;
+
+    private void abrirAdicionar() {
+        listaAd = new LinearLayout(this);
+        listaAd.setOrientation(LinearLayout.VERTICAL);
+        listaAd.setPadding(dp(20), dp(6), dp(20), dp(6));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(listaAd);
+        dialogoAd = new AlertDialog.Builder(this)
+            .setTitle("Adicionar placa")
+            .setView(sv)
+            .setPositiveButton("Pronto", null)
+            .create();
+        dialogoAd.setOnDismissListener(d -> { dialogoAd = null; assinaturaAr = ""; if (ultimaAr != null) mostrarAr(ultimaAr); });
+        encherAdicionar();
+        dialogoAd.show();
+    }
+
+    private void encherAdicionar() {
+        if (listaAd == null || ultimaAr == null) return;
+        View focado = dialogoAd != null && dialogoAd.getWindow() != null ? dialogoAd.getWindow().getCurrentFocus() : null;
+        String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
+        listaAd.removeAllViews();
+        TextView exp = texto("Placas ligadas no Umbrel. Só as que nenhum outro app está usando podem ser adicionadas.", 14, 0xff64748b);
+        exp.setPadding(0, 0, 0, dp(10));
+        listaAd.addView(exp);
+        JSONArray fs = ultimaAr.optJSONArray("fontes");
+        java.util.Set<String> minhas = escolhidas();
+        int n = 0;
+        for (int i = 0; fs != null && i < fs.length(); i++) {
+            JSONObject f = fs.optJSONObject(i);
+            String id = f.optString("id");
+            if (minhas.contains(id)) continue;
+            n++;
+            boolean presa = f.optBoolean("ocupada");
+            TextView b = botao(presa ? f.optString("nome") + "  ·  em uso por outro app" : "＋  " + f.optString("nome"), !presa);
+            b.setTag("ad:" + id);
+            if (presa) { b.setAlpha(0.5f); b.setFocusable(false); b.setTextColor(0xff64748b); b.setBackgroundResource(0); }
+            else b.setOnClickListener(v -> {
+                java.util.Set<String> m = escolhidas(); m.add(id); guardarEscolhidas(m);
+                assinaturaAr = ""; mostrarAr(ultimaAr);
+                View r = listaAd.findViewWithTag("ad:" + id);
+                if (r == null && listaAd.getChildCount() > 1) listaAd.getChildAt(1).requestFocus();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(8);
+            listaAd.addView(b, lp);
+        }
+        if (n == 0) listaAd.addView(texto("Todas as placas do Umbrel já estão na sua lista.", 15, 0xff64748b));
+        if (focadoTag != null) { View v = listaAd.findViewWithTag(focadoTag); if (v != null && v.isFocusable()) v.requestFocus(); }
     }
 
     private void cartaoAr(JSONObject j, JSONObject f) {
@@ -308,11 +372,15 @@ public class CentralAoVivo extends Activity {
                 try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
             }));
             adicionar(l, ren);
-            if (presa) return;
+            TextView tirar = botao("Tirar da lista", false);
+            tirar.setTag("tirar:" + id);
+            tirar.setOnClickListener(v -> { java.util.Set<String> m = escolhidas(); m.remove(id); guardarEscolhidas(m); assinaturaAr = ""; mostrarAr(j); });
+            if (presa) { adicionar(l, tirar); return; }
             TextView q = botao("Qualidade", false);
             q.setTag("qual:" + id);
             q.setOnClickListener(v -> qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); }));
             adicionar(l, q);
+            adicionar(l, tirar);
         }
     }
 

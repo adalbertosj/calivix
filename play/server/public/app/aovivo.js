@@ -242,7 +242,35 @@ const AoVivo = (() => {
     return p.join(' · ');
   };
   let NA = { fontes: [] }; // última lista do servidor
-  let indispAberta = false; // a lista "Em uso por outros apps" aberta (vale enquanto o app estiver aberto)
+  const CHAVE_LISTA = 'calivix.noar.lista';
+  const escolhidas = () => { try { const v = JSON.parse(localStorage.getItem(CHAVE_LISTA) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  const guardarEscolhidas = (v) => { try { localStorage.setItem(CHAVE_LISTA, JSON.stringify([...new Set(v)])); } catch {} };
+
+  // janela "Adicionar placa": as placas do Umbrel que ainda não estão na lista; as presas por outro app ficam apagadas
+  function adicionarAr(el) {
+    const montar = (cx) => {
+      const minhas = escolhidas();
+      const fora = (NA.fontes || []).filter((f) => !minhas.includes(f.id));
+      cx.querySelector('#placasAd').innerHTML = fora.map((f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}" style="width:100%;box-sizing:border-box${f.ocupada ? ';opacity:.6' : ''}">
+          <div class="nomeAr"><h2>${h(f.nome)}</h2></div>
+          <p class="fraco">${f.ocupada ? 'Em uso por outro app do Umbrel. Só dá para adicionar quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
+          ${f.ocupada ? '' : `<div class="linha"><button class="b p" data-ad="${h(f.id)}">Adicionar</button></div>`}
+        </div>`).join('') || '<p class="fraco">Todas as placas do Umbrel já estão na sua lista.</p>';
+      cx.querySelectorAll('[data-ad]').forEach((b) => b.onclick = () => { guardarEscolhidas([...escolhidas(), b.dataset.ad]); ultimaLista = ''; desenharNoAr(el, true); montar(cx); });
+    };
+    janela(`<h2>Adicionar placa</h2>
+      <p class="fraco" style="font-size:13px">Placas ligadas no Umbrel. Só as que nenhum outro app está usando podem ser adicionadas.</p>
+      <div id="placasAd" class="fontesAr" style="padding:0"></div>
+      <div class="acoes"><button class="b p" data-fechar>Pronto</button></div>`, (cx, fecharJ) => {
+      montar(cx);
+      cx.querySelector('[data-fechar]').onclick = () => { fecharJ(); ultimaLista = ''; desenharNoAr(el, true); };
+      // a janela acompanha as placas que ficam livres ou presas enquanto está aberta
+      const vigia = setInterval(async () => {
+        if (!cx.isConnected) return clearInterval(vigia);
+        try { const j = await api('/api/aovivo'); if (j?.fontes) { NA = j; if (cx.isConnected) montar(cx); } } catch {}
+      }, 3000);
+    });
+  }
 
   async function desenharNoAr(el, silencioso) {
     if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no Umbrel…</div>';
@@ -258,18 +286,23 @@ const AoVivo = (() => {
     if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo Umbrel não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
     else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no Umbrel.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p></div>`;
     else {
-      // 2.0.18: as placas abertas por outro app do Umbrel ficam numa lista recolhida no fim ("Em uso por outros apps")
-      const livres = j.fontes.filter((f) => !f.ocupada), presas = j.fontes.filter((f) => f.ocupada);
+      // 2.0.24: cada aparelho tem a sua lista de placas. No começo ela vem vazia; o botão "Adicionar placa" mostra as
+      // placas do Umbrel e só deixa adicionar as que nenhum outro app está usando. Assim a lista não pisca mais com
+      // placas presas que somem depois de alguns segundos.
+      const minhas = escolhidas();
+      const naLista = j.fontes.filter((f) => minhas.includes(f.id));
+      const fora = j.fontes.filter((f) => !minhas.includes(f.id));
       const cartao = (f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}">
         <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
         <p class="fraco">${f.ocupada ? 'Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
-        <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}</div>
+        <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}<button class="b" data-tirar="${h(f.id)}">Tirar da lista</button></div>
       </div>`;
-      el.innerHTML = `<div class="fontesAr">${livres.map(cartao).join('') || '<div class="vazio"><p>Nenhuma placa livre agora.</p></div>'}
-        ${presas.length ? `<details class="presas" ${indispAberta ? 'open' : ''}><summary>Em uso por outros apps <span>${presas.length}</span></summary><div class="fontesAr">${presas.map(cartao).join('')}</div></details>` : ''}
-        <p class="fraco" style="text-align:center;font-size:13px">Os nomes e a qualidade das placas do Umbrel são os mesmos em todos os seus aparelhos.</p></div>`;
-      const d = $('details.presas', el);
-      if (d) d.ontoggle = () => { indispAberta = d.open; };
+      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nenhuma placa na sua lista.</p><p class="fraco">Toque em Adicionar placa para escolher entre as placas ligadas no Umbrel.</p></div>`}
+        ${fora.length ? `<button class="b${naLista.length ? '' : ' p'}" data-adicionar>＋ Adicionar placa <span class="fraco">(${fora.length})</span></button>` : ''}
+        <p class="fraco" style="text-align:center;font-size:13px">A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.</p></div>`;
+      const ad = $('[data-adicionar]', el);
+      if (ad) ad.onclick = () => adicionarAr(el);
+      el.querySelectorAll('[data-tirar]').forEach((b) => b.onclick = () => { guardarEscolhidas(escolhidas().filter((x) => x !== b.dataset.tirar)); ultimaLista = ''; desenharNoAr(el, true); });
     }
     const achar = (id) => NA.fontes.find((f) => f.id === id);
     el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => abrirNoAr(achar(b.dataset.ver)));
