@@ -192,6 +192,27 @@ const Controle = (() => {
     const s = T.buf; T.buf = '';
     if (s) alvoTeclado().then((a) => digitar(s, a));
   }
+  // 2.0.27: acentos fora de uma caixa de texto. O navegador entrega a tecla morta só como "Dead" e a letra seguinte
+  // sem o acento (a composição do sistema só acontece num campo de texto); então o app compõe: ´ + e = é, ~ + a = ã…
+  // Layouts: Brasileiro Pro / EUA Internacional (' ´, " ¨, ` `, ~ ~, ^ ^; ' + c = ç), ABNT2 (´ ` ~ ^ ¨) e o Option do Mac.
+  const MORTAS_EUA = { Quote: ['\u0301', "'"], 'Shift+Quote': ['\u0308', '"'], Backquote: ['\u0300', '`'], 'Shift+Backquote': ['\u0303', '~'], 'Shift+Digit6': ['\u0302', '^'] };
+  const MORTAS_ABNT = { BracketLeft: ['\u0301', '´'], 'Shift+BracketLeft': ['\u0300', '`'], Quote: ['\u0303', '~'], 'Shift+Quote': ['\u0302', '^'], 'Shift+Digit6': ['\u0308', '¨'] };
+  const MORTAS_OPTION = { 'Alt+KeyE': ['\u0301', '´'], 'Alt+Backquote': ['\u0300', '`'], 'Alt+KeyI': ['\u0302', 'ˆ'], 'Alt+KeyN': ['\u0303', '˜'], 'Alt+KeyU': ['\u0308', '¨'] };
+  let abnt = false; // o teclado ABNT2 tem a tecla Ç no lugar do ponto e vírgula
+  try { navigator.keyboard?.getLayoutMap?.().then((m) => { abnt = m.get('Semicolon') === 'ç'; }).catch(() => {}); } catch {}
+  let morta = null; // [acento combinante, como fica sozinho, ' + c vira ç]
+  function teclaMorta(e) {
+    const k = (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + e.code;
+    const m = MORTAS_OPTION[k] || (abnt ? MORTAS_ABNT : MORTAS_EUA)[k];
+    return m ? [...m, !abnt && !e.altKey && e.code === 'Quote' && !e.shiftKey] : null;
+  }
+  function comporMorta(ch) {
+    const [acento, sozinho, cedilha] = morta; morta = null;
+    if (ch === ' ') return sozinho;
+    if (cedilha && (ch === 'c' || ch === 'C')) return ch === 'c' ? 'ç' : 'Ç';
+    const junto = (ch + acento).normalize('NFC');
+    return junto.length === 1 ? junto : sozinho + ch; // sem a letra acentuada: o acento e a letra, como no Mac
+  }
   function aoTeclar(e) {
     if (!ativo() || !(C || T.fonte) || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.modal')) return;
@@ -204,9 +225,16 @@ const Controle = (() => {
       if (C?.sit?.ligado && C.ensinando && atual()?.id === ja.id) return ensinar(tecla); // ensinando: a tecla do teclado ensina a do controle
       return enviar(tecla, null, ja);
     }
-    if (e.altKey) tecla = TECLAS_ALT[e.code] || null;
-    else if (TECLAS_FISICAS[e.key]) tecla = TECLAS_FISICAS[e.key];
-    else if (e.key.length === 1) texto = e.key;
+    if (e.key === 'Dead') {
+      const m = teclaMorta(e);
+      if (m) { e.preventDefault(); e.stopImmediatePropagation(); morta = morta ? null : m; } // duas mortas seguidas: desiste
+      return;
+    }
+    if (e.key === 'Shift' || e.key === 'Alt' || e.key === 'CapsLock') return; // o Shift de "Ã" não desfaz o acento
+    if (e.altKey && TECLAS_ALT[e.code]) tecla = TECLAS_ALT[e.code];
+    else if (!e.altKey && TECLAS_FISICAS[e.key]) tecla = TECLAS_FISICAS[e.key];
+    else if (e.key.length === 1) texto = morta ? comporMorta(e.key) : e.key;
+    morta = null;
     if (!tecla && !texto) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (texto) { T.buf += texto; clearTimeout(T.timer); T.timer = setTimeout(soltarTexto, 60); return; }
@@ -521,7 +549,7 @@ const Controle = (() => {
     pref.set('controle.toque', modo);
     if (era === 'mouse') rato({ fim: true }); // a seta some da TV
     desenhar();
-    if (modo === 'mouse' && SISTEMA === 'computador' || modo === 'mouse' && tecladoFisico) aviso('Mouse ligado: passe o mouse (ou o trackpad) sobre a imagem da TV. Clique, botão direito e rolagem vão para a TV.', 6000);
+    if (modo === 'mouse' && SISTEMA === 'computador' || modo === 'mouse' && tecladoFisico) aviso('Mouse ligado: clique na imagem da TV e o clique vira um toque na tela dela. Arrastar, rolar e o botão direito (Voltar) também vão para a TV.', 6000);
   }
   const PASSO = 34; // px de deslize por seta
   // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV).
@@ -646,47 +674,51 @@ const Controle = (() => {
       if (!W || !H) return null;
       return { x: Math.max(0, Math.min(1, (e.clientX - L) / W)), y: Math.max(0, Math.min(1, (e.clientY - T0) / H)) };
     }
-    let ultimoZerar = 0, rodaAcum = 0, apertado = false, toque = null;
-    const mover = (e, extra = {}) => { const f = fracao(e); if (f) rato({ ...f, ...extra }, { id: alvo }); };
+    // 2.0.27: sobre a imagem, o clique (ou o dedo) vira toque na tela da TV, sem a seta do Android: quem mostra onde
+    // vai o toque é a seta de quem controla. Botão direito = Voltar; roda = arrasto na tela.
+    let rodaAcum = 0, dedo = null;
+    const fila = [];
+    let indo = false;
+    function tocar(tipo, e, roda = 0) {
+      const f = fracao(e); if (!f) return;
+      const ult = fila[fila.length - 1];
+      if (tipo === 'mover' && ult?.tocar === 'mover') fila.pop(); // só vale a posição mais nova
+      if (tipo === 'rolar' && ult?.tocar === 'rolar') { fila.pop(); roda += ult.roda; }
+      fila.push({ tocar: tipo, x: +f.x.toFixed(5), y: +f.y.toFixed(5), ...(roda ? { roda: Math.max(-3, Math.min(3, roda)) } : {}) });
+      if (indo) return;
+      indo = true;
+      (async () => {
+        try {
+          while (fila.length) {
+            try { await api(`/api/controle/${alvo}/mouse`, 'POST', fila.shift()); marcar(true); }
+            catch (err) { marcar(false, err.message); fila.length = 0; }
+          }
+        } finally { indo = false; }
+      })();
+    }
     const parar = (e) => { e.stopPropagation(); };
-    const onEnter = (e) => {
-      if (e.pointerType !== 'mouse') return;
-      if (Date.now() - ultimoZerar > 5000) { ultimoZerar = Date.now(); rato({ zerar: true }, { id: alvo }); }
-    };
-    const onMove = (e) => {
-      parar(e);
-      if (e.pointerType === 'mouse' || e.pointerType === 'pen') { mover(e); return; }
-      if (toque && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) > 12) toque.andou = true;
-      if (toque?.andou) mover(e);
-    };
+    const onMove = (e) => { parar(e); if (dedo === e.pointerId) tocar('mover', e); };
     const onDown = (e) => {
       parar(e); e.preventDefault();
+      if (dedo !== null) return;
+      if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && e.button === 2) { enviar('BACK'); return; }
+      if (e.button !== 0) return;
       try { el.setPointerCapture(e.pointerId); } catch {}
-      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
-        if (e.button === 2) { mover(e, { botao: 'direito' }); return; }
-        if (e.button === 0) { apertado = true; mover(e, { botao: 'apertar' }); }
-        return;
-      }
-      toque = { x: e.clientX, y: e.clientY, t: performance.now(), andou: false };
-      mover(e); vibrar();
+      dedo = e.pointerId;
+      tocar('baixo', e);
+      if (e.pointerType === 'touch') vibrar();
     };
-    const onUp = (e) => {
-      parar(e);
-      if (e.pointerType === 'mouse' || e.pointerType === 'pen') { if (apertado && e.button === 0) { apertado = false; mover(e, { botao: 'soltar' }); } return; }
-      if (toque && !toque.andou && performance.now() - toque.t < 600) mover(e, { botao: 'clique' });
-      toque = null;
-    };
+    const onUp = (e) => { parar(e); if (dedo !== e.pointerId) return; dedo = null; tocar('cima', e); };
     const onWheel = (e) => {
       e.preventDefault(); e.stopPropagation();
       rodaAcum += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const n = Math.trunc(rodaAcum / 50);
-      if (n) { rodaAcum -= n * 50; rato({ roda: -Math.max(-10, Math.min(10, n)) }, { id: alvo }); }
+      if (n) { rodaAcum -= n * 50; tocar('rolar', e, -n); }
     };
-    el.addEventListener('pointerenter', onEnter);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', (e) => { parar(e); toque = null; if (apertado) { apertado = false; rato({ botao: 'soltar' }, { id: alvo }); } });
+    el.addEventListener('pointercancel', (e) => { parar(e); if (dedo === e.pointerId) { dedo = null; tocar('cima', e); } });
     el.addEventListener('wheel', onWheel, { passive: false });
     ['mousemove', 'click', 'dblclick', 'touchstart'].forEach((ev) => el.addEventListener(ev, parar, { passive: true }));
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });

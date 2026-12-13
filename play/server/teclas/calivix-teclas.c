@@ -20,7 +20,10 @@
 //   m <dx> <dy>      move a seta do mouse (pixels relativos, a partir de onde ela está)
 //   b <botões>       botões do mouse apertados (1 = esquerdo, 2 = direito, 0 = nenhum)
 //   w <n>            rolagem (positivo = para cima)
-//   M                tira o mouse (a seta some)
+//   M                tira o mouse (a seta some) e a tela de toque
+//   p <x> <y> <t>    toque na tela no pixel (x, y): t = 1 dedo encostado (ou arrastando), 0 = dedo solto (2.0.27:
+//                    sobre a imagem da TV o clique vira toque, e a seta do Android não aparece)
+//   r <x> <y> <d>    rolagem por toque: encosta em (x, y), arrasta <d> pixels na vertical e solta, sem embalo
 // Responde "pronto" quando o controle está criado. Sai quando a entrada fecha (e o Android tira os aparelhos).
 #include <fcntl.h>
 #include <linux/uhid.h>
@@ -56,6 +59,21 @@ static const unsigned char DESC_MOUSE[] = {
   0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x16, 0x01, 0x80, 0x26, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x02, 0x81, 0x06, // x, y (16 bits)
   0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,                                     // roda
   0xC0, 0xC0,
+};
+
+// Tela de toque (um dedo), no formato multitoque do Windows: o driver hid-multitouch a trata como tela direta
+// (INPUT_PROP_DIRECT) e o Android entrega os toques no ponto, sem mostrar seta nenhuma.
+static const unsigned char DESC_TOQUE[] = {
+  0x05, 0x0D, 0x09, 0x04, 0xA1, 0x01, 0x85, 0x01,
+  0x09, 0x22, 0xA1, 0x02,
+  0x09, 0x42, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, // dedo encostado
+  0x95, 0x07, 0x81, 0x03,
+  0x09, 0x51, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02,                         // número do contato
+  0x05, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x01,
+  0x09, 0x30, 0x81, 0x02, 0x09, 0x31, 0x81, 0x02,                         // x, y (0 a 32767)
+  0xC0,
+  0x05, 0x0D, 0x09, 0x54, 0x15, 0x00, 0x25, 0x01, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02, // contatos neste relato
+  0xC0,
 };
 
 static long agora_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000L + t.tv_nsec / 1000000; }
@@ -129,6 +147,16 @@ static void mirar(long x, long y) {
   alvoY = y < 0 ? 0 : y > alt - 1 ? alt - 1 : y;
 }
 
+static int toque = -1;
+static long usoToque = 0;
+static void relatoToque(int fd, int x, int y, int encostado) {
+  int fx = larg > 1 ? (int)((long)x * 32767 / (larg - 1)) : 0, fy = alt > 1 ? (int)((long)y * 32767 / (alt - 1)) : 0;
+  if (fx < 0) fx = 0; if (fx > 32767) fx = 32767; if (fy < 0) fy = 0; if (fy > 32767) fy = 32767;
+  unsigned char r[8] = { 1, (unsigned char)(encostado ? 1 : 0), 0, fx & 0xFF, fx >> 8, fy & 0xFF, fy >> 8, 1 };
+  relato(fd, r, 8);
+}
+static void tirarToque(void) { if (toque >= 0) { desfazer(toque); toque = -1; } }
+
 int main(void) {
   int ctl = criar("Calivix Remote", DESC_CONTROLE, sizeof DESC_CONTROLE, 0xCA11);
   if (ctl < 0) return 1;
@@ -143,15 +171,16 @@ int main(void) {
     seguir(0);
     if (txt >= 0 && agora_ms() - usoTxt > 30000) { desfazer(txt); txt = -1; }
     if (rato >= 0 && agora_ms() - usoRato > 120000) tirarRato();
+    if (toque >= 0 && agora_ms() - usoToque > 120000) tirarToque();
     if (r <= 0) continue;
     char c;
     ssize_t lido = read(0, &c, 1);
     if (lido <= 0) break;
     if (c != '\n') { if (n < sizeof linha - 1) linha[n++] = c; continue; }
     linha[n] = 0; n = 0;
-    int a = 0, b = 0;
+    int a = 0, b = 0, d = 0;
     char cmd = linha[0];
-    sscanf(linha + 1, "%i %i", &a, &b);
+    sscanf(linha + 1, "%i %i %i", &a, &b, &d);
     switch (cmd) {
       case 'k': tecla(ctl, a); usleep(12000); tecla(ctl, 0); break;
       case 'K': tecla(ctl, a); break;
@@ -184,6 +213,20 @@ int main(void) {
         break;
       case 'M':
         tirarRato();
+        tirarToque();
+        break;
+      case 'p': case 'r':
+        if (toque < 0) {
+          tirarRato(); // a seta do mouse sai da TV: quem mostra onde vai o toque é a seta de quem controla
+          toque = criar("Calivix Remote (toque)", DESC_TOQUE, sizeof DESC_TOQUE, 0xCA14);
+        }
+        if (toque < 0) break;
+        usoToque = agora_ms();
+        if (cmd == 'p') { relatoToque(toque, a, b, d); break; }
+        // rolagem: arrasta devagar e segura parado antes de soltar (sem o embalo da lista)
+        for (int i = 0; i <= 10; i++) { relatoToque(toque, a, b + d * i / 10, 1); usleep(16000); }
+        usleep(120000);
+        relatoToque(toque, a, b + d, 0);
         break;
     }
   }

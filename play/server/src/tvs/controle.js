@@ -309,14 +309,21 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const fr = (v) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(1, Number(v))));
     const x = fr(b.x), y = fr(b.y);
     const linhas = [];
-    if (b.zerar) linhas.push('h');
-    if (x !== null && y !== null) linhas.push({ x, y });
-    else if (dx || dy) linhas.push(`m ${dx} ${dy}`);
-    if (roda) linhas.push(`w ${roda}`);
-    if (b.botao === 'clique') linhas.push('b 1', 'b 0');
-    else if (b.botao === 'direito') linhas.push('b 2', 'b 0');
-    else if (b.botao === 'apertar') linhas.push('b 1');
-    else if (b.botao === 'soltar') linhas.push('b 0');
+    // 2.0.27: sobre a imagem da TV, o toque na tela dela (sem seta do Android): baixo/mover/cima = dedo; rolar = arrasto
+    const TOQUE = { baixo: 1, mover: 1, cima: 0 };
+    if (b.tocar && x !== null && y !== null) {
+      if (b.tocar === 'rolar') { if (roda) linhas.push({ x, y, rolar: roda }); }
+      else if (b.tocar in TOQUE) linhas.push({ x, y, toque: TOQUE[b.tocar] });
+    } else {
+      if (b.zerar) linhas.push('h');
+      if (x !== null && y !== null) linhas.push({ x, y });
+      else if (dx || dy) linhas.push(`m ${dx} ${dy}`);
+      if (roda) linhas.push(`w ${roda}`);
+      if (b.botao === 'clique') linhas.push('b 1', 'b 0');
+      else if (b.botao === 'direito') linhas.push('b 2', 'b 0');
+      else if (b.botao === 'apertar') linhas.push('b 1');
+      else if (b.botao === 'soltar') linhas.push('b 0');
+    }
     if (b.fim) linhas.push('M');
     if (!linhas.length) return { ok: true };
     return usar(id, async (c) => {
@@ -324,7 +331,10 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       const t = await tecladoDe(c, adb);
       if (!t) throw erro(409, 'Esta TV não aceita o mouse do controle (sem /dev/uhid)');
       const [L, A] = typeof linhas[0] === 'object' ? await tamanho(id, adb) : [0, 0];
-      const texto = linhas.map((l) => (typeof l === 'object' ? `z ${L} ${A}\na ${Math.round(l.x * (L - 1))} ${Math.round(l.y * (A - 1))}` : l));
+      const px = (l) => `${Math.round(l.x * (L - 1))} ${Math.round(l.y * (A - 1))}`;
+      // rolar: a roda para cima (positiva) puxa o conteúdo para baixo, como o dedo descendo na tela
+      const texto = linhas.map((l) => (typeof l !== 'object' ? l : `z ${L} ${A}\n` + (l.rolar ? `r ${px(l)} ${Math.round(Math.max(-3, Math.min(3, l.rolar)) * A / 9)}`
+        : l.toque !== undefined ? `p ${px(l)} ${l.toque}` : `a ${px(l)}`)));
       await t.enviar(texto.join('\n') + '\n');
     });
   }
