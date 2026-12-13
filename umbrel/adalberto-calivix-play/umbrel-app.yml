@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.25"
+version: "2.0.26"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Box do carro: o Calivix Carro abre primeiro a cada partida e, logo em seguida, abre o app que estava como app ao ligar de fábrica (por exemplo, o YouTube), uma vez só.
+  Controle remoto: o modo Mouse volta a funcionar no Mac, Windows, iPad e iPhone. A seta da TV acompanha o mouse sobre a imagem e os cliques chegam à TV.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
