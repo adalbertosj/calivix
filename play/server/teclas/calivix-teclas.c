@@ -24,9 +24,14 @@
 //   p <x> <y> <t>    toque na tela no pixel (x, y): t = 1 dedo encostado (ou arrastando), 0 = dedo solto (2.0.27:
 //                    sobre a imagem da TV o clique vira toque, e a seta do Android não aparece)
 //   r <x> <y> <d>    rolagem por toque: encosta em (x, y), arrasta <d> pixels na vertical e solta, sem embalo
+//                    Se o Android desta box não tratar o toque como tela de toque (kernel sem hid-multitouch), "p" e
+//                    "r" passam a usar o mouse (clique e roda no mesmo ponto; a seta aparece, mas funciona igual).
 // Responde "pronto" quando o controle está criado. Sai quando a entrada fecha (e o Android tira os aparelhos).
 #include <fcntl.h>
+#include <dirent.h>
+#include <linux/input.h>
 #include <linux/uhid.h>
+#include <sys/ioctl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -157,6 +162,38 @@ static void relatoToque(int fd, int x, int y, int encostado) {
 }
 static void tirarToque(void) { if (toque >= 0) { desfazer(toque); toque = -1; } }
 
+// O Android desta box viu o aparelho de toque como tela de toque (INPUT_PROP_DIRECT e eixos de posição)?
+// 1 = sim, 0 = não (aí o toque vai pelo mouse), -1 = não deu para ver (fica o toque).
+static int toqueDireto(void) {
+  for (int tenta = 0; tenta < 10; tenta++) {
+    DIR *d = opendir("/dev/input");
+    if (!d) return -1;
+    struct dirent *e; int achou = -1;
+    while ((e = readdir(d))) {
+      if (strncmp(e->d_name, "event", 5)) continue;
+      char cam[64]; snprintf(cam, sizeof cam, "/dev/input/%s", e->d_name);
+      int fd = open(cam, O_RDONLY | O_CLOEXEC);
+      if (fd < 0) continue;
+      char nome[128] = ""; ioctl(fd, EVIOCGNAME(sizeof nome - 1), nome);
+      if (!strcmp(nome, "Calivix Remote (toque)")) {
+        unsigned char prop[8] = { 0 }, abs[8] = { 0 };
+        ioctl(fd, EVIOCGPROP(sizeof prop), prop);
+        ioctl(fd, EVIOCGBIT(EV_ABS, sizeof abs), abs);
+        int direto = (prop[INPUT_PROP_DIRECT / 8] >> (INPUT_PROP_DIRECT % 8)) & 1;
+        int eixos = ((abs[ABS_X / 8] >> (ABS_X % 8)) & 1) || ((abs[ABS_MT_POSITION_X / 8] >> (ABS_MT_POSITION_X % 8)) & 1);
+        achou = direto && eixos;
+      }
+      close(fd);
+      if (achou >= 0) break;
+    }
+    closedir(d);
+    if (achou >= 0) return achou;
+    usleep(100000);
+  }
+  return -1;
+}
+static int semToque = 0; // 1: esta box não aceita o toque; ele vai pelo mouse
+
 int main(void) {
   int ctl = criar("Calivix Remote", DESC_CONTROLE, sizeof DESC_CONTROLE, 0xCA11);
   if (ctl < 0) return 1;
@@ -216,11 +253,21 @@ int main(void) {
         tirarToque();
         break;
       case 'p': case 'r':
-        if (toque < 0) {
+        if (toque < 0 && !semToque) {
           tirarRato(); // a seta do mouse sai da TV: quem mostra onde vai o toque é a seta de quem controla
           toque = criar("Calivix Remote (toque)", DESC_TOQUE, sizeof DESC_TOQUE, 0xCA14);
+          if (toque >= 0 && toqueDireto() == 0) { tirarToque(); semToque = 1; fprintf(stderr, "toque pelo mouse\n"); }
+          else if (toque < 0) semToque = 1;
         }
-        if (toque < 0) break;
+        if (semToque) { // o mesmo gesto pelo mouse: a seta vai ao ponto, o botão aperta e solta, a roda rola
+          if (criarRato() < 0) break;
+          usoRato = agora_ms();
+          mirar(a, b);
+          if (cmd == 'p') { seguir(1); if ((botoes & 1) != (d ? 1 : 0)) { botoes = d ? 1 : 0; relatoMouse(rato, botoes, 0, 0, 0); } }
+          else { int n = alt > 0 ? d * 9 / alt : 0; if (!n) n = d > 0 ? 1 : -1; seguir(1); relatoMouse(rato, botoes, 0, 0, n); }
+          seguir(0);
+          break;
+        }
         usoToque = agora_ms();
         if (cmd == 'p') { relatoToque(toque, a, b, d); break; }
         // rolagem: arrasta devagar e segura parado antes de soltar (sem o embalo da lista)

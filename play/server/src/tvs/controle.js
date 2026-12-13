@@ -193,7 +193,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   // Abre (uma vez por conexão) o teclado virtual na TV. Sem ele (TV sem /dev/uhid), fica o "input keyevent".
   function tecladoDe(c, adb) {
     if (c.teclado && !c.teclado.caiu) return Promise.resolve(c.teclado);
-    if (c.semTeclado) return Promise.resolve(null);
+    // sem o teclado (ex.: a box acabou de religar): tenta de novo depois de 30 s
+    if (c.semTeclado && Date.now() - c.semTeclado < 30000) return Promise.resolve(null);
     return (c.tecladoAbrindo ||= abrirTeclado(c, adb).finally(() => { c.tecladoAbrindo = null; }));
   }
   async function abrirTeclado(c, adb) {
@@ -214,7 +215,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       return t;
     } catch (e) {
       console.log('[controle] teclado virtual indisponível, fica o input keyevent:', e.message);
-      c.semTeclado = true;
+      c.semTeclado = Date.now();
       return null;
     }
   }
@@ -329,14 +330,36 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     return usar(id, async (c) => {
       const adb = await adbDe(id, c);
       const t = await tecladoDe(c, adb);
-      if (!t) throw erro(409, 'Esta TV não aceita o mouse do controle (sem /dev/uhid)');
       const [L, A] = typeof linhas[0] === 'object' ? await tamanho(id, adb) : [0, 0];
+      if (!t && b.tocar) return toquePorInput(c, adb, linhas, L, A);
+      if (!t) throw erro(409, 'Esta TV não aceita o mouse do controle (sem /dev/uhid)');
       const px = (l) => `${Math.round(l.x * (L - 1))} ${Math.round(l.y * (A - 1))}`;
       // rolar: a roda para cima (positiva) puxa o conteúdo para baixo, como o dedo descendo na tela
       const texto = linhas.map((l) => (typeof l !== 'object' ? l : `z ${L} ${A}\n` + (l.rolar ? `r ${px(l)} ${Math.round(Math.max(-3, Math.min(3, l.rolar)) * A / 9)}`
         : l.toque !== undefined ? `p ${px(l)} ${l.toque}` : `a ${px(l)}`)));
       await t.enviar(texto.join('\n') + '\n');
     });
+  }
+
+  // Box sem /dev/uhid: o toque vai pelo "input" do Android (mais lento, mas funciona em qualquer box). O dedo
+  // encostado fica guardado; ao soltar sai um toque (parado) ou um arrasto (do ponto onde encostou até onde soltou).
+  async function toquePorInput(c, adb, linhas, L, A) {
+    for (const l of linhas) {
+      if (typeof l !== 'object') continue;
+      const x = Math.round(l.x * (L - 1)), y = Math.round(l.y * (A - 1));
+      if (l.rolar) {
+        const d = Math.round(Math.max(-3, Math.min(3, l.rolar)) * A / 9);
+        await adb.shell(`input swipe ${x} ${y} ${x} ${Math.max(0, Math.min(A - 1, y + d))} 400`, 10000);
+      } else if (l.toque) {
+        if (!c.dedo) c.dedo = { x, y, em: Date.now() };
+        c.dedo.ax = x; c.dedo.ay = y;
+      } else if (c.dedo) {
+        const d = c.dedo; c.dedo = null;
+        const longe = Math.hypot(x - d.x, y - d.y) > Math.max(12, L / 100);
+        const ms = Math.max(100, Math.min(3000, Date.now() - d.em));
+        await adb.shell(longe ? `input swipe ${d.x} ${d.y} ${x} ${y} ${ms}` : ms > 600 ? `input swipe ${x} ${y} ${x} ${y} ${ms}` : `input tap ${x} ${y}`, 10000);
+      }
+    }
   }
 
   // Digita um texto no campo que estiver com o foco na TV (pelo teclado virtual; sem ele, "input text").
