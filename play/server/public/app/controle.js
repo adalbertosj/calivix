@@ -91,6 +91,16 @@ const Controle = (() => {
     return ok(agora) ? agora : ok(padrao) ? padrao : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
   }
 
+  // 2.0.29: escolher um aparelho que a imagem não tem como achar (infravermelho ou sem ADB) com uma placa aberta
+  // guarda ele na placa: ao fechar e abrir de novo o controle (e nos outros apps), ele continua escolhido.
+  function ligarNaPlaca(id) {
+    const a = C?.sit?.aparelhos?.find((x) => x.id === id);
+    const n = C?.placa && (C.sit.noAr || []).find((x) => x.placa === C.placa);
+    if (!a || !n || n.aparelho === id || n.padrao || a.metodo === 'adb' || a.tvId) return;
+    n.aparelho = id;
+    api('/api/aovivo/' + C.placa, 'PATCH', { controle: id }).catch(() => {});
+  }
+
   // Descobre sozinho o aparelho ligado na placa aberta: o servidor compara a imagem da placa com a tela de cada
   // TV e guarda o resultado na placa (vale para todos os apps). Uma vez por minuto por placa, em segundo plano.
   const detectados = new Map(); // placa -> quando
@@ -867,7 +877,7 @@ const Controle = (() => {
     };
     el.querySelector('#superNovo').onclick = criarSuper;
     el.querySelector('#superNome').onkeydown = (e) => { if (e.key === 'Enter') criarSuper(); };
-    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.super = null; pref.set('controle.super', null); C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
+    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.super = null; pref.set('controle.super', null); C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); ligarNaPlaca(C.atual); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
     el.querySelectorAll('[data-parear]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.parear, caixa = el.querySelector('#par-' + id);
       b.disabled = true; b.textContent = 'Pedindo o código…';

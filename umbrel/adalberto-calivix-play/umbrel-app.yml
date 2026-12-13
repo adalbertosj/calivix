@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.28"
+version: "2.0.29"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: o toque do modo Mouse funciona em qualquer box (se ela não aceitar a tela de toque, vai pelo mouse ou pelos comandos do Android) e volta sozinho depois que a box religa.
+  Controle remoto: o aparelho escolhido para uma placa (como um emissor infravermelho) continua escolhido ao fechar e abrir o controle; a detecção automática não troca mais por outra TV.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

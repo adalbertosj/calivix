@@ -189,7 +189,9 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
       const [melhor, segundo] = notas;
       let achado = null, como = '';
       if (melhor && melhor.r >= MINIMO && (!segundo || melhor.r - segundo.r >= FOLGA)) { achado = melhor.id; como = 'imagem'; }
-      else if (!CAMERA.test(aqui?.nome || '') && !CAMERA.test(aqui?.nomeOriginal || '')) {
+      // 2.0.29: a eliminação só preenche a placa sem aparelho, ou troca um que a imagem descartou. Um aparelho já
+      // guardado que não dá para comparar (infravermelho, box desligada ou fora da rede) fica: quem escolheu foi o usuário.
+      else if ((!atual || fora[atual] === 'mostra outra imagem') && !CAMERA.test(aqui?.nome || '') && !CAMERA.test(aqui?.nomeOriginal || '')) {
         // Sem uma imagem igual: por eliminação. Fica de fora quem já está ligado em outra placa; entre os que
         // sobram, vale o único, senão o único tocando vídeo, senão a única TV box (uma TV tem a própria tela).
         const resto = possiveis.filter((x) => !deOutras.has(x.id));
