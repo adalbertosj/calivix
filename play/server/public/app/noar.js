@@ -288,15 +288,15 @@ const NoAr = (() => {
     // logo no começo. Agora o primeiro corte é decidido em 1 s, com a imagem ainda escondida, e depois só faixas
     // de verdade (de mais de 3% de cada lado, como as de um filme) mudam o corte.
     let decidido = false, visto = false, primeiraEm = 0; // visto: a imagem já apareceu uma vez
-    const PASSO = 0.03;
+    let provisorio = false; // 2.0.31: decidido só com quadros escuros: a primeira medida boa ainda decide
 
     function medir() {
       const w0 = video.videoWidth, h0 = video.videoHeight;
-      if (!w0 || !h0 || video.readyState < 2) return;
+      if (!w0 || !h0 || video.readyState < 2 || (decidido && !provisorio)) return;
       // nova resolução (troca de nível): as faixas são frações da imagem, o corte continua o mesmo
       if (w0 !== vw || h0 !== vh) { vw = w0; vh = h0; medidas = []; }
       if (!primeiraEm) primeiraEm = Date.now();
-      if (!decidido && Date.now() - primeiraEm > 1600) { decidido = visto = true; aplicar(); } // só quadros escuros: mostra
+      if (!decidido && Date.now() - primeiraEm > 1600) { decidido = visto = provisorio = true; aplicar(); } // só quadros escuros: mostra
       const W = 160, H = Math.max(2, Math.round(160 * h0 / w0));
       cv.width = W; cv.height = H;
       try { cx2.drawImage(video, 0, 0, W, H); } catch { return; }
@@ -327,21 +327,17 @@ const NoAr = (() => {
       const agora = Date.now();
       medidas.push([agora, fx, fy]);
       medidas = medidas.filter((m) => agora - m[0] <= 4000);
-      let mudou = false;
-      if (!decidido) {
+      if (!decidido || provisorio) {
         if (medidas.length < 4) return;
+        provisorio = false;
         mx = Math.min(...medidas.map((m) => m[1])); my = Math.min(...medidas.map((m) => m[2]));
         decidido = visto = true;
         return aplicar();
       }
-      if (fx < mx) { mx = fx; mudou = true; }
-      if (fy < my) { my = fy; mudou = true; }
-      if (agora - medidas[0][0] >= 3000) {
-        const nx = Math.min(...medidas.map((m) => m[1])), ny = Math.min(...medidas.map((m) => m[2]));
-        if (nx > mx + PASSO) { mx = nx; mudou = true; }
-        if (ny > my + PASSO) { my = ny; mudou = true; }
-      }
-      if (mudou) aplicar();
+      // 2.0.31: o corte fica travado depois de decidido. Ele mudava a toda hora (a imagem aproximava e afastava):
+      // qualquer coisa clara nas faixas (legenda, logo do canal, menu) diminuía o corte e logo depois ele crescia de
+      // novo. Para medir de novo (a fonte mudou de formato), "Faixas" desligado e ligado.
+      return;
     }
 
     let avisado = '';
@@ -378,7 +374,7 @@ const NoAr = (() => {
     video.addEventListener('loadedmetadata', aoMudar);
     timer = setInterval(() => { if (ligado) medir(); }, 250);
     return {
-      ligar(v) { ligado = v; medidas = []; if (!v) mx = my = 0; else { decidido = false; primeiraEm = 0; } aplicar(); }, // ligado de novo: decide logo, sem esconder
+      ligar(v) { ligado = v; medidas = []; if (!v) mx = my = 0; else { decidido = provisorio = false; primeiraEm = 0; } aplicar(); }, // ligado de novo: decide logo, sem esconder
       /** O espaço da imagem mudou (painel do controle aberto ou fechado). */
       ajustar() {
         const painel = caixa.querySelector(':scope > .controle');

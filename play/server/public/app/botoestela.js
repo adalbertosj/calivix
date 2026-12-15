@@ -44,7 +44,10 @@ const BotoesTela = (() => {
     // a camada cobre só a imagem (com o painel do controle aberto, ela fica menor)
     function posicionar() {
       const r = el.getBoundingClientRect(), v = (video || el).getBoundingClientRect();
-      Object.assign(camada.style, { left: v.left - r.left + 'px', top: v.top - r.top + 'px', width: v.width + 'px', height: v.height + 'px' });
+      // 2.0.31: com "Faixas: cortar" o vídeo fica maior que a tela (as faixas pretas sobram para fora); a camada
+      // fica só na parte que aparece. Antes ela seguia o vídeo inteiro e os botões dos lados saíam da tela.
+      const esq = Math.max(v.left, r.left), dir = Math.min(v.right, r.right), cima = Math.max(v.top, r.top), baixo = Math.min(v.bottom, r.bottom);
+      Object.assign(camada.style, { left: esq - r.left + 'px', top: cima - r.top + 'px', width: Math.max(0, dir - esq) + 'px', height: Math.max(0, baixo - cima) + 'px' });
     }
     function desenhar() {
       pararRep();

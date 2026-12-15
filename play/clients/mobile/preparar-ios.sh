@@ -41,18 +41,23 @@ PY
 fi
 
 # 2.0.30: margens seguras e zoom certos depois de girar o iPhone (nativo/giro.swift)
-if ! grep -q calivixGirou "$APPD/AppDelegate.swift"; then
-  python3 - "$APPD/AppDelegate.swift" nativo/giro.swift <<'PY'
+# (refeito a cada vez: tira o que uma versão anterior juntou e junta de novo)
+python3 - "$APPD/AppDelegate.swift" nativo/giro.swift <<'PY'
 import sys
-p, extra = sys.argv[1], open(sys.argv[2]).read()
+p = sys.argv[1]
 s = open(p).read()
+i = s.find("\n// Calivix 2.0.30")
+if i >= 0: s = s[:i + 1]
+s = "".join(l for l in s.splitlines(True) if "calivix" not in l and "beginGeneratingDeviceOrientationNotifications" not in l)
+if "import WebKit" not in s: s = s.replace("import Capacitor\n", "import Capacitor\nimport WebKit\n", 1)
 obs = ("        UIDevice.current.beginGeneratingDeviceOrientationNotifications()\n"
        "        NotificationCenter.default.addObserver(self, selector: #selector(calivixGirou), name: UIDevice.orientationDidChangeNotification, object: nil)\n"
-       "        NotificationCenter.default.addObserver(self, selector: #selector(calivixGirou), name: UIApplication.didBecomeActiveNotification, object: nil)\n")
+       "        NotificationCenter.default.addObserver(self, selector: #selector(calivixGirou), name: UIApplication.didBecomeActiveNotification, object: nil)\n"
+       )
 s = s.replace("        return true\n    }\n", obs + "        return true\n    }\n", 1)
-open(p, "w").write(s + extra)
+novo = s.rstrip("\n") + "\n" + "".join(open(f).read() for f in sys.argv[2:])
+open(p, "w").write(novo)
 PY
-fi
 
 # versão do app = versão do Calivix; o número da compilação sobe sozinho (TestFlight exige)
 PROJ="ios/App/App.xcodeproj/project.pbxproj"

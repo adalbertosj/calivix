@@ -363,7 +363,6 @@ const AoVivo = (() => {
         <div class="t"><span id="nomeAr">${h(f.nome)}</span> <span class="fraco" id="modoAtual">· No Ar</span></div>
         <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
         <button class="pilula" id="somAo">Som</button>
-        <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="qualAo">Qualidade</button>
         <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
@@ -373,9 +372,8 @@ const AoVivo = (() => {
     const video = $('video', el);
     // toca logo, ainda no toque do botão: assim o iPhone/iPad deixa sair o som quando a imagem chegar
     video.play().catch(() => {});
-    V = { el, video, cfg: { id: f.id, nome: f.nome }, stream: null, mudo: !!salvo('mudoAr', false), corte: NoAr.recorte(video, el), fonte: f };
+    V = { el, video, cfg: { id: f.id, nome: f.nome }, stream: null, mudo: !!salvo('mudoAr', false), corte: null, fonte: f }; // 2.0.31: sem recorte das faixas (a imagem nunca muda de zoom sozinha)
     video.muted = V.mudo;
-    ligarFaixas();
     V.mini = miniatura(el, video);
     const est = (m) => { let e = $('#estado', el); if (!m) { e?.remove(); return; } if (!e) { e = document.createElement('div'); e.className = 'estado'; e.id = 'estado'; el.appendChild(e); } e.textContent = m; };
     const botaoSom = () => { const b = $('#somAo', el); b.hidden = !(f.temSom && f.ajustes.som); b.textContent = V.mudo ? 'Som: não' : 'Som: sim'; };
@@ -423,7 +421,6 @@ const AoVivo = (() => {
         <div class="t">${h(cfg.nome)} <span class="fraco" id="modoAtual"></span></div>
         <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
         <button class="pilula" id="somAo">Som</button>
-        <button class="pilula" id="faixasAo">Faixas</button>
         <button class="pilula" id="resAo">Resolução</button>
         <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
@@ -431,11 +428,10 @@ const AoVivo = (() => {
       <div class="estado" id="estado">Abrindo a placa de captura…</div>`;
     document.body.appendChild(el);
     const video = $('video', el);
-    V = { el, video, cfg, stream: null, mudo: false, corte: NoAr.recorte(video, el) };
-    ligarFaixas();
+    V = { el, video, cfg, stream: null, mudo: false, corte: null };
     V.mini = miniatura(el, video);
     $('#voltarAo', el).onclick = () => { if (V?.mini?.voltar()) desenhar(); else { fechar(); desenhar(); } };
-    $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.();
+    $('#telaAo', el).onclick = () => document.fullscreenElement ? document.exitFullscreen() : (el.requestFullscreen?.() || video.webkitEnterFullscreen?.()); // iPhone: player do iOS (vai para a miniatura ao sair do app)
     $('#somAo', el).onclick = () => { V.mudo = !V.mudo; video.muted = V.mudo; atualizarBotoes(); };
     $('#resAo', el).onclick = menuResolucao;
     // controle remoto (2.0.10): a placa deste aparelho também tem o controle padrão dela ("local:<nome>")
@@ -481,13 +477,7 @@ const AoVivo = (() => {
     }
   }
 
-  // faixas pretas da fonte: cortar (padrão) ou manter; vale para Na Mão e No Ar
-  function ligarFaixas() {
-    const b = $('#faixasAo', V.el);
-    const mostrar = () => { b.textContent = salvo('recorte', true) ? 'Faixas: cortar' : 'Faixas: manter'; V.corte.ligar(salvo('recorte', true)); };
-    b.onclick = () => { salvar('recorte', !salvo('recorte', true)); mostrar(); };
-    mostrar();
-  }
+
 
   function atualizarBotoes() {
     if (!V || !V.stream) return;
