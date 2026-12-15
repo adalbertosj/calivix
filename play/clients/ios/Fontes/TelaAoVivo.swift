@@ -1,10 +1,29 @@
-// Aba Ao vivo › No Ar: as placas ligadas no Umbrel. A lista é só deste aparelho (começa vazia; "Adicionar placa"
+// Aba Ao vivo (Na Mão no iPad, em NaMao.swift) › No Ar: as placas ligadas no Umbrel. A lista é só deste aparelho (começa vazia; "Adicionar placa"
 // mostra as do Umbrel e só deixa adicionar as livres). Nomes e qualidade valem para todos os aparelhos.
 // Mesma lógica de desenharNoAr() em play/server/public/app/aovivo.js.
 import SwiftUI
 import ControleRemoto
 
+/// Aba Ao vivo: no iPad, Na Mão (placa ligada nele) e No Ar (placas do servidor); no iPhone, só No Ar
 struct AbaAoVivo: View {
+    @AppStorage("aovivo.sub") private var sub = "mao"
+    var body: some View {
+        if PlacasLocais.disponivel {
+            VStack(spacing: 16) {
+                Picker("Ao vivo", selection: $sub) {
+                    Text("Na Mão").tag("mao")
+                    Text("No Ar").tag("ar")
+                }
+                .pickerStyle(.segmented).frame(maxWidth: 360)
+                if sub == "mao" { AbaNaMao() } else { AbaNoAr() }
+            }
+        } else {
+            AbaNoAr()
+        }
+    }
+}
+
+struct AbaNoAr: View {
     @EnvironmentObject var estado: Estado
     @AppStorage("noar.lista") private var listaGuardada = "[]"
     @State private var lista: ListaAr?

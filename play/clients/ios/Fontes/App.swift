@@ -50,7 +50,7 @@ struct Raiz: View {
         }
         .animation(.easeOut(duration: 0.2), value: estado.aviso)
         .fullScreenCover(isPresented: $estado.mostrarPlayer) {
-            if let r = estado.reprodutor { TelaPlayer(rep: r) } else if let t = estado.noAr { TelaNoAr(t: t) }
+            if let r = estado.reprodutor { TelaPlayer(rep: r) } else if let t = estado.noAr { TelaNoAr(t: t) } else if let c = estado.naMao { TelaNaMao(c: c) }
         }
     }
 }

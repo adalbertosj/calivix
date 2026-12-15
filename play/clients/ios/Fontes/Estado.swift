@@ -1,5 +1,6 @@
 // O estado do app: servidor, sessão, catálogo e progresso (a mesma lógica de play/server/public/app/app.js).
 import SwiftUI
+import AVFoundation
 
 enum Tela: Equatable { case carregando, servidor(erro: String?), entrada(criar: Bool), biblioteca }
 
@@ -38,6 +39,8 @@ final class Estado: ObservableObject {
     @Published var reprodutor: Reprodutor?
     /// O Ao vivo › No Ar aberto (ou na miniatura)
     @Published var noAr: Transmissao?
+    /// placa de captura ligada no próprio iPad (Ao vivo › Na Mão)
+    @Published var naMao: Captura?
     @Published var mostrarPlayer = false
 
     let api = Api.shared
@@ -170,19 +173,29 @@ final class Estado: ObservableObject {
     func tocar(_ v: Video, de inicio: Double) {
         reprodutor?.encerrar()
         noAr?.encerrar(); noAr = nil
+        naMao?.encerrar(); naMao = nil
         reprodutor = Reprodutor(video: v, inicio: inicio, estado: self)
         mostrarPlayer = true
     }
 
     /// Voltar: com a miniatura aberta, só esconde o player (o vídeo segue na janelinha)
     func fecharPlayer() {
-        if reprodutor?.pipAtivo == true || noAr?.pipAtivo == true { mostrarPlayer = false } else { encerrarPlayer() }
+        if reprodutor?.pipAtivo == true || noAr?.pipAtivo == true || naMao?.pipAtivo == true { mostrarPlayer = false } else { encerrarPlayer() }
     }
 
     func abrirNoAr(_ f: FonteAr, qualidades: [QualidadeAr]) {
         reprodutor?.encerrar(); reprodutor = nil
+        naMao?.encerrar(); naMao = nil
         noAr?.encerrar()
         noAr = Transmissao(fonte: f, qualidades: qualidades, estado: self)
+        mostrarPlayer = true
+    }
+
+    func abrirNaMao(_ p: AVCaptureDevice) {
+        reprodutor?.encerrar(); reprodutor = nil
+        noAr?.encerrar(); noAr = nil
+        naMao?.encerrar()
+        naMao = Captura(placa: p, estado: self)
         mostrarPlayer = true
     }
 
@@ -191,6 +204,8 @@ final class Estado: ObservableObject {
         reprodutor = nil
         noAr?.encerrar()
         noAr = nil
+        naMao?.encerrar()
+        naMao = nil
         mostrarPlayer = false
     }
 

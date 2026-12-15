@@ -42,6 +42,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSCameraUsageDescription: Ver a imagem da placa de captura ligada no USB-C do iPad (Ao vivo › Na Mão).
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Ouvir o som da placa de captura ligada no USB-C do iPad (Ao vivo › Na Mão).
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Falar com o servidor do Calivix e procurar as suas TVs na rede.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
