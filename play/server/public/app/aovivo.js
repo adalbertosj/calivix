@@ -125,7 +125,7 @@ const AoVivo = (() => {
     if (!sub) sub = pref.get('aovivo.sub', null) || (disponivel() ? 'mao' : 'ar');
     el.innerHTML = `<div class="subabas">
         <button class="sub ${sub === 'mao' ? 'on' : ''}" data-sub="mao"><b>Na Mão</b><small>placa ligada neste aparelho</small></button>
-        <button class="sub ${sub === 'ar' ? 'on' : ''}" data-sub="ar"><b>No Ar</b><small>placas ligadas no Umbrel</small></button>
+        <button class="sub ${sub === 'ar' ? 'on' : ''}" data-sub="ar"><b>No Ar</b><small>placas ligadas no servidor</small></button>
       </div><div id="subAo"></div>`;
     el.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => { sub = b.dataset.sub; pref.set('aovivo.sub', sub); desenharAba(el); });
     const alvo = $('#subAo', el);
@@ -136,8 +136,8 @@ const AoVivo = (() => {
   async function desenharNaMao(el) {
     if (!disponivel()) {
       el.innerHTML = /iPhone|iPod/.test(navigator.userAgent)
-        ? `<div class="vazio"><p>O iPhone não aceita placa de captura.</p><p class="fraco">Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`
-        : `<div class="vazio"><p>Este navegador não deixa usar uma placa de captura aqui.</p><p class="fraco">Use o app do Calivix no Mac, no Windows ou no iPad com a placa ligada no USB (no navegador, a página precisa estar no endereço https da Tailnet). Para ver uma placa ligada no Umbrel, use <b>No Ar</b>.</p></div>`;
+        ? `<div class="vazio"><p>O iPhone não aceita placa de captura.</p><p class="fraco">Para ver uma placa ligada no servidor, use <b>No Ar</b>.</p></div>`
+        : `<div class="vazio"><p>Este navegador não deixa usar uma placa de captura aqui.</p><p class="fraco">Use o app do Calivix no Mac, no Windows ou no iPad com a placa ligada no USB (no navegador, a página precisa estar no endereço https da Tailnet). Para ver uma placa ligada no servidor, use <b>No Ar</b>.</p></div>`;
       return;
     }
     el.innerHTML = '<div class="vazio">Procurando placas de captura…</div>';
@@ -253,13 +253,13 @@ const AoVivo = (() => {
       const fora = (NA.fontes || []).filter((f) => !minhas.includes(f.id));
       cx.querySelector('#placasAd').innerHTML = fora.map((f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}" style="width:100%;box-sizing:border-box${f.ocupada ? ';opacity:.6' : ''}">
           <div class="nomeAr"><h2>${h(f.nome)}</h2></div>
-          <p class="fraco">${f.ocupada ? 'Em uso por outro app do Umbrel. Só dá para adicionar quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
+          <p class="fraco">${f.ocupada ? 'Em uso por outro app do servidor. Só dá para adicionar quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
           ${f.ocupada ? '' : `<div class="linha"><button class="b p" data-ad="${h(f.id)}">Adicionar</button></div>`}
-        </div>`).join('') || '<p class="fraco">Todas as placas do Umbrel já estão na sua lista.</p>';
+        </div>`).join('') || '<p class="fraco">Todas as placas do servidor já estão na sua lista.</p>';
       cx.querySelectorAll('[data-ad]').forEach((b) => b.onclick = () => { guardarEscolhidas([...escolhidas(), b.dataset.ad]); ultimaLista = ''; desenharNoAr(el, true); montar(cx); });
     };
     janela(`<h2>Adicionar placa</h2>
-      <p class="fraco" style="font-size:13px">Placas ligadas no Umbrel. Só as que nenhum outro app está usando podem ser adicionadas.</p>
+      <p class="fraco" style="font-size:13px">Placas ligadas no servidor. Só as que nenhum outro app está usando podem ser adicionadas.</p>
       <div id="placasAd" class="fontesAr" style="padding:0"></div>
       <div class="acoes"><button class="b p" data-fechar>Pronto</button></div>`, (cx, fecharJ) => {
       montar(cx);
@@ -273,18 +273,18 @@ const AoVivo = (() => {
   }
 
   async function desenharNoAr(el, silencioso) {
-    if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no Umbrel…</div>';
+    if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no servidor…</div>';
     let j;
     try { j = await api('/api/aovivo'); }
-    catch (e) { if (!silencioso) el.innerHTML = `<div class="vazio"><p>Não deu para falar com o Umbrel.</p><p class="fraco">${h(e.message)}</p></div>`; return agendar(el); }
+    catch (e) { if (!silencioso) el.innerHTML = `<div class="vazio"><p>Não deu para falar com o servidor.</p><p class="fraco">${h(e.message)}</p></div>`; return agendar(el); }
     if (!document.body.contains(el) || sub !== 'ar') return;
     NA = j;
     const assinatura = JSON.stringify(j);
     if (silencioso && assinatura === ultimaLista) return agendar(el);
     if (silencioso && $('.modal')) return agendar(el); // não mexe na tela com uma janela aberta
     ultimaLista = assinatura;
-    if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo Umbrel não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
-    else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no Umbrel.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p></div>`;
+    if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo servidor não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
+    else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no servidor.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p></div>`;
     else {
       // 2.0.24: cada aparelho tem a sua lista de placas. No começo ela vem vazia; o botão "Adicionar placa" mostra as
       // placas do Umbrel e só deixa adicionar as que nenhum outro app está usando. Assim a lista não pisca mais com
@@ -294,10 +294,10 @@ const AoVivo = (() => {
       const fora = j.fontes.filter((f) => !minhas.includes(f.id));
       const cartao = (f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}">
         <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
-        <p class="fraco">${f.ocupada ? 'Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
+        <p class="fraco">${f.ocupada ? 'Aberta por outro app do servidor. Fica livre quando ele soltar a câmera.' : h(descricaoFonte(f))}</p>
         <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}<button class="b" data-tirar="${h(f.id)}">Tirar da lista</button></div>
       </div>`;
-      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nenhuma placa na sua lista.</p><p class="fraco">Toque em Adicionar placa para escolher entre as placas ligadas no Umbrel.</p></div>`}
+      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nenhuma placa na sua lista.</p><p class="fraco">Toque em Adicionar placa para escolher entre as placas ligadas no servidor.</p></div>`}
         ${fora.length ? `<button class="b${naLista.length ? '' : ' p'}" data-adicionar>＋ Adicionar placa <span class="fraco">(${fora.length})</span></button>` : ''}
         <p class="fraco" style="text-align:center;font-size:13px">A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.</p></div>`;
       const ad = $('[data-adicionar]', el);
@@ -367,7 +367,7 @@ const AoVivo = (() => {
         <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
         <button class="pilula" id="telaAo">Tela cheia</button>
       </div>
-      <div class="estado" id="estado">Conectando ao Umbrel…</div>`;
+      <div class="estado" id="estado">Conectando ao servidor…</div>`;
     document.body.appendChild(el);
     const video = $('video', el);
     // toca logo, ainda no toque do botão: assim o iPhone/iPad deixa sair o som quando a imagem chegar

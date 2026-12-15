@@ -344,7 +344,7 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   async function garantir(fonte) {
     escreverVagas(await placas());
-    if (!A.vagas[fonte.id]) throw Object.assign(new Error('Placas demais ligadas no Umbrel (até ' + VAGAS + ')'), { status: 409 });
+    if (!A.vagas[fonte.id]) throw Object.assign(new Error('Placas demais ligadas no servidor (até ' + VAGAS + ')'), { status: 409 });
   }
 
   function resumoModos(fonte) {
@@ -469,7 +469,7 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   async function lista() {
     let fontes;
-    try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do Umbrel (go2rtc) não respondeu. Atualize ou reinicie o Calivix no Umbrel.', fontes: [] }; }
+    try { fontes = await placas(); } catch (e) { return { disponivel: false, motivo: 'O transmissor do servidor (go2rtc) não respondeu. Atualize ou reinicie o Calivix no servidor.', fontes: [] }; }
     const st = await streams();
     const emUso = await ocupadasJa(fontes, st);
     return {
@@ -490,7 +490,7 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   async function fonte(id) {
     const f = (await placas()).find((x) => x.id === id);
-    if (!f) throw Object.assign(new Error('Essa placa não está mais ligada no Umbrel'), { status: 404 });
+    if (!f) throw Object.assign(new Error('Essa placa não está mais ligada no servidor'), { status: 404 });
     return f;
   }
 
@@ -533,8 +533,8 @@ export function criarAoVivo({ dados, db, gravar }) {
       return await r.text();
     } catch (e) {
       // erros do ffmpeg em palavras simples
-      if (/Resource busy|Device or resource busy/i.test(e.message)) throw Object.assign(new Error('A placa está sendo usada por outro app do Umbrel. Feche o uso dela por lá e tente de novo.'), { status: 409 });
-      if (/No such file|No such device/i.test(e.message)) { cache.em = 0; throw Object.assign(new Error('A placa foi desligada do Umbrel.'), { status: 404 }); }
+      if (/Resource busy|Device or resource busy/i.test(e.message)) throw Object.assign(new Error('A placa está sendo usada por outro app do servidor. Feche o uso dela por lá e tente de novo.'), { status: 409 });
+      if (/No such file|No such device/i.test(e.message)) { cache.em = 0; throw Object.assign(new Error('A placa foi desligada do servidor.'), { status: 404 }); }
       if (/alsa|plughw|audio/i.test(e.message) && f.som) throw Object.assign(new Error('O som da placa não abriu. Desligue o som dela em Qualidade e tente de novo.'), { status: 409 });
       throw e;
     }

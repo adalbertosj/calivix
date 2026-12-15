@@ -384,7 +384,7 @@ const Controle = (() => {
   function telaLigar() {
     return `<div class="ctlLigar">
       <h3>Ligar ao Calivix</h3>
-      <p class="fraco">O controle remoto usa o Calivix do seu Umbrel, que já conhece as suas TVs. Digite a senha do Calivix uma vez: a ligação vale para todos os aparelhos do Calivix.</p>
+      <p class="fraco">O controle remoto usa o Calivix do seu servidor, que já conhece as suas TVs. Digite a senha do Calivix uma vez: a ligação vale para todos os aparelhos do Calivix.</p>
       <label class="campo"><span>Senha do Calivix</span><input type="password" id="ctlSenha" autocomplete="off"></label>
       <details><summary class="fraco">Endereço do Calivix</summary><input id="ctlUrl" value="${h(C.sit.endereco || '')}"></details>
       <div class="erro" id="ctlErro"></div>

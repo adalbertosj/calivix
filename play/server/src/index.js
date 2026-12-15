@@ -49,6 +49,7 @@ const json = (res, status, obj, extra = {}) => { res.writeHead(status, { 'conten
 // O player (/app/) usa o mesmo endereço do servidor: o cookie da sessão vale para vídeo, legenda e miniatura.
 const cookieSessao = (token) => `cpt=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${400 * 86400}`;
 const erro = (res, status, msg) => json(res, status, { erro: msg });
+const quadrosPedidos = {}; // placa -> pedido de quadro em andamento (um só por vez)
 async function corpo(req) {
   let t = '';
   for await (const c of req) { t += c; if (t.length > 1e6) throw Object.assign(new Error('Corpo grande demais'), { status: 413 }); }
@@ -287,7 +288,10 @@ async function api(req, res, url) {
     if ((h = /^\/hls\/(\d+)\/index\.m3u8$/.exec(resto))) {
       if (!QUALIDADES[h[1]]) return erro(res, 404, 'Qualidade desconhecida');
       res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store' });
-      return res.end(playlist(v.duracao));
+      // sessão no endereço (?t=): repassa aos pedaços, para quem não manda cookie (AirPlay do app nativo do iPhone)
+      const t = url.searchParams.get('t');
+      const lista = playlist(v.duracao);
+      return res.end(t && /^[\w-]+$/.test(t) ? lista.replace(/^(\d+\.ts)$/gm, `$1?t=${t}`) : lista);
     }
     if ((h = /^\/hls\/(\d+)\/(\d+)\.ts$/.exec(resto))) {
       if (!fs.existsSync(arquivo)) return erro(res, 404, 'Arquivo não encontrado (o disco está ligado?)');
@@ -309,6 +313,20 @@ async function api(req, res, url) {
   // ao vivo pelo servidor ("No Ar"): placas de captura ligadas no Umbrel; nomes e qualidade valem para todos os aparelhos
   if (p === '/api/aovivo' && m === 'GET') return json(res, 200, await aoVivo.lista());
   if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
+  // miniatura da placa: um quadro da imagem dela, renovado no máximo a cada minuto e guardado em disco (se a placa
+  // não responder agora, vale o último). A aba Ao vivo dos apps mostra o que está passando, como as capturas das TVs.
+  if ((r = /^\/api\/aovivo\/(\w+)\/quadro\.jpg$/.exec(p)) && m === 'GET') {
+    const id = r[1], arq = path.join(DADOS, 'quadros', id + '.jpg');
+    const st = fs.statSync(arq, { throwIfNoEntry: false });
+    if (!st || Date.now() - st.mtimeMs > 60000) {
+      quadrosPedidos[id] ||= aoVivo.quadro(id)
+        .then((b) => { fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.writeFileSync(arq + '.novo', b); fs.renameSync(arq + '.novo', arq); })
+        .catch(() => {}).finally(() => { delete quadrosPedidos[id]; });
+      await quadrosPedidos[id];
+    }
+    if (!fs.existsSync(arq)) return erro(res, 404, 'A placa ainda não tem imagem');
+    return enviarArquivo(req, res, arq, 'image/jpeg', { 'cache-control': 'no-store' });
+  }
   // modo Estável (box do carro): a placa em pedaços de 1 s, em várias qualidades (HLS)
   if ((r = /^\/api\/aovivo\/(\w+)\/hls\/([\w.]+)$/.exec(p)) && m === 'GET') {
     const a = await aoVivo.hls(r[1], r[2]);

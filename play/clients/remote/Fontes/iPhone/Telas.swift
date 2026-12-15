@@ -1,21 +1,6 @@
 // Telas do Calivix Remote: entrar no servidor do Calivix, o controle e a escolha do aparelho.
 import SwiftUI
 
-@main
-struct CalivixRemoteApp: App {
-    @StateObject private var m = Modelo()
-    @Environment(\.scenePhase) private var fase
-    var body: some Scene {
-        WindowGroup {
-            Group { if m.entrou { ControleView() } else { EntrarView() } }
-                .environmentObject(m)
-                .preferredColorScheme(.dark)
-                .tint(Cor.acento)
-        }
-        .onChange(of: fase) { _, f in if f == .active, m.entrou { m.iniciar() } else if f == .background { m.parar() } }
-    }
-}
-
 // ---------- entrar ----------
 struct EntrarView: View {
     @EnvironmentObject var m: Modelo
@@ -29,7 +14,7 @@ struct EntrarView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Image("Marca").resizable().scaledToFit().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 16))
                 Text("Calivix Remote").font(.largeTitle.bold())
-                Text("O controle remoto das suas TVs, pelo Calivix do seu Umbrel. Funciona em casa e de fora, com o Tailscale.")
+                Text("O controle remoto das suas TVs, pelo Calivix do seu servidor. Funciona em casa e de fora, com o Tailscale.")
                     .foregroundStyle(Cor.fraco)
                 campo("Servidor do Calivix", texto: $servidor, dica: "100.67.135.90:8798")
                 VStack(alignment: .leading, spacing: 6) {
@@ -76,7 +61,7 @@ struct ControleView: View {
         ZStack {
             Cor.fundo.ignoresSafeArea()
             if let s = m.situacao, !s.ligado {
-                aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no Umbrel para a versão 2.0.0 ou mais nova.")
+                aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no servidor para a versão 2.0.0 ou mais nova.")
             } else if let s = m.superAtual {
                 SuperView(sup: s)
             } else if let a = m.atual, a.pronto, a.infravermelho {

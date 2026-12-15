@@ -1,0 +1,355 @@
+// Aba Ao vivo › No Ar: as placas ligadas no Umbrel. A lista é só deste aparelho (começa vazia; "Adicionar placa"
+// mostra as do Umbrel e só deixa adicionar as livres). Nomes e qualidade valem para todos os aparelhos.
+// Mesma lógica de desenharNoAr() em play/server/public/app/aovivo.js.
+import SwiftUI
+import ControleRemoto
+
+struct AbaAoVivo: View {
+    @EnvironmentObject var estado: Estado
+    @AppStorage("noar.lista") private var listaGuardada = "[]"
+    @State private var lista: ListaAr?
+    @State private var erro: String?
+    @State private var adicionar = false
+    @State private var renomear: FonteAr?
+    @State private var novoNome = ""
+    @State private var qualidade: FonteAr?
+
+    private var escolhidas: [String] { (try? JSONDecoder().decode([String].self, from: Data(listaGuardada.utf8))) ?? [] }
+    private func guardar(_ v: [String]) {
+        var vistos = Set<String>()
+        let u = v.filter { vistos.insert($0).inserted }
+        listaGuardada = String(decoding: (try? JSONEncoder().encode(u)) ?? Data("[]".utf8), as: UTF8.self)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let l = lista {
+                if !l.disponivel {
+                    Vazio(texto: "A transmissão pelo servidor não está funcionando.", detalhe: l.motivo)
+                } else if l.fontes.isEmpty {
+                    Vazio(texto: "Nenhuma placa de captura ligada no servidor.", detalhe: "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.")
+                } else {
+                    let minhas = escolhidas
+                    let naLista = l.fontes.filter { minhas.contains($0.id) }
+                    let fora = l.fontes.filter { !minhas.contains($0.id) }
+                    if naLista.isEmpty {
+                        Vazio(texto: "Nenhuma placa na sua lista.", detalhe: "Toque em Adicionar placa para escolher entre as placas ligadas no servidor.").padding(.top, -30)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
+                        ForEach(naLista) { f in cartao(f, l) }
+                    }
+                    if !fora.isEmpty {
+                        Button { adicionar = true } label: {
+                            Label("Adicionar placa (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
+                        }
+                        .buttonStyle(.bordered).tint(naLista.isEmpty ? Cor.acento : .white)
+                    }
+                    Text("A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.")
+                        .font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
+                }
+            } else if let e = erro {
+                Vazio(texto: "Não deu para falar com o servidor.", detalhe: e)
+            } else {
+                Vazio(texto: "Procurando placas ligadas no servidor…")
+            }
+        }
+        // a lista acompanha as placas (ligadas, desligadas, ocupadas) a cada 5 s
+        .task {
+            while !Task.isCancelled {
+                if !estado.mostrarPlayer { await carregar() }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .sheet(isPresented: $adicionar) { adicionarPlaca }
+        .sheet(item: $qualidade) { f in
+            JanelaQualidade(fonte: f, qualidades: lista?.qualidades ?? []) { r in atualizar(r) }
+        }
+        .alert("Renomear", isPresented: Binding(get: { renomear != nil }, set: { if !$0 { renomear = nil } })) {
+            TextField(renomear?.nomeOriginal ?? "Nome", text: $novoNome)
+            Button("Cancelar", role: .cancel) {}
+            Button("Usar o de fábrica") { if let f = renomear { salvarNome(f, "") } }
+            Button("Salvar") { if let f = renomear { salvarNome(f, novoNome) } }
+        } message: { Text("O nome vale para todos os seus aparelhos.") }
+    }
+
+    private func carregar() async {
+        do { lista = try await estado.api.listaAr(); erro = nil }
+        catch { if lista == nil { erro = error.localizedDescription } }
+    }
+
+    private func atualizar(_ f: FonteAr) {
+        if let l = lista, let i = l.fontes.firstIndex(where: { $0.id == f.id }) {
+            var fs = l.fontes; fs[i] = f
+            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs)
+        }
+        if estado.noAr?.fonte.id == f.id { estado.noAr?.mudou(f) }
+    }
+
+    private func salvarNome(_ f: FonteAr, _ nome: String) {
+        Task {
+            do { atualizar(try await estado.api.alterarAr(f.id, ["nome": nome.trimmingCharacters(in: .whitespaces)])) }
+            catch { estado.mostrar(error) }
+        }
+    }
+
+    /// Cartão como o dos vídeos: a miniatura com o que está passando na placa agora, o nome e o menu "…"
+    private func cartao(_ f: FonteAr, _ l: ListaAr) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            QuadroPlaca(id: f.id, ocupada: f.ocupada)
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 6) {
+                        Text(f.ocupada ? "EM USO" : "AO VIVO").font(.caption2.weight(.bold))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(f.ocupada ? Color.gray : Color.red, in: RoundedRectangle(cornerRadius: 5))
+                        if f.assistindo > 0 {
+                            Label("\(f.assistindo)", systemImage: "eye.fill").font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+                        }
+                    }
+                    .foregroundStyle(.white).padding(8)
+                }
+                .overlay {
+                    if !f.ocupada {
+                        Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
+                            .frame(width: 52, height: 52).background(.black.opacity(0.45), in: Circle())
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .topTrailing) {
+                    Menu {
+                        Button { novoNome = f.nome; renomear = f } label: { Label("Renomear", systemImage: "pencil") }
+                        if !f.ocupada { Button { qualidade = f } label: { Label("Qualidade", systemImage: "slider.horizontal.3") } }
+                        Button(role: .destructive) { guardar(escolhidas.filter { $0 != f.id }) } label: { Label("Tirar da lista", systemImage: "minus.circle") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(.white)
+                            .frame(width: 34, height: 30).background(.black.opacity(0.55), in: Capsule()).padding(6)
+                    }
+                }
+            Text(f.nome).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(f.ocupada ? "Aberta por outro app do servidor. Fica livre quando ele soltar a câmera." : f.descricao(l.qualidades))
+                .font(.caption).foregroundStyle(Cor.fraco).lineLimit(2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if !f.ocupada { estado.abrirNoAr(f, qualidades: l.qualidades) } }
+        .opacity(f.ocupada ? 0.6 : 1)
+    }
+
+    private var adicionarPlaca: some View {
+        NavigationStack {
+            List {
+                let minhas = escolhidas
+                let fora = (lista?.fontes ?? []).filter { !minhas.contains($0.id) }
+                Section {
+                    if fora.isEmpty { Text("Todas as placas do servidor já estão na sua lista.").foregroundStyle(Cor.fraco) }
+                    ForEach(fora) { f in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(f.nome).font(.headline)
+                                Text(f.ocupada ? "Em uso por outro app do servidor. Só dá para adicionar quando ele soltar a câmera." : f.descricao(lista?.qualidades ?? []))
+                                    .font(.caption).foregroundStyle(Cor.fraco)
+                            }
+                            Spacer()
+                            if !f.ocupada { Button("Adicionar") { guardar(escolhidas + [f.id]) }.buttonStyle(.borderedProminent).foregroundStyle(.black) }
+                        }
+                        .opacity(f.ocupada ? 0.6 : 1)
+                    }
+                } footer: { Text("Placas ligadas no servidor. Só as que nenhum outro app está usando podem ser adicionadas.") }
+            }
+            .navigationTitle("Adicionar placa").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { adicionar = false } } }
+            .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); await carregar() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+extension ListaAr {
+    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr]) {
+        self.disponivel = disponivel; self.motivo = motivo; self.qualidades = qualidades; self.fontes = fontes
+    }
+}
+
+/// Qualidade de uma placa: imagem, quadros por segundo e som (vale para todos os aparelhos)
+struct JanelaQualidade: View {
+    let fonte: FonteAr
+    let qualidades: [QualidadeAr]
+    let aoSalvar: (FonteAr) -> Void
+    @EnvironmentObject var estado: Estado
+    @Environment(\.dismiss) private var fechar
+    @State private var aj: AjustesAr
+
+    init(fonte: FonteAr, qualidades: [QualidadeAr], aoSalvar: @escaping (FonteAr) -> Void) {
+        self.fonte = fonte; self.qualidades = qualidades; self.aoSalvar = aoSalvar
+        _aj = State(initialValue: fonte.ajustes)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Imagem") {
+                    Picker("Imagem", selection: $aj.qualidade) { ForEach(qualidades, id: \.id) { Text($0.nome).tag($0.id) } }
+                        .pickerStyle(.inline).labelsHidden()
+                }
+                Section("Quadros por segundo") {
+                    Picker("Quadros", selection: $aj.fps) { ForEach([30] + (fonte.maxF >= 50 ? [60] : []), id: \.self) { Text("\($0)").tag($0) } }
+                        .pickerStyle(.segmented)
+                }
+                Section("Som") {
+                    if fonte.temSom { Toggle("Som ligado", isOn: $aj.som) } else { Text("Esta placa não tem som.").foregroundStyle(Cor.fraco) }
+                }
+                Section { } footer: {
+                    Text("Vale para todos os seus aparelhos. Quem estiver assistindo reconecta sozinho. Longe de casa (internet do celular), a Leve ou a Média travam menos.")
+                }
+            }
+            .navigationTitle("Qualidade · \(fonte.nome)").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        fechar()
+                        Task {
+                            do { aoSalvar(try await estado.api.alterarAr(fonte.id, ["qualidade": aj.qualidade, "fps": aj.fps, "som": aj.som])) }
+                            catch { estado.mostrar(error) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Tela do No Ar: a imagem, o estado da conexão e os botões (somem sozinhos depois de 3 s; um toque mostra de novo)
+struct TelaNoAr: View {
+    @EnvironmentObject var estado: Estado
+    @ObservedObject var t: Transmissao
+    @State private var visiveis = true
+    @State private var esconder: Task<Void, Never>?
+    @State private var qualidade = false
+    @State private var controle = false
+    @StateObject private var botoes: BotoesNaTela
+
+    init(t: Transmissao) {
+        self.t = t
+        _botoes = StateObject(wrappedValue: BotoesNaTela(placa: t.fonte.id))
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            CamadaImagem(t: t).ignoresSafeArea()
+            Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                .onTapGesture { visiveis ? ocultar() : acordar() }
+                .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
+            if let m = t.mensagem {
+                VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
+                    .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(30)
+            }
+            if visiveis { controles.transition(.opacity) }
+            if let a = t.aviso {
+                VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
+            }
+        }
+        .foregroundStyle(.white)
+        .animation(.easeOut(duration: 0.2), value: visiveis)
+        .statusBarHidden(!visiveis)
+        .persistentSystemOverlays(.hidden)
+        .onAppear { acordar() }
+        .onChange(of: t.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
+        .sheet(isPresented: $qualidade) {
+            JanelaQualidade(fonte: t.fonte, qualidades: t.qualidades) { r in t.mudou(r) }
+        }
+        // controle remoto do aparelho ligado nesta placa (o do Calivix Remote), por baixo da imagem
+        .sheet(isPresented: $controle) {
+            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
+    }
+
+    private var detalhe: String {
+        guard t.tamanho.width > 0 else { return "No Ar" }
+        let fps = t.fonte.modo?.fps.map { " · \(Int($0.rounded())) fps" } ?? ""
+        return "No Ar · \(Int(t.tamanho.width))×\(Int(t.tamanho.height))\(fps)"
+    }
+
+    // mesma organização do player da biblioteca: voltar e o nome à esquerda, miniatura à direita; embaixo, som e
+    // qualidade à esquerda e o encaixe da imagem à direita
+    private var controles: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { estado.fecharPlayer() } label: { BotaoImagem(icone: "chevron.left") }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.fonte.nome).font(.headline).lineLimit(1)
+                    Text(detalhe).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if t.pip != nil { Button { t.alternarPip() } label: { BotaoImagem(icone: "pip.enter") } }
+            }
+            // botões na tela: as teclas principais do aparelho ligado nesta placa (somem junto com as barras)
+            if !controle && t.mensagem == nil {
+                CamadaBotoes(b: botoes) { acordar() }.padding(.vertical, 8)
+            } else {
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                if t.temSom {
+                    Button { t.mudo.toggle(); acordar() } label: { Pilula(icone: t.mudo ? "speaker.slash.fill" : "speaker.wave.2.fill", texto: t.mudo ? "Sem som" : "Som") }
+                }
+                Button { qualidade = true } label: { Pilula(icone: "slider.horizontal.3", texto: "Qualidade") }
+                Button { controle = true } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") }
+                Spacer(minLength: 0)
+                Button { withAnimation { t.preencher.toggle() }; acordar() } label: {
+                    BotaoImagem(icone: t.preencher ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background { Degrades() }
+    }
+
+    private func acordar() {
+        visiveis = true
+        esconder?.cancel()
+        Task { await botoes.buscar() }
+        esconder = Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled && t.mensagem == nil && !qualidade && !controle { visiveis = false }
+        }
+    }
+    private func ocultar() { esconder?.cancel(); if t.mensagem == nil { visiveis = false } }
+}
+
+/// A camada da imagem ao vivo, guardada na Transmissao (continua viva na miniatura)
+struct CamadaImagem: UIViewRepresentable {
+    @ObservedObject var t: Transmissao
+    func makeUIView(context: Context) -> TelaImagem { t.tela }
+    func updateUIView(_ v: TelaImagem, context: Context) { v.camada.videoGravity = t.preencher ? .resizeAspectFill : .resizeAspect }
+    static func dismantleUIView(_ v: TelaImagem, coordinator: ()) { v.removeFromSuperview() }
+}
+
+/// A miniatura de uma placa: um quadro da imagem dela (GET /api/aovivo/<id>/quadro.jpg), renovado a cada minuto.
+/// Mantém a imagem anterior enquanto a nova chega; sem imagem ainda (ou servidor antigo), mostra o desenho de uma tela.
+struct QuadroPlaca: View {
+    @EnvironmentObject var estado: Estado
+    let id: String
+    let ocupada: Bool
+    @State private var imagem: UIImage?
+    var body: some View {
+        Color.black.opacity(0.35)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                if let imagem { Image(uiImage: imagem).resizable().scaledToFill() }
+                else { Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30)).foregroundStyle(Cor.fraco) }
+            }
+            .clipped()
+            .task(id: id) {
+                while !Task.isCancelled {
+                    if let r = estado.api.pedido("/api/aovivo/\(id)/quadro.jpg"),
+                       let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200,
+                       let i = UIImage(data: d) { imagem = i }
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
+    }
+}

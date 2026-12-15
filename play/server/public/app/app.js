@@ -167,7 +167,7 @@ function desenharLista() {
   if (!el) return;
   if (aba === 'aovivo' && !busca.trim()) return AoVivo.desenharAba(el);
   if (!cat.videos.length) {
-    el.innerHTML = `<div class="vazio"><p>Nenhum vídeo ainda.</p><p class="fraco">Escolha as pastas dos seus vídeos na página de gestão do Calivix no Umbrel.</p><a class="b" href="/" style="text-decoration:none;display:inline-block">Abrir a gestão das pastas</a></div>`;
+    el.innerHTML = `<div class="vazio"><p>Nenhum vídeo ainda.</p><p class="fraco">Escolha as pastas dos seus vídeos na página de gestão do Calivix no servidor.</p><a class="b" href="/" style="text-decoration:none;display:inline-block">Abrir a gestão das pastas</a></div>`;
     return;
   }
   let lista;

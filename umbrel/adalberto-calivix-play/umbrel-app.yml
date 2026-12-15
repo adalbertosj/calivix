@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.31"
+version: "2.0.32"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Ao vivo: sem o corte automático das faixas pretas, a imagem não muda mais de zoom sozinha; os botões do controle sobre a imagem ficam sempre dentro da tela. No iPhone, a Tela cheia da placa usa o player do iOS.
+  Ao vivo: miniatura com a imagem atual de cada placa. Textos falam em "servidor" em vez de "Umbrel". AirPlay dos vídeos com a sessão nos pedaços. Pede a placa de vídeo ao Umbrel 2.1 (permissão GPU), que deixou de passá-la sozinho.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
@@ -57,3 +57,7 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 dependencies: []
+# Umbrel 2.1: a placa de vídeo (/dev/dri) só chega aos apps que pedem a permissão GPU (o "devices" do
+# docker-compose passou a ser apagado na instalação). Sem ela, as versões mais leves dos vídeos saem pelo processador.
+permissions:
+  - GPU

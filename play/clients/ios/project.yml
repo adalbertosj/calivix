@@ -1,0 +1,69 @@
+# Calivix para iPhone/iPad, 100% nativo (SwiftUI + AVPlayer), no lugar da moldura Capacitor (play/clients/mobile).
+# Enquanto as etapas são testadas, ele é o "Calivix Nativo" (app.calivix.play.nativo) e convive com o Calivix atual.
+# O projeto do Xcode é gerado daqui: xcodegen generate (o instalar-ios.sh já faz isso).
+name: CalivixNativo
+options:
+  bundleIdPrefix: app.calivix
+  deploymentTarget:
+    iOS: "17.0"
+# WebRTC do Google já compilado (github.com/stasel/WebRTC), para o Ao vivo › No Ar
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    exactVersion: 159.0.0
+settings:
+  base:
+    MARKETING_VERSION: "2.0.32"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 42KWQN2RHM
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  CalivixNativo:
+    type: application
+    platform: iOS
+    # Estilo.swift (cores) é o mesmo do Calivix Remote
+    sources:
+      - path: Fontes
+        excludes: [ControleRemoto]
+      - Recursos
+      - ../remote/Fontes/Comum/Estilo.swift
+    dependencies:
+      - package: WebRTC
+      - target: ControleRemoto
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play.nativo
+        PRODUCT_NAME: Calivix Nativo
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Calivix Nativo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Falar com o servidor do Calivix e procurar as suas TVs na rede.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+    info:
+      path: Recursos/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        # som com a chave do silencioso ligada e vídeo continuando em segundo plano (miniatura e AirPlay)
+        UIBackgroundModes: [audio]
+  # O controle remoto do Calivix Remote (play/clients/remote), compilado como módulo próprio: os nomes dele
+  # (Api, Modelo, Situacao…) não se misturam com os do app; o app usa só Fontes/ControleRemoto/Fachada.swift.
+  ControleRemoto:
+    type: framework
+    platform: iOS
+    sources:
+      - ../remote/Fontes/Comum
+      - path: ../remote/Fontes/iPhone
+        excludes: [AppRemote.swift]
+      - Fontes/ControleRemoto
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play.nativo.controle
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES

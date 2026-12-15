@@ -93,7 +93,7 @@ const NoAr = (() => {
         if (antigo) fecharPc(antigo);
         antigo = pc; pc = null;
       } else limpar();
-      if (!tentativas && !semPreto) estado('Conectando ao Umbrel…');
+      if (!tentativas && !semPreto) estado('Conectando ao servidor…');
       const p = pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
       p.addTransceiver('video', { direction: 'recvonly' });
       p.addTransceiver('audio', { direction: 'recvonly' });
@@ -131,8 +131,8 @@ const NoAr = (() => {
       p.onconnectionstatechange = () => {
         if (p !== pc) return;
         const s = p.connectionState;
-        if (s === 'failed') reconectar('A conexão com o Umbrel caiu.');
-        else if (s === 'disconnected') { clearTimeout(timerRe); timerRe = setTimeout(() => { if (p === pc && p.connectionState !== 'connected') reconectar('A conexão com o Umbrel caiu.'); }, 4000); }
+        if (s === 'failed') reconectar('A conexão com o servidor caiu.');
+        else if (s === 'disconnected') { clearTimeout(timerRe); timerRe = setTimeout(() => { if (p === pc && p.connectionState !== 'connected') reconectar('A conexão com o servidor caiu.'); }, 4000); }
       };
       try {
         if (op.adaptar && niveis === 1) await niveisDaPlaca();
@@ -146,7 +146,7 @@ const NoAr = (() => {
         });
         if (!r.ok) {
           const j = await r.json().catch(() => ({}));
-          throw Object.assign(new Error(j.erro || `O Umbrel respondeu ${r.status}`), { status: r.status });
+          throw Object.assign(new Error(j.erro || `O servidor respondeu ${r.status}`), { status: r.status });
         }
         const sdp = await r.text();
         if (p !== pc) return;
@@ -155,7 +155,7 @@ const NoAr = (() => {
       } catch (e) {
         if (p !== pc) return;
         if (e.status === 401) { fechado = true; limpar(); estado('Entre de novo no Calivix.'); op.aoSair?.(); return; }
-        return reconectar(e.status === 404 ? 'Essa placa não está ligada no Umbrel agora.' : (e.status ? e.message : 'Sem conexão com o Umbrel.'));
+        return reconectar(e.status === 404 ? 'Essa placa não está ligada no servidor agora.' : (e.status ? e.message : 'Sem conexão com o servidor.'));
       }
       // vigia: a imagem tem que andar (o ffmpeg do servidor pode ter parado, ou a placa ficou ocupada);
       // e, com adaptar, a medida da rede
