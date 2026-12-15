@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.29"
+version: "2.0.30"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: o aparelho escolhido para uma placa (como um emissor infravermelho) continua escolhido ao fechar e abrir o controle; a detecção automática não troca mais por outra TV.
+  Ao vivo: imagem mais estável em casa (o aparelho guarda uma pequena reserva e mostra os quadros no ritmo certo). App do iPhone: as telas e o vídeo ficam no lugar certo depois de girar de deitado para em pé, e o app volta a conectar sozinho quando o servidor demora a responder.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

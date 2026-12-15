@@ -40,6 +40,20 @@ open(p,'w').write(s)
 PY
 fi
 
+# 2.0.30: margens seguras e zoom certos depois de girar o iPhone (nativo/giro.swift)
+if ! grep -q calivixGirou "$APPD/AppDelegate.swift"; then
+  python3 - "$APPD/AppDelegate.swift" nativo/giro.swift <<'PY'
+import sys
+p, extra = sys.argv[1], open(sys.argv[2]).read()
+s = open(p).read()
+obs = ("        UIDevice.current.beginGeneratingDeviceOrientationNotifications()\n"
+       "        NotificationCenter.default.addObserver(self, selector: #selector(calivixGirou), name: UIDevice.orientationDidChangeNotification, object: nil)\n"
+       "        NotificationCenter.default.addObserver(self, selector: #selector(calivixGirou), name: UIApplication.didBecomeActiveNotification, object: nil)\n")
+s = s.replace("        return true\n    }\n", obs + "        return true\n    }\n", 1)
+open(p, "w").write(s + extra)
+PY
+fi
+
 # versão do app = versão do Calivix; o número da compilação sobe sozinho (TestFlight exige)
 PROJ="ios/App/App.xcodeproj/project.pbxproj"
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSAO;/g" "$PROJ"

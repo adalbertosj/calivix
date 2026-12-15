@@ -54,6 +54,17 @@ else {
   if (erro) {
     $('texto').textContent = 'O servidor do Calivix não respondeu. Confira se o Tailscale está ligado neste aparelho (ou se ele está na rede de casa), ou troque o endereço.';
     $('tentar').hidden = false;
+    // 2.0.30: a falha costuma ser passageira (Tailscale do iPhone acordando, navegação cancelada);
+    // tenta de novo sozinho a cada 3 s e abre o player assim que o servidor responder
+    if (salvo) {
+      let indo = false;
+      const testar = async () => {
+        if (indo || $('end').value.trim() !== salvo) return;
+        try { await fetch(salvo + '/api/situacao', { mode: 'no-cors', cache: 'no-store' }); indo = true; abrir(salvo); } catch {}
+      };
+      setInterval(testar, 3000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) testar(); });
+    }
   }
 }
 const conectar = () => {

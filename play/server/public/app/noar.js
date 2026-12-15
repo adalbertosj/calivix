@@ -22,7 +22,7 @@ const NoAr = (() => {
    * da placa; com a rede folgada por um tempo, tenta voltar para a melhor. A troca é feita sem tela preta
    * (a imagem nova só entra quando já está chegando) e o último nível bom fica guardado para a próxima vez.
    */
-  const RESERVA = 300, RESERVA_RAPIDO = 150; // ms de imagem guardados no aparelho (com o controle aberto: menos)
+  const RESERVA = 300, RESERVA_RAPIDO = 150, RESERVA_CASA = 200; // ms de imagem guardados no aparelho (com o controle aberto: menos)
   function conectar(video, id, op = {}) {
     let pc = null, antigo = null, fechado = false, tentativas = 0, timerRe = null, vigia = null, prox = null;
     const estado = (m) => op.aoEstado?.(m);
@@ -39,7 +39,10 @@ const NoAr = (() => {
     // 2.0.12: a reserva nunca é zero. Com o controle aberto o computador zerava a reserva e cada rajada de pacotes
     // virava um quadro pulado (imagem entrecortada no Mac; o iPhone ignora esse ajuste). Sem adaptar: o navegador
     // decide (null), e com o controle aberto, a reserva pequena.
-    const alvoReserva = () => (op.adaptar ? (rapido ? RESERVA_RAPIDO : RESERVA) : rapido ? RESERVA_RAPIDO : null);
+    // 2.0.30: sem adaptar também guarda 200 ms. A placa entrega os quadros em rajadas (20 a 40 ms entre eles, não
+    // 33); com a reserva quase zero que o navegador escolhia na rede de casa, cada quadro aparecia na hora em que
+    // chegava e o movimento saía aos pequenos trancos.
+    const alvoReserva = () => (rapido ? RESERVA_RAPIDO : op.adaptar ? RESERVA : RESERVA_CASA);
     function fecharPc(p) { try { p?.close(); } catch {} }
     function limpar() {
       clearTimeout(timerRe); clearInterval(vigia); vigia = null;
@@ -160,12 +163,13 @@ const NoAr = (() => {
       let ant = null, ruins = 0, bons = 0, rttMin = Infinity, inicio = Date.now(), medidoEm = 0;
       vigia = setInterval(async () => {
         if (p !== pc) return;
-        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0, pulados = 0, decodif = 0, largura = 0, altura = 0;
+        let quadros = 0, recebidos = 0, perdidos = 0, rtt = null, fps = 0, pulados = 0, decodif = 0, largura = 0, altura = 0, congel = 0, congelS = 0, reservaS = 0, reservaN = 0, somFalho = 0, somTotal = 0;
         try {
           const st = await p.getStats();
           let par = null;
           st.forEach((s) => {
-            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; pulados = s.framesDropped || 0; decodif = s.totalDecodeTime || 0; largura = s.frameWidth || 0; altura = s.frameHeight || 0; }
+            if (s.type === 'inbound-rtp' && s.kind === 'video') { quadros = s.framesDecoded || 0; recebidos = s.packetsReceived || 0; perdidos = s.packetsLost || 0; fps = s.framesPerSecond || 0; pulados = s.framesDropped || 0; decodif = s.totalDecodeTime || 0; largura = s.frameWidth || 0; altura = s.frameHeight || 0; congel = s.freezeCount || 0; congelS = s.totalFreezesDuration || 0; reservaS = s.jitterBufferDelay || 0; reservaN = s.jitterBufferEmittedCount || 0; }
+            if (s.type === 'inbound-rtp' && s.kind === 'audio') { somFalho = s.concealedSamples || 0; somTotal = s.totalSamplesReceived || 0; }
             if (s.type === 'transport' && s.selectedCandidatePairId) par = s.selectedCandidatePairId;
           });
           // ida e volta pelo par de endereços em uso (as verificações do WebRTC passam pela mesma fila do vídeo)
@@ -195,9 +199,12 @@ const NoAr = (() => {
             medidoEm = Date.now();
             const dr = recebidos - ant.recebidos, dp = Math.max(0, perdidos - ant.perdidos), dq = quadros - ant.quadros;
             fetch(`/api/aovivo/${encodeURIComponent(id)}/medidas`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(op.token ? { authorization: 'Bearer ' + op.token } : {}) },
-              body: JSON.stringify({ nivel, largura, altura, fps, fpsAlvo, rtt, perda: dr + dp > 0 ? dp / (dr + dp) : 0, msQuadro: dq > 0 ? ((decodif - ant.decodif) * 1000) / dq : 0, pulados: Math.max(0, pulados - ant.pulados), motivo: 'sem adaptar' + (rapido ? ' · controle aberto' : '') }) }).catch(() => {});
+              body: JSON.stringify({ nivel, largura, altura, fps, fpsAlvo, rtt, perda: dr + dp > 0 ? dp / (dr + dp) : 0, msQuadro: dq > 0 ? ((decodif - ant.decodif) * 1000) / dq : 0, pulados: Math.max(0, pulados - ant.pulados),
+                // 2.0.30: congelamentos da imagem, reserva média no aparelho e som remendado (para achar os trancos)
+                congel: congel - ant.congel, congelMs: (congelS - ant.congelS) * 1000, reservaMs: reservaN > ant.reservaN ? ((reservaS - ant.reservaS) * 1000) / (reservaN - ant.reservaN) : null,
+                somFalho: somTotal > ant.somTotal ? (somFalho - ant.somFalho) / (somTotal - ant.somTotal) : null, motivo: 'sem adaptar' + (rapido ? ' · controle aberto' : '') }) }).catch(() => {});
           }
-          if (!ant || Date.now() - medidoEm < 2000) ant = { recebidos, perdidos, quadros, pulados, decodif };
+          if (!ant || Date.now() - medidoEm < 2000) ant = { recebidos, perdidos, quadros, pulados, decodif, congel, congelS, reservaS, reservaN, somFalho, somTotal };
           return;
         }
         // medida da rede (a cada 1,5 s)
