@@ -13,7 +13,7 @@ EQUIPE="${EQUIPE:-42KWQN2RHM}"
 ENVF="$HOME/.appstoreconnect/calivix.env"
 [ -f "$ENVF" ] || ENVF="$HOME/.appstoreconnect/omniview.env"
 DERIVED="$HOME/Library/Developer/Xcode/DerivedData/Calivix-Remote-device"
-VERSAO="$(node -p "require('../mobile/package.json').version")"
+VERSAO="$(tr -d ' \n\r' < ../../../VERSAO)"
 sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$VERSAO\"/" project.yml
 cp ../../../marca/remote/icone-quadrado-1024.png Recursos/Assets.xcassets/AppIcon.appiconset/icone-1024.png
 cp ../../../marca/remote/icone-quadrado-1024.png Relogio/Recursos/Assets.xcassets/AppIcon.appiconset/icone-1024.png

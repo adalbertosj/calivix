@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila o Calivix nativo do iPhone/iPad (SwiftUI + AVPlayer; enquanto as etapas são testadas: "Calivix Nativo")
+# Compila o Calivix do iPhone/iPad (app nativo: SwiftUI + AVPlayer + WebRTC) e instala nos aparelhos conectados.
 # Aparelhos pelo cabo ou na mesma rede; assina com a conta Apple da equipe 42KWQN2RHM. Com a conta
 # gratuita, o app precisa ser reinstalado a cada 7 dias: é só rodar de novo com os aparelhos conectados.
 # O projeto do Xcode é gerado do project.yml (xcodegen) e a versão é a mesma do Calivix.
@@ -10,23 +10,23 @@ cd "$(dirname "$0")"
 EQUIPE="${EQUIPE:-42KWQN2RHM}"
 ENVF="$HOME/.appstoreconnect/calivix.env"
 [ -f "$ENVF" ] || ENVF="$HOME/.appstoreconnect/omniview.env"
-DERIVED="$HOME/Library/Developer/Xcode/DerivedData/Calivix-Nativo-device"
-VERSAO="$(node -p "require('../mobile/package.json').version")"
+DERIVED="$HOME/Library/Developer/Xcode/DerivedData/Calivix-ios-device"
+VERSAO="$(tr -d ' \n\r' < ../../../VERSAO)"
 sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$VERSAO\"/" project.yml
 cp ../../../marca/play/icone-quadrado-1024.png Recursos/Assets.xcassets/AppIcon.appiconset/icone-1024.png
 xcodegen generate >/dev/null
 xattr -cr Fontes Recursos
-echo "  compilando Calivix Nativo $VERSAO para iPhone e iPad…"
+echo "  compilando Calivix $VERSAO para iPhone e iPad…"
 AUTH=()
 if [ -f "$ENVF" ]; then
   source "$ENVF"
   AUTH=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 fi
-xcodebuild -project CalivixNativo.xcodeproj -scheme CalivixNativo -configuration Debug \
+xcodebuild -project Calivix.xcodeproj -scheme Calivix -configuration Debug \
     -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" \
     -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"} DEVELOPMENT_TEAM="$EQUIPE" CODE_SIGN_STYLE=Automatic build 2>&1 \
   | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
-APP="$DERIVED/Build/Products/Debug-iphoneos/Calivix Nativo.app"
+APP="$DERIVED/Build/Products/Debug-iphoneos/Calivix.app"
 [ -d "$APP" ] || { echo "  ✗ app não foi gerado"; exit 1; }
 echo "  ✓ app $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") compilado e assinado"
 

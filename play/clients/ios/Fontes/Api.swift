@@ -123,7 +123,7 @@ final class Api {
 
     static var nomeAparelho: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
-    /// Endereço digitado do jeito que vier (mesmas regras da moldura antiga, play/clients/mobile/www/index.html).
+    /// Endereço digitado do jeito que vier (mesmas regras da antiga moldura Capacitor).
     static func normalizar(_ s: String) throws -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { throw ErroApi(mensagem: "Digite o endereço do servidor", status: 0) }

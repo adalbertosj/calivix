@@ -1,7 +1,7 @@
-# Calivix para iPhone/iPad, 100% nativo (SwiftUI + AVPlayer), no lugar da moldura Capacitor (play/clients/mobile).
-# Enquanto as etapas são testadas, ele é o "Calivix Nativo" (app.calivix.play.nativo) e convive com o Calivix atual.
+# Calivix para iPhone/iPad, 100% nativo (SwiftUI + AVPlayer + WebRTC). Desde a 2.0.32 ele é o "Calivix" (app.calivix.play),
+# no lugar da antiga moldura Capacitor que abria a página do servidor.
 # O projeto do Xcode é gerado daqui: xcodegen generate (o instalar-ios.sh já faz isso).
-name: CalivixNativo
+name: Calivix
 options:
   bundleIdPrefix: app.calivix
   deploymentTarget:
@@ -19,7 +19,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
 targets:
-  CalivixNativo:
+  Calivix:
     type: application
     platform: iOS
     # Estilo.swift (cores) é o mesmo do Calivix Remote
@@ -33,12 +33,12 @@ targets:
       - target: ControleRemoto
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play.nativo
-        PRODUCT_NAME: Calivix Nativo
+        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play
+        PRODUCT_NAME: Calivix
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Calivix Nativo
+        INFOPLIST_KEY_CFBundleDisplayName: Calivix
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
@@ -64,6 +64,6 @@ targets:
       - Fontes/ControleRemoto
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play.nativo.controle
+        PRODUCT_BUNDLE_IDENTIFIER: app.calivix.play.controle
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
