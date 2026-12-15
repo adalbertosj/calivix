@@ -408,11 +408,11 @@ async function abrirPlayer(v, inicio = 0) {
   el.id = 'player';
   el.innerHTML = `<video playsinline controls autoplay preload="auto" ${'disableRemotePlayback' in HTMLMediaElement.prototype ? '' : ''}></video>
     <div class="barraTopo">
-      <button class="icone" id="voltar" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="icone" id="voltar" aria-label="Voltar">${Icones.svg('voltar')}</button>
       <div class="t">${h(v.titulo)}</div>
-      ${v.legendas.length ? '<button class="pilula" id="cc">Legendas</button>' : ''}
-      <button class="pilula" id="qual">…</button>
-      <button class="pilula" id="mini" title="Miniatura: o vídeo continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
+      ${v.legendas.length ? `<button class="pilula" id="cc">${Icones.pilula('legenda', 'Legendas')}</button>` : ''}
+      <button class="pilula" id="qual">${Icones.pilula('ajustes', '…')}</button>
+      <button class="pilula" id="mini" title="Miniatura: o vídeo continua numa janelinha enquanto você usa o app ou outros apps">${Icones.pilula('miniatura', 'Miniatura')}</button>
     </div>
     <div class="estado" id="estado">Preparando…</div>`;
   document.body.appendChild(el);
@@ -427,7 +427,7 @@ async function abrirPlayer(v, inicio = 0) {
     if (l.idioma) t.srclang = l.idioma.slice(0, 2);
     video.appendChild(t);
   });
-  const ligarLegenda = (n) => { [...video.textTracks].forEach((t, i) => { t.mode = i === n ? 'showing' : 'disabled'; }); P.legenda = n; const b = $('#cc', el); if (b) b.textContent = n >= 0 ? `Legenda: ${video.textTracks[n]?.label}` : 'Legendas: não'; };
+  const ligarLegenda = (n) => { [...video.textTracks].forEach((t, i) => { t.mode = i === n ? 'showing' : 'disabled'; }); P.legenda = n; const b = $('#cc', el); Icones.rotular(b, 'legenda', n >= 0 ? (video.textTracks[n]?.label || 'Legenda') : 'Sem legenda'); };
   setTimeout(() => ligarLegenda(pref.get('legendas', true) && v.legendas.length ? 0 : -1), 50);
   $('#cc', el)?.addEventListener('click', () => { const n = P.legenda + 1 >= video.textTracks.length ? -1 : P.legenda + 1; ligarLegenda(n); });
 
@@ -483,7 +483,7 @@ function carregarFonte(fonte, inicio) {
   P.fonte = fonte;
   P.esperas = [];
   P.inicioCarga = Date.now();
-  $('#qual', P.el).textContent = (P.modo === 'auto' ? 'Auto · ' : '') + (QUAL_NOMES[fonte] || fonte);
+  Icones.rotular($('#qual', P.el), 'ajustes', (P.modo === 'auto' ? 'Auto · ' : '') + h(QUAL_NOMES[fonte] || fonte));
   estado('Carregando…');
   const posicionar = () => { if (inicio > 1 && Math.abs(video.currentTime - inicio) > 2) video.currentTime = inicio; };
   if (fonte === 'original') {

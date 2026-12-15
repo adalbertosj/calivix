@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.32"
+version: "2.0.33"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Ao vivo: miniatura com a imagem atual de cada placa. Textos falam em "servidor" em vez de "Umbrel". AirPlay dos vídeos com a sessão nos pedaços. Pede a placa de vídeo ao Umbrel 2.1 (permissão GPU), que deixou de passá-la sozinho.
+  Botões do player (vídeos, No Ar e Na Mão) com ícones, no desenho do app do iPhone, também no Mac e no Windows. App do iPhone/iPad agora 100% nativo, com o Na Mão (placa de captura no USB-C do iPad).
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

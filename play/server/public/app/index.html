@@ -80,13 +80,14 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 #player .barraTopo{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(10px + var(--topo)) calc(14px + var(--dir)) 26px calc(14px + var(--esq));background:linear-gradient(#000c,#0000);transition:opacity .25s}
 #player.quieto .barraTopo{opacity:0;pointer-events:none}#player.quieto{cursor:none}
 #player .barraTopo .t{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
-#player .pilula{background:#ffffff1f;border:1px solid #ffffff2a;border-radius:99px;padding:6px 12px;font-size:13px;backdrop-filter:blur(8px)}
+#player .pilula{display:inline-flex;align-items:center;gap:6px;min-height:42px;background:#00000073;border:0;border-radius:99px;padding:0 15px;font-size:14px;font-weight:600;color:#fff;white-space:nowrap;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#player .pilula svg{width:17px;height:17px;flex:none}#player .pilula:hover{background:#000000a0}
 #player .pilula.on{background:var(--acento);border-color:var(--acento);color:#1a1205}
-#player .icone{color:#fff}#player .icone:hover{background:#ffffff22}
+#player .icone{color:#fff;width:42px;height:42px;padding:0;border-radius:50%;background:#00000073;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}#player .icone:hover{background:#000000a0}#player .icone svg{width:20px;height:20px}
 /* os botões quebram para a linha de baixo quando não cabem (iPhone em pé, ou deitado com o controle aberto ao lado) */
 #player .barraTopo{flex-wrap:wrap;row-gap:8px}#player .barraTopo .t{flex:1 1 140px}
-@media (max-width:700px){#player .barraTopo{column-gap:6px}#player .barraTopo .t{flex:1 1 calc(100% - 56px)}#player .barraTopo .pilula{padding:5px 10px;font-size:12px}}
-#player.comControle .barraTopo .pilula{padding:5px 10px;font-size:12px}
+@media (max-width:700px){#player .barraTopo{column-gap:6px}#player .barraTopo .t{flex:1 1 calc(100% - 56px)}#player .barraTopo .pilula{min-height:38px;padding:0 12px;font-size:13px}}
+#player.comControle .barraTopo .pilula{min-height:38px;padding:0 12px;font-size:13px}
 #player .estado{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;border-radius:12px;padding:10px 16px;font-size:14px;pointer-events:none;text-align:center}
 /* ao vivo */
 .aovivo{display:flex;justify-content:center;padding:10px 0 30px}.caixaAo{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:20px;width:min(520px,100%)}
@@ -210,6 +211,7 @@ video::cue{font-size:var(--legenda,1em);background:#000a}
 <body>
 <div id="app"></div>
 <script src="vendor/hls.light.min.js"></script>
+<script src="icones.js"></script>
 <script src="miniatura.js"></script>
 <script src="noar.js"></script>
 <script src="supercontrole.js"></script>

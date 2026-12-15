@@ -359,13 +359,13 @@ const AoVivo = (() => {
     el.id = 'player';
     el.innerHTML = `<video playsinline autoplay></video>
       <div class="barraTopo">
-        <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="icone" id="voltarAo" aria-label="Voltar">${Icones.svg('voltar')}</button>
         <div class="t"><span id="nomeAr">${h(f.nome)}</span> <span class="fraco" id="modoAtual">· No Ar</span></div>
-        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
-        <button class="pilula" id="somAo">Som</button>
-        <button class="pilula" id="qualAo">Qualidade</button>
-        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
-        <button class="pilula" id="telaAo">Tela cheia</button>
+        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">${Icones.pilula('controle', 'Controle')}</button>
+        <button class="pilula" id="somAo">${Icones.pilula('som', 'Som')}</button>
+        <button class="pilula" id="qualAo">${Icones.pilula('ajustes', 'Qualidade')}</button>
+        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">${Icones.pilula('miniatura', 'Miniatura')}</button>
+        <button class="pilula" id="telaAo">${Icones.pilula('telaCheia', 'Tela cheia')}</button>
       </div>
       <div class="estado" id="estado">Conectando ao servidor…</div>`;
     document.body.appendChild(el);
@@ -376,7 +376,7 @@ const AoVivo = (() => {
     video.muted = V.mudo;
     V.mini = miniatura(el, video);
     const est = (m) => { let e = $('#estado', el); if (!m) { e?.remove(); return; } if (!e) { e = document.createElement('div'); e.className = 'estado'; e.id = 'estado'; el.appendChild(e); } e.textContent = m; };
-    const botaoSom = () => { const b = $('#somAo', el); b.hidden = !(f.temSom && f.ajustes.som); b.textContent = V.mudo ? 'Som: não' : 'Som: sim'; };
+    const botaoSom = () => { const b = $('#somAo', el); b.hidden = !(f.temSom && f.ajustes.som); Icones.rotular(b, V.mudo ? 'semSom' : 'som', V.mudo ? 'Sem som' : 'Som'); };
     const modo = () => { const w = video.videoWidth, hh = video.videoHeight; $('#modoAtual', el).textContent = w ? `· No Ar · ${w}×${hh}${f.modo ? ' · ' + Math.round(f.modo.fps) + ' fps' : ''}` : '· No Ar'; };
     botaoSom();
     video.addEventListener('resize', modo);
@@ -417,13 +417,13 @@ const AoVivo = (() => {
     el.id = 'player';
     el.innerHTML = `<video playsinline autoplay></video>
       <div class="barraTopo">
-        <button class="icone" id="voltarAo" aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="icone" id="voltarAo" aria-label="Voltar">${Icones.svg('voltar')}</button>
         <div class="t">${h(cfg.nome)} <span class="fraco" id="modoAtual"></span></div>
-        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">Controle remoto</button>
-        <button class="pilula" id="somAo">Som</button>
-        <button class="pilula" id="resAo">Resolução</button>
-        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">Miniatura</button>
-        <button class="pilula" id="telaAo">Tela cheia</button>
+        <button class="pilula" id="ctlAo" title="Controle remoto do aparelho ligado nesta placa">${Icones.pilula('controle', 'Controle')}</button>
+        <button class="pilula" id="somAo">${Icones.pilula('som', 'Som')}</button>
+        <button class="pilula" id="resAo">${Icones.pilula('ajustes', 'Resolução')}</button>
+        <button class="pilula" id="miniAo" title="Miniatura: a imagem continua numa janelinha enquanto você usa o app ou outros apps">${Icones.pilula('miniatura', 'Miniatura')}</button>
+        <button class="pilula" id="telaAo">${Icones.pilula('telaCheia', 'Tela cheia')}</button>
       </div>
       <div class="estado" id="estado">Abrindo a placa de captura…</div>`;
     document.body.appendChild(el);
@@ -484,7 +484,7 @@ const AoVivo = (() => {
     const temSom = !!V.stream?.getAudioTracks().length;
     const b = $('#somAo', V.el);
     b.hidden = !temSom;
-    b.textContent = V.mudo ? 'Som: não' : 'Som: sim';
+    Icones.rotular(b, V.mudo ? 'semSom' : 'som', V.mudo ? 'Sem som' : 'Som');
   }
 
   function menuResolucao() {
