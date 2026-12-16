@@ -51,6 +51,9 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private float cx, cy; // fração da imagem cortada de cada lado (faixas pretas da fonte; o No Ar usa)
     // medida das faixas pelo próprio Projetor (No Ar no modo Estável): uma cópia pequena do quadro, 4 vezes por segundo
     private boolean medir;
+    // 2.0.34: depois de decidido, o corte fica travado (como na web desde 2.0.31): legenda, logo ou menu claro nas
+    // faixas não fazem mais a imagem aproximar e afastar. Para medir de novo: Faixas desligado e ligado.
+    private volatile boolean travar;
     private Recorte recorte;
     private int fbo, fboTex, fboW, fboH;
     private long ultimaMedida;
@@ -92,6 +95,9 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             aplicarCorte(0, 0);
         });
     }
+
+    /** Trava o corte depois da primeira decisão (No Ar ao vivo). */
+    void travarCorte(boolean t) { travar = t; }
 
     private void aplicarCorte(float fx, float fy) {
         if (fx == cx && fy == cy) return;
@@ -220,7 +226,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             st.getTransformMatrix(mtx);
             temQuadro = true;
             long agora = System.currentTimeMillis();
-            if (medir && agora - ultimaMedida >= 250) {
+            if (medir && agora - ultimaMedida >= 250 && !(travar && recorte != null && recorte.decidido())) {
                 ultimaMedida = agora;
                 try { medirQuadro(); } catch (Exception e) { Log.w(TAG, "faixas", e); }
             }

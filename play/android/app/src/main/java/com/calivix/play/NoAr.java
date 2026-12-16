@@ -57,6 +57,11 @@ public class NoAr extends Activity {
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
     private FrameLayout raiz;
+    // 2.0.34: WebRTC nativo (o decodificador entrega direto ao Projetor); a página noar.html fica só de reserva,
+    // se a biblioteca não carregar nesta box (ou com a preferência aovivo.web ligada, para comparar)
+    private ReceptorAoVivo receptor;
+    private boolean nativo;
+    private long mostradosAntes, medidoEm;
     private Web painel; // controle remoto (Calivix Remote), ao lado da imagem
     private BotoesNaTela botoes; // botões semitransparentes sobre a imagem
     private android.view.SurfaceView telaPrincipal; // a imagem na tela da box (encolhe para o painel caber ao lado)
@@ -89,16 +94,36 @@ public class NoAr extends Activity {
             estavel = false;
             pr.edit().putBoolean("aovivo.estavel", false).putBoolean("aovivo.estavelAntes", true).apply();
         }
+        nativo = !estavel && !pr0.getBoolean("aovivo.web", false) && ReceptorAoVivo.preparar(this);
         montarTela();
         telaCheia();
         if (getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.controle", false)) abrirControle();
         projetor = new Projetor(this::entradaPronta, h);
+        // só nas compilações de teste: adb shell am broadcast -a com.calivix.play.NIVEL --ei n 2
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+            registerReceiver(nivelTeste, new android.content.IntentFilter("com.calivix.play.NIVEL"), Context.RECEIVER_EXPORTED);
     }
+    private final android.content.BroadcastReceiver nivelTeste = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (receptor != null) receptor.nivel(i.getIntExtra("n", 0)); }
+    };
 
     /** O Projetor está pronto: cria a tela virtual que desenha nele e abre a página nela. */
     private void entradaPronta(android.view.Surface entrada) {
         if (isDestroyed() || entrada == null) return;
         if (estavel) { criarPlayer(entrada); carregar(); return; }
+        if (nativo) {
+            projetor.medirFaixas(faixas);
+            projetor.travarCorte(true);
+            receptor = new ReceptorAoVivo(this, fonte, entrada, projetor, new ReceptorAoVivo.Ouvinte() {
+                @Override public void estado(String m) { avisar(m); }
+                @Override public void tamanho(int w, int hh) { tocando(w, hh); }
+                @Override public void sair() { avisar("Entre de novo no Calivix."); }
+            });
+            receptor.som(somLigado);
+            receptor.sincronia((int) (adiantoUs / 1000));
+            carregar();
+            return;
+        }
         entradaVirtual = entrada;
         projetor.tamanhoEntrada(virtW, virtH, () -> {
             if (isDestroyed()) return;
@@ -132,6 +157,7 @@ public class NoAr extends Activity {
 
     private void carregar() {
         if (estavel) { if (player != null && aberto) tocarHls(); return; }
+        if (receptor != null) { if (aberto) { receptor.iniciar(); h.removeCallbacks(contarQuadros); h.postDelayed(contarQuadros, 2000); } return; }
         if (web != null && aberto) web.loadUrl(endereco(this, fonte, !somLigado, faixas) + "&gl=1&auto=1" + (painel != null ? "&rapido=1" : "") + "&sinc=" + (adiantoUs / 1000) / 1000.0);
     }
 
@@ -216,8 +242,9 @@ public class NoAr extends Activity {
         for (int i = 0; i < SINCRONIAS.length; i++) if (SINCRONIAS[i] == atual) { prox = SINCRONIAS[(i + 1) % SINCRONIAS.length]; break; }
         adiantoUs = prox * 1000L;
         getSharedPreferences("play", MODE_PRIVATE).edit().putInt("aovivo.sincronia", prox).apply();
-        botaoSinc.setText(textoSinc());
+        Icones.rotular(botaoSinc, R.drawable.ic_sincronia, textoSinc());
         if (!estavel) js("window.calivix && calivix.sincronia(" + prox / 1000.0 + ")");
+        if (receptor != null) receptor.sincronia(prox);
         android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do Umbrel." : "Som " + textoSinc().substring(11) + " depois, para ficar junto da imagem.", android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -255,16 +282,7 @@ public class NoAr extends Activity {
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
-    private TextView pilula(String t) {
-        TextView v = new TextView(this);
-        v.setText(t);
-        v.setTextColor(Color.WHITE);
-        v.setTextSize(15);
-        v.setPadding(dp(14), dp(8), dp(14), dp(8));
-        v.setBackgroundResource(R.drawable.chip);
-        v.setFocusable(true);
-        return v;
-    }
+    private TextView pilula(int icone, String t) { return Icones.pilula(this, icone, t); }
 
     /** O endereço da página que mostra a placa (a sessão da box vai junto, para o servidor deixar entrar). */
     static String endereco(Context c, String fonte, boolean mudo, boolean recorte) {
@@ -329,7 +347,7 @@ public class NoAr extends Activity {
         topo.setGravity(Gravity.CENTER_VERTICAL);
         topo.setPadding(dp(12), dp(10), dp(12), dp(24));
         topo.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xcc000000, 0x00000000}));
-        TextView voltar = pilula("‹ Voltar");
+        TextView voltar = pilula(R.drawable.ic_voltar, "Voltar");
         voltar.setOnClickListener(v -> finish());
         topo.addView(voltar);
         titulo = new TextView(this);
@@ -339,30 +357,30 @@ public class NoAr extends Activity {
         titulo.setPadding(dp(14), 0, dp(14), 0);
         titulo.setText(nome + " · No Ar");
         topo.addView(titulo, new LinearLayout.LayoutParams(0, -2, 1));
-        botaoSom = pilula("");
+        botaoSom = pilula(R.drawable.ic_som, "Som");
         botaoSom.setOnClickListener(v -> alternarSom());
         adicionar(topo, botaoSom);
-        botaoFaixas = pilula("");
+        botaoFaixas = pilula(R.drawable.ic_faixas, "Faixas");
         botaoFaixas.setOnClickListener(v -> alternarFaixas());
         adicionar(topo, botaoFaixas);
-        botaoMon = pilula("Monitores");
+        botaoMon = pilula(R.drawable.ic_monitores, "Monitores");
         botaoMon.setVisibility(View.GONE); // só aparece com monitores ligados na saída HDMI
         botaoMon.setOnClickListener(v -> alternarMonitores());
         adicionar(topo, botaoMon);
-        botaoModo = pilula(estavel ? "Modo: Estável" : "Modo: Ao vivo");
+        botaoModo = pilula(R.drawable.ic_modo, estavel ? "Modo: Estável" : "Modo: Ao vivo");
         botaoModo.setOnClickListener(v -> alternarModo());
         adicionar(topo, botaoModo);
-        botaoSinc = pilula(textoSinc());
+        botaoSinc = pilula(R.drawable.ic_sincronia, textoSinc());
         botaoSinc.setOnClickListener(v -> alternarSinc());
         // nos dois modos: no Estável a imagem adianta pelo relógio do player; no Ao vivo a página atrasa o som
         adicionar(topo, botaoSinc);
-        botaoCtl = pilula("Controle remoto");
+        botaoCtl = pilula(R.drawable.ic_controle, "Controle remoto");
         botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
         adicionar(topo, botaoCtl);
-        TextView qual = pilula("Qualidade");
+        TextView qual = pilula(R.drawable.ic_ajustes, "Qualidade");
         qual.setOnClickListener(v -> abrirQualidade());
         topo.addView(qual);
-        TextView botaoMini = pilula("Miniatura");
+        TextView botaoMini = pilula(R.drawable.ic_miniatura, "Miniatura");
         botaoMini.setOnClickListener(v -> Miniatura.entrar(this, imgW, imgH));
         LinearLayout.LayoutParams lpMini = new LinearLayout.LayoutParams(-2, -2);
         lpMini.leftMargin = dp(8);
@@ -426,15 +444,31 @@ public class NoAr extends Activity {
         @JavascriptInterface public void estado(String m) { h.post(() -> avisar(m)); }
         /** Faixas pretas da fonte: fração cortada de cada lado. */
         @JavascriptInterface public void recorte(double fx, double fy) { if (projetor != null) projetor.recorte((float) fx, (float) fy); }
-        @JavascriptInterface public void tocando(int w, int hh) {
-            h.post(() -> {
-                imgW = w; imgH = hh;
-                usarTamanho(w, hh);
-                JSONObject modo = dados.optJSONObject("modo");
-                titulo.setText(nome + " · No Ar · " + w + "×" + hh + (modo != null ? " · " + Math.round(modo.optDouble("fps")) + " fps" : ""));
-            });
-        }
+        @JavascriptInterface public void tocando(int w, int hh) { h.post(() -> NoAr.this.tocando(w, hh)); }
     }
+
+    /** A imagem chegou (ou mudou de tamanho). */
+    private void tocando(int w, int hh) {
+        imgW = w; imgH = hh;
+        usarTamanho(w, hh);
+        if (receptor != null) return; // o título mostra os quadros que chegam à tela (contarQuadros)
+        JSONObject modo = dados.optJSONObject("modo");
+        titulo.setText(nome + " · No Ar · " + w + "×" + hh + (modo != null ? " · " + Math.round(modo.optDouble("fps")) + " fps" : ""));
+    }
+
+    /** WebRTC nativo: o título mostra quantos quadros por segundo chegam de fato à tela. */
+    private final Runnable contarQuadros = new Runnable() {
+        @Override public void run() {
+            if (receptor == null || !aberto) return;
+            h.postDelayed(this, 2000);
+            long q = receptor.mostrados(), agora = android.os.SystemClock.uptimeMillis();
+            if (medidoEm > 0 && imgW > 0) {
+                long fps = Math.round((q - mostradosAntes) * 1000.0 / Math.max(1, agora - medidoEm));
+                titulo.setText(nome + " · No Ar · " + imgW + "×" + imgH + " · " + fps + " q/s");
+            }
+            mostradosAntes = q; medidoEm = agora;
+        }
+    };
 
 
     /** A tela virtual fica do tamanho da imagem que chega (no máximo 1920 de largura): nada é ampliado nem perde nitidez. */
@@ -497,6 +531,8 @@ public class NoAr extends Activity {
         }
         h.removeCallbacks(tentarDeNovo);
         h.removeCallbacks(vigia);
+        h.removeCallbacks(contarQuadros); medidoEm = 0;
+        if (receptor != null) receptor.parar();
         if (player != null) { player.stop(); player.clearMediaItems(); }
         imgW = imgH = 0;
         super.onStop();
@@ -506,12 +542,14 @@ public class NoAr extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(nivelTeste); } catch (Exception ignore) {}
         try { if (pagina != null) pagina.dismiss(); } catch (Exception ignore) {}
         try { if (web != null) web.destroy(); } catch (Exception ignore) {}
         try { if (painel != null) painel.destroy(); } catch (Exception ignore) {}
         if (botoes != null) botoes.liberar();
         if (virtual != null) virtual.release();
         if (player != null) player.release();
+        if (receptor != null) receptor.liberar();
         if (projetor != null) projetor.liberar();
         super.onDestroy();
     }
@@ -535,7 +573,7 @@ public class NoAr extends Activity {
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome));
         js("window.calivix && calivix.rapido(true)");
-        botaoCtl.setText("Controle remoto ✓");
+        Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto ✓");
         margemBarra(dp(360));
         margemImagem(dp(360));
         if (botoes != null) botoes.margemDireita(dp(360));
@@ -547,7 +585,7 @@ public class NoAr extends Activity {
         try { painel.destroy(); } catch (Exception ignore) {}
         painel = null;
         js("window.calivix && calivix.rapido(false)");
-        botaoCtl.setText("Controle remoto");
+        Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto");
         margemBarra(0);
         margemImagem(0);
         if (botoes != null) botoes.margemDireita(0);
@@ -577,8 +615,8 @@ public class NoAr extends Activity {
     private void atualizarBotoes() {
         boolean temSom = dados.optBoolean("temSom") && (dados.optJSONObject("ajustes") == null || dados.optJSONObject("ajustes").optBoolean("som", true));
         botaoSom.setVisibility(temSom ? View.VISIBLE : View.GONE);
-        botaoSom.setText(somLigado ? "Som: ligado" : "Som: mudo");
-        botaoFaixas.setText(faixas ? "Faixas: cortar" : "Faixas: manter");
+        Icones.rotular(botaoSom, somLigado ? R.drawable.ic_som : R.drawable.ic_sem_som, somLigado ? "Som" : "Sem som");
+        Icones.rotular(botaoFaixas, R.drawable.ic_faixas, faixas ? "Faixas: cortar" : "Faixas: manter");
     }
 
     private void alternarSom() {
@@ -586,6 +624,7 @@ public class NoAr extends Activity {
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.som", somLigado).apply();
         js("window.calivix && calivix.som(" + somLigado + ")");
         if (player != null) player.setVolume(somLigado ? 1f : 0f);
+        if (receptor != null) receptor.som(somLigado);
         atualizarBotoes();
         mostrarBarra();
     }
@@ -594,7 +633,7 @@ public class NoAr extends Activity {
         faixas = !faixas;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.recorte", faixas).apply();
         js("window.calivix && calivix.recorte(" + faixas + ")");
-        if (estavel && projetor != null) projetor.medirFaixas(faixas);
+        if ((estavel || receptor != null) && projetor != null) projetor.medirFaixas(faixas);
         atualizarBotoes();
         mostrarBarra();
     }
@@ -609,7 +648,7 @@ public class NoAr extends Activity {
                     CentralAoVivo.qualidade(this, j, f, r -> {
                         dados = r; nome = r.optString("nome", nome); atualizarBotoes();
                         // reconecta já com a qualidade nova (sem esperar a imagem antiga parar)
-                        h.postDelayed(() -> { js("window.calivix && calivix.religar()"); if (player != null) { imgW = 0; tocarHls(); } }, 1500);
+                        h.postDelayed(() -> { js("window.calivix && calivix.religar()"); if (receptor != null) receptor.religar(); if (player != null) { imgW = 0; tocarHls(); } }, 1500);
                     });
                     return;
                 }
@@ -654,7 +693,7 @@ public class NoAr extends Activity {
     private void atualizarBotaoMon() {
         if (botaoMon == null) return;
         botaoMon.setVisibility(Espelhos.acharMonitor(this) != null ? View.VISIBLE : View.GONE);
-        botaoMon.setText(monitor != null ? "Monitores: ligados" : "Monitores: desligados");
+        Icones.rotular(botaoMon, R.drawable.ic_monitores, monitor != null ? "Monitores: ligados" : "Monitores: desligados");
     }
 
     private final Runnable renovar = new Runnable() {

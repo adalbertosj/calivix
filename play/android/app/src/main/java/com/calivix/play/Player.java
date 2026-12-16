@@ -123,15 +123,6 @@ public class Player extends Activity {
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
-    private TextView botao(String t) {
-        TextView v = new TextView(this);
-        v.setText(t); v.setTextColor(Color.WHITE); v.setTextSize(16);
-        v.setPadding(dp(14), dp(10), dp(14), dp(10));
-        v.setBackgroundResource(R.drawable.botao);
-        v.setGravity(Gravity.CENTER);
-        v.setFocusable(true);
-        return v;
-    }
 
     private void montarTela() {
         FrameLayout raiz = new FrameLayout(this);
@@ -163,7 +154,7 @@ public class Player extends Activity {
         c.setPadding(dp(16), dp(10), dp(16), dp(12));
         LinearLayout topo = new LinearLayout(this);
         topo.setGravity(Gravity.CENTER_VERTICAL);
-        TextView voltar = botao("←  Voltar");
+        TextView voltar = Icones.pilula(this, R.drawable.ic_voltar, "Voltar");
         voltar.setOnClickListener(v -> finish());
         topo.addView(voltar);
         txtTitulo = new TextView(this);
@@ -171,10 +162,10 @@ public class Player extends Activity {
         txtTitulo.setTypeface(Typeface.DEFAULT_BOLD); txtTitulo.setSingleLine(true);
         txtTitulo.setPadding(dp(14), 0, dp(14), 0);
         topo.addView(txtTitulo, new LinearLayout.LayoutParams(0, -2, 1));
-        btQualidade = botao("Qualidade"); btQualidade.setOnClickListener(v -> menuQualidade());
-        btLegenda = botao("Legendas"); btLegenda.setOnClickListener(v -> menuLegendas());
-        btMoldura = botao("Moldura"); btMoldura.setOnClickListener(v -> alternarMoldura());
-        TextView btMini = botao("Miniatura"); btMini.setOnClickListener(v -> entrarMini()); Miniatura.botao(this, btMini);
+        btQualidade = Icones.pilula(this, R.drawable.ic_ajustes, "Qualidade"); btQualidade.setOnClickListener(v -> menuQualidade());
+        btLegenda = Icones.pilula(this, R.drawable.ic_legenda, "Legendas"); btLegenda.setOnClickListener(v -> menuLegendas());
+        btMoldura = Icones.pilula(this, R.drawable.ic_monitores, "Moldura"); btMoldura.setOnClickListener(v -> alternarMoldura());
+        TextView btMini = Icones.pilula(this, R.drawable.ic_miniatura, "Miniatura"); btMini.setOnClickListener(v -> entrarMini()); Miniatura.botao(this, btMini);
         topo.addView(btQualidade); topo.addView(espaco()); topo.addView(btLegenda); topo.addView(espaco()); topo.addView(btMoldura);
         if (btMini.getVisibility() == View.VISIBLE) { topo.addView(espaco()); topo.addView(btMini); }
         c.addView(topo);
@@ -185,9 +176,9 @@ public class Player extends Activity {
 
         LinearLayout centro = new LinearLayout(this);
         centro.setGravity(Gravity.CENTER);
-        TextView menos = botao("⟲ 10s"); menos.setOnClickListener(v -> pular(-10000));
-        btPlay = botao("Pausar"); btPlay.setMinWidth(dp(120)); btPlay.setOnClickListener(v -> alternar());
-        TextView mais = botao("30s ⟳"); mais.setOnClickListener(v -> pular(30000));
+        TextView menos = Icones.pilula(this, R.drawable.ic_recuar, "10 s"); menos.setOnClickListener(v -> pular(-10000));
+        btPlay = Icones.pilula(this, R.drawable.ic_pausar, "Pausar"); btPlay.setMinWidth(dp(120)); btPlay.setOnClickListener(v -> alternar());
+        TextView mais = Icones.pilula(this, R.drawable.ic_avancar, "30 s"); mais.setOnClickListener(v -> pular(30000));
         centro.addView(menos); centro.addView(espaco()); centro.addView(btPlay); centro.addView(espaco()); centro.addView(mais);
         c.addView(centro);
 
@@ -449,11 +440,12 @@ public class Player extends Activity {
 
     private void atualizarBotoes() {
         if (btPlay == null) return;
-        btPlay.setText(player != null && player.isPlaying() ? "Pausar" : "Tocar");
-        btQualidade.setText(qualidadeAtual == null ? "Qualidade" : (automatica ? "Auto · " : "") + Ajustes.nomeQualidade(qualidadeAtual));
-        btLegenda.setText(legenda < 0 ? "Legendas: não" : "Legendas: " + nomeLegenda(video.legendas.get(legenda)));
+        boolean tocando = player != null && player.isPlaying();
+        Icones.rotular(btPlay, tocando ? R.drawable.ic_pausar : R.drawable.ic_tocar, tocando ? "Pausar" : "Tocar");
+        Icones.rotular(btQualidade, R.drawable.ic_ajustes, qualidadeAtual == null ? "Qualidade" : (automatica ? "Auto · " : "") + Ajustes.nomeQualidade(qualidadeAtual));
+        Icones.rotular(btLegenda, R.drawable.ic_legenda, legenda < 0 ? "Sem legenda" : nomeLegenda(video.legendas.get(legenda)));
         btMoldura.setVisibility(Espelhos.acharMonitor(this) != null ? View.VISIBLE : View.GONE);
-        btMoldura.setText(tela2 != null ? "Moldura: ligada" : "Moldura: desligada");
+        Icones.rotular(btMoldura, R.drawable.ic_monitores, tela2 != null ? "Moldura: ligada" : "Moldura: desligada");
     }
 
     // ---------- legendas ----------

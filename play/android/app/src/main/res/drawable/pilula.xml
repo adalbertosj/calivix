@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pílula escura semitransparente dos botões sobre a imagem (como no app do iPhone e na web); com o foco do
+     controle da box, contorno laranja -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true"><shape><solid android:color="#B3000000" /><corners android:radius="99dp" /></shape></item>
+    <item android:state_focused="true"><shape><solid android:color="#99000000" /><stroke android:width="2dp" android:color="#f59e0b" /><corners android:radius="99dp" /></shape></item>
+    <item><shape><solid android:color="#73000000" /><corners android:radius="99dp" /></shape></item>
+</selector>

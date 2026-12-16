@@ -101,7 +101,7 @@ public class AoVivo extends Activity {
         String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + android.net.Uri.encode(Ajustes.token(this))
                 + "&fonte=" + android.net.Uri.encode("local:" + n) + "&nome=" + android.net.Uri.encode(n));
-        botaoCtl.setText("Controle remoto ✓");
+        Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto ✓");
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
         lp.rightMargin = dp(360); barra.setLayoutParams(lp);
         if (botoes != null) botoes.margemDireita(dp(360));
@@ -112,7 +112,7 @@ public class AoVivo extends Activity {
         raiz.removeView(painel);
         try { painel.destroy(); } catch (Exception ignore) {}
         painel = null;
-        botaoCtl.setText("Controle remoto");
+        Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto");
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
         lp.rightMargin = 0; barra.setLayoutParams(lp);
         if (botoes != null) botoes.margemDireita(0);
@@ -132,16 +132,7 @@ public class AoVivo extends Activity {
         @android.webkit.JavascriptInterface public void teclado(boolean on) { h.post(() -> { if (painel != null) painel.teclado(on); }); }
     }
 
-    private TextView pilula(String t) {
-        TextView v = new TextView(this);
-        v.setText(t);
-        v.setTextColor(Color.WHITE);
-        v.setTextSize(15);
-        v.setPadding(dp(14), dp(8), dp(14), dp(8));
-        v.setBackgroundResource(R.drawable.chip);
-        v.setFocusable(true);
-        return v;
-    }
+    private TextView pilula(int icone, String t) { return Icones.pilula(this, icone, t); }
 
     private void montarTela() {
         raiz = new FrameLayout(this);
@@ -159,7 +150,7 @@ public class AoVivo extends Activity {
         topo.setGravity(Gravity.CENTER_VERTICAL);
         topo.setPadding(dp(12), dp(10), dp(12), dp(24));
         topo.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xcc000000, 0x00000000}));
-        TextView voltar = pilula("‹ Voltar");
+        TextView voltar = pilula(R.drawable.ic_voltar, "Voltar");
         voltar.setOnClickListener(v -> finish());
         topo.addView(voltar);
         titulo = new TextView(this);
@@ -169,27 +160,27 @@ public class AoVivo extends Activity {
         titulo.setPadding(dp(14), 0, dp(14), 0);
         topo.addView(titulo, new LinearLayout.LayoutParams(0, -2, 1));
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
-        botaoSom = pilula(somLigado ? "Som: ligado" : "Som: mudo");
+        botaoSom = pilula(somLigado ? R.drawable.ic_som : R.drawable.ic_sem_som, somLigado ? "Som" : "Sem som");
         botaoSom.setVisibility(View.GONE); // só aparece se a placa tiver som
         botaoSom.setOnClickListener(v -> alternarSom());
         LinearLayout.LayoutParams lpSom = new LinearLayout.LayoutParams(-2, -2);
         lpSom.rightMargin = dp(8);
         topo.addView(botaoSom, lpSom);
-        botaoMon = pilula("Monitores");
+        botaoMon = pilula(R.drawable.ic_monitores, "Monitores");
         botaoMon.setVisibility(View.GONE); // só aparece com monitores ligados na saída HDMI
         botaoMon.setOnClickListener(v -> alternarMonitores());
         LinearLayout.LayoutParams lpMon = new LinearLayout.LayoutParams(-2, -2);
         lpMon.rightMargin = dp(8);
         topo.addView(botaoMon, lpMon);
-        botaoCtl = pilula("Controle remoto");
+        botaoCtl = pilula(R.drawable.ic_controle, "Controle remoto");
         botaoCtl.setOnClickListener(v -> { if (painel == null) abrirControle(); else fecharControle(); });
         LinearLayout.LayoutParams lpCtl = new LinearLayout.LayoutParams(-2, -2);
         lpCtl.rightMargin = dp(8);
         topo.addView(botaoCtl, lpCtl);
-        botaoRes = pilula("Resolução");
+        botaoRes = pilula(R.drawable.ic_ajustes, "Resolução");
         botaoRes.setOnClickListener(v -> menuResolucao());
         topo.addView(botaoRes);
-        TextView botaoMini = pilula("Miniatura");
+        TextView botaoMini = pilula(R.drawable.ic_miniatura, "Miniatura");
         botaoMini.setOnClickListener(v -> Miniatura.entrar(this, 0, 0));
         LinearLayout.LayoutParams lpMini = new LinearLayout.LayoutParams(-2, -2);
         lpMini.leftMargin = dp(8);
@@ -421,7 +412,7 @@ public class AoVivo extends Activity {
                     h.post(() -> { if (uvc != null) { fechar(); avisar("A imagem parou: " + motivo + ".\nVolte e abra o Ao vivo de novo."); } });
                 }
             });
-            botaoRes.setText((automatico ? "Auto · " : "") + nomeModo(modoAtual, intervaloAtual));
+            Icones.rotular(botaoRes, R.drawable.ic_ajustes, (automatico ? "Auto · " : "") + nomeModo(modoAtual, intervaloAtual));
             mostrarBarra();
             ligarSom();
         } catch (Exception e) {
@@ -458,7 +449,7 @@ public class AoVivo extends Activity {
     private void alternarSom() {
         somLigado = !somLigado;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.som", somLigado).apply();
-        botaoSom.setText(somLigado ? "Som: ligado" : "Som: mudo");
+        Icones.rotular(botaoSom, somLigado ? R.drawable.ic_som : R.drawable.ic_sem_som, somLigado ? "Som" : "Sem som");
         if (som != null) som.volume(somLigado ? 1f : 0f);
     }
 
@@ -662,7 +653,7 @@ public class AoVivo extends Activity {
     private void atualizarBotaoMon() {
         if (botaoMon == null) return;
         botaoMon.setVisibility(Espelhos.acharMonitor(this) != null ? View.VISIBLE : View.GONE);
-        botaoMon.setText(monitor != null ? "Monitores: ligados" : "Monitores: desligados");
+        Icones.rotular(botaoMon, R.drawable.ic_monitores, monitor != null ? "Monitores: ligados" : "Monitores: desligados");
     }
 
     private final Runnable renovar = new Runnable() {

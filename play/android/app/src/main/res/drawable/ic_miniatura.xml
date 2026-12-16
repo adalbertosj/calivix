@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone dos botões sobre a imagem, no desenho do app do iPhone (mesmo traço de icones.js da web) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.1" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M5,4h14a2.5,2.5 0 0 1 2.5,2.5v11a2.5,2.5 0 0 1 -2.5,2.5h-14a2.5,2.5 0 0 1 -2.5,-2.5v-11a2.5,2.5 0 0 1 2.5,-2.5z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M13.2,12h4.6a1.2,1.2 0 0 1 1.2,1.2v3.1a1.2,1.2 0 0 1 -1.2,1.2h-4.6a1.2,1.2 0 0 1 -1.2,-1.2v-3.1a1.2,1.2 0 0 1 1.2,-1.2z"/>
+</vector>

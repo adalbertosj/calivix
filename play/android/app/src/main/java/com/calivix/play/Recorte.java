@@ -33,6 +33,7 @@ final class Recorte {
     // 2.0.21: o primeiro corte é decidido logo (4 medidas); depois, só faixas de verdade (mais de 3% de cada lado)
     // aumentam o corte. Antes ele crescia 3 s depois de a imagem aparecer e uma borda fina virava um zoom espontâneo.
     private boolean decidido;
+    boolean decidido() { return decidido; }
     void zerar() { medidas.clear(); mx = my = 0; decidido = false; }
 
     /** Mede um quadro (RGB_565). Chamar algumas vezes por segundo, não em todos. */
