@@ -44,7 +44,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private EGLConfig cfg;
     private EGLSurface pb = EGL14.EGL_NO_SURFACE;
     private int prog, tex, aPos, aTex, uMtx;
-    private SurfaceTexture st;
+    private volatile SurfaceTexture st;
     private Surface entrada;
     private final float[] mtx = new float[16];
     private volatile float aspecto = 16f / 9f;
@@ -97,7 +97,11 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     /** Trava o corte depois da primeira decisão (No Ar ao vivo). */
-    void travarCorte(boolean t) { travar = t; }
+    void travarCorte(boolean t) { travar = t; Recorte r = recorte; if (r != null) r.travar(t); }
+
+    // 2.0.36: os primeiros quadros depois de a imagem começar (ou mudar de tamanho) não decidem o corte: a entrada
+    // ainda pode estar no tamanho antigo e o quadro sai com bordas pretas que não existem na fonte (virava zoom)
+    private volatile long medirDesde;
 
     private void aplicarCorte(float fx, float fy) {
         if (fx == cx && fy == cy) return;
@@ -123,6 +127,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             leitura = ByteBuffer.allocateDirect(w * hh * 4).order(ByteOrder.nativeOrder());
             if (recorte == null) recorte = new Recorte();
             recorte.zerar();
+            recorte.travar(travar);
         }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
         GLES20.glViewport(0, 0, w, hh);
@@ -158,6 +163,9 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
      * deixavam às vezes a tela virtual sem mandar mais quadros (a imagem congelava quando a resolução baixava).
      */
     void tamanhoEntrada(int w, int hh, Runnable depois) {
+        medirDesde = System.currentTimeMillis() + 1500;
+        // já aqui (e não só no fio do Projetor): quem desenha na entrada logo em seguida já pega o tamanho novo
+        if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh);
         h.post(() -> {
             if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh);
             if (depois != null) principal.post(depois);
@@ -226,7 +234,8 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             st.getTransformMatrix(mtx);
             temQuadro = true;
             long agora = System.currentTimeMillis();
-            if (medir && agora - ultimaMedida >= 250 && !(travar && recorte != null && recorte.decidido())) {
+            boolean travado = travar && recorte != null && recorte.decidido();
+            if (medir && agora >= medirDesde && agora - ultimaMedida >= (travado ? 500 : 250)) {
                 ultimaMedida = agora;
                 try { medirQuadro(); } catch (Exception e) { Log.w(TAG, "faixas", e); }
             }

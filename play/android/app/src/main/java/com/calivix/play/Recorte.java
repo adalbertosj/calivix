@@ -36,6 +36,13 @@ final class Recorte {
     boolean decidido() { return decidido; }
     void zerar() { medidas.clear(); mx = my = 0; decidido = false; }
 
+    // 2.0.36: travado (No Ar), o corte não cresce mais, mas DIMINUI se a imagem passar dele em todas as medidas de
+    // 3 s seguidos (dos dois lados, pois as faixas são simétricas). Antes ele ficava travado para sempre: um corte
+    // errado do primeiro segundo (a imagem ainda chegando) virava um zoom até sair do No Ar. Logo do canal ou
+    // legenda ficam num lado só e não mexem no corte.
+    private boolean travado;
+    void travar(boolean t) { travado = t; }
+
     /** Mede um quadro (RGB_565). Chamar algumas vezes por segundo, não em todos. */
     void medir(Bitmap bm) {
         int w = bm.getWidth(), h = bm.getHeight();
@@ -89,6 +96,14 @@ final class Recorte {
             long nx = Long.MAX_VALUE, ny = Long.MAX_VALUE;
             for (long[] m : medidas) { nx = Math.min(nx, m[1]); ny = Math.min(ny, m[2]); }
             mx = (int) nx; my = (int) ny; decidido = true;
+            return;
+        }
+        if (travado) {
+            if (agora - medidas.peekFirst()[0] < 3000) return;
+            long nx = 0, ny = 0;
+            for (long[] m : medidas) { nx = Math.max(nx, m[1]); ny = Math.max(ny, m[2]); }
+            if (nx < mx) mx = (int) nx;
+            if (ny < my) my = (int) ny;
             return;
         }
         // imagem apareceu fora do corte: diminui já
