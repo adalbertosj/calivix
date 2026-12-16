@@ -110,7 +110,7 @@ final class ReceptorAoVivo {
         volatile boolean fechada;
         volatile long quadros; // quadros que chegaram a esta conexão
         // vigia
-        double ultimo = -1; int parado, nunca, ruins, bons; double rttMin = Double.MAX_VALUE;
+        double ultimo = -1; int parado, nunca, ruins, ruinsRede, bons, semSom; double rttMin = Double.MAX_VALUE;
         long inicio = SystemClock.uptimeMillis(), medidoEm;
         Medida ant;
 
@@ -128,7 +128,11 @@ final class ReceptorAoVivo {
             int w = q.getRotatedWidth(), hh = q.getRotatedHeight();
             if (w != imgW || hh != imgH) {
                 imgW = w; imgH = hh;
-                projetor.tamanhoEntrada(w, hh);
+                // 2.0.37: a entrada do Projetor fica sempre com 1080 de altura (1920x1080 numa fonte 16:9), qualquer
+                // que seja o nível: o quadro é esticado nela. Antes ela mudava de tamanho a cada troca de nível
+                // (1080p → 720p) e, por alguns quadros, o desenho saía no tamanho antigo (zoom e imagem deslocada).
+                int ew = Math.max(2, Math.round(1080f * w / Math.max(1, hh)) & ~1);
+                if (ew != entW) { entW = ew; projetor.tamanhoEntrada(ew, 1080); }
                 projetor.video(w, hh, 1f);
                 h.post(() -> { if (!fechado) ouvinte.tamanho(w, hh); });
             }
@@ -157,7 +161,7 @@ final class ReceptorAoVivo {
     private final EglRenderer desenho = new EglRenderer("calivix-noar");
     private Conexao atual, antigo;
     private volatile Conexao mostrando;
-    private volatile int imgW, imgH;
+    private volatile int imgW, imgH, entW;
     private volatile long mostrados;
     private boolean fechado = true, somLigado = true;
     private int tentativas, niveis = 1, nivel;
@@ -203,7 +207,8 @@ final class ReceptorAoVivo {
     void parar() {
         fechado = true;
         limpar();
-        imgW = imgH = 0;
+        if (atrasado != null) { atrasado.parar(); atrasado = null; }
+        imgW = imgH = entW = 0;
     }
 
     void liberar() {
@@ -319,6 +324,7 @@ final class ReceptorAoVivo {
     private void assumir(Conexao c) {
         if (fechado || c.fechada || c != atual || mostrando == c) return;
         mostrando = c;
+        c.inicio = SystemClock.uptimeMillis(); c.ant = null;
         if (antigo != null) { fechar(antigo); antigo = null; }
         aplicarSom();
     }
@@ -344,15 +350,22 @@ final class ReceptorAoVivo {
         boolean atrasar = sincMs > 0 && m != null && m.audio != null;
         // sem espera: o som sai pelo próprio WebRTC; com espera, por um tocador nosso que guarda sincMs de som
         if (som != null) som.setSpeakerMute(!somLigado || atrasar);
-        if (atrasado != null && (!atrasar || atrasado.trilha != m.audio || atrasado.ms != sincMs)) { atrasado.parar(); atrasado = null; }
-        if (atrasar && atrasado == null) atrasado = new SomAtrasado(m.audio, sincMs);
+        // 2.0.37: o tocador com espera continua o mesmo na troca de nível (só passa a ouvir a trilha nova). Antes ele
+        // era refeito a cada troca e começava com a espera inteira em silêncio: o som falhava a cada troca.
+        // Sem conexão na tela (troca "dura"), ele espera a próxima em vez de parar.
+        if (atrasado != null && (atrasado.ms != sincMs || !atrasado.vivo())) { atrasado.parar(); atrasado = null; }
+        if (atrasar) {
+            if (atrasado == null) atrasado = new SomAtrasado(m.audio, sincMs);
+            else atrasado.trocar(m.audio);
+        } else if (atrasado != null && sincMs <= 0) { atrasado.parar(); atrasado = null; }
         if (atrasado != null) atrasado.volume(somLigado ? 1f : 0f);
     }
 
     /** Toca o som da conexão com uma espera fixa (o som da box chegava antes da imagem; o usuário mediu 0,7 s). */
     private static final class SomAtrasado implements AudioTrackSink {
-        final AudioTrack trilha;
+        private AudioTrack trilha;
         final int ms;
+        volatile long ultimoDado = SystemClock.uptimeMillis();
         private final ArrayBlockingQueue<byte[]> fila = new ArrayBlockingQueue<>(400);
         private volatile boolean ligado = true;
         private volatile float vol = 1f;
@@ -360,22 +373,38 @@ final class ReceptorAoVivo {
         private final Thread fio;
 
         SomAtrasado(AudioTrack t, int ms) {
-            trilha = t; this.ms = ms;
-            t.addSink(this);
+            this.ms = ms;
+            trocar(t);
             fio = new Thread(this::tocar, "calivix-som");
             fio.start();
         }
+
+        /** Passa a tocar outra trilha (a conexão nova da troca de nível), sem refazer a espera. */
+        void trocar(AudioTrack t) {
+            if (t == trilha) return;
+            if (trilha != null) try { trilha.removeSink(this); } catch (Throwable ignore) {}
+            trilha = t;
+            ultimoDado = SystemClock.uptimeMillis();
+            if (t != null) try { t.addSink(this); } catch (Throwable e) { Log.w(TAG, "som: trilha", e); }
+        }
+
+        /** Refaz a ligação com a trilha atual (o som parou de chegar a este tocador). */
+        void religar() { AudioTrack t = trilha; trilha = null; trocar(t); }
+
+        boolean vivo() { return ligado && fio.isAlive(); }
 
         void volume(float v) { vol = v; }
 
         void parar() {
             ligado = false;
-            try { trilha.removeSink(this); } catch (Throwable ignore) {}
+            if (trilha != null) try { trilha.removeSink(this); } catch (Throwable ignore) {}
+            trilha = null;
             fio.interrupt();
         }
 
         @Override public void onData(ByteBuffer dados, int bits, int taxa, int canais, int quadros, long ts) {
             if (!ligado || bits != 16) return;
+            ultimoDado = SystemClock.uptimeMillis();
             this.taxa = taxa; this.canais = canais;
             byte[] b = new byte[quadros * canais * 2];
             dados.get(b, 0, Math.min(b.length, dados.remaining()));
@@ -400,6 +429,7 @@ final class ReceptorAoVivo {
                 int limite = (int) ((long) (ms + 600) * t / 1000 / Math.max(1, primeiro.length / (ch * 2))); // pedaços na fila além da espera
                 byte[] b = primeiro;
                 while (ligado) {
+                    if (taxa != t || canais != ch) break; // outro formato na trilha nova: o fio recomeça (vivo() = falso)
                     sai.setVolume(vol);
                     sai.write(b, 0, b.length);
                     // a fila não cresce sem parar (o relógio da placa e o da box nunca são idênticos)
@@ -553,10 +583,15 @@ final class ReceptorAoVivo {
             return;
         }
         if (antigo != null) return;
+        if (mostrando != c) { c.ant = m; return; }
         if (m.rtt != null) c.rttMin = Math.min(c.rttMin, m.rtt);
         long agora = SystemClock.uptimeMillis();
         Medida a = c.ant;
-        if (a != null && agora - c.inicio > 4000) {
+        if (vigiarSom(c, m, a, agora)) return;
+        // 2.0.37: julga a conexão só a partir de 3 s depois de a imagem dela aparecer (o decodificador e o degrau do
+        // servidor ainda estão aquecendo). Antes a box descia do nível 0 ao 3 em 35 s logo ao abrir, e cada troca
+        // fazia o som falhar e a imagem mudar.
+        if (a != null && a.em - c.inicio >= 3000) {
             double dr = m.recebidos - a.recebidos, dp = Math.max(0, m.perdidos - a.perdidos);
             double perda = dr + dp > 0 ? dp / (dr + dp) : 0;
             boolean filaCheia = m.rtt != null && m.rtt > Math.max(0.35, c.rttMin * 3 + 0.1);
@@ -583,10 +618,40 @@ final class ReceptorAoVivo {
                     "somFalho", m.somTotal > a.somTotal ? (m.somFalho - a.somFalho) / (m.somTotal - a.somTotal) : null, "motivo", mot.toString()));
             }
             c.bons = folgado ? c.bons + 1 : 0;
-            if (c.ruins >= 2 && nivel < niveis - 1) { c.ant = null; trocar(nivel + 1, filaCheia || perda > 0.03); return; }
+            // rede (fila, perda): 2 medidas ruins seguidas; só o decodificador sem fôlego: 3 (4,5 s)
+            boolean rede = filaCheia || perda > 0.03;
+            c.ruinsRede = rede ? c.ruinsRede + 1 : 0;
+            if ((c.ruinsRede >= 2 || c.ruins >= 3) && nivel < niveis - 1) { c.ant = null; trocar(nivel + 1, rede); return; }
             if (nivel > 0 && agora > bloqueioSubir && c.bons * 1500L >= esperaSubir) { c.ant = null; trocar(nivel - 1, false); return; }
         }
         c.ant = m;
+    }
+
+    /**
+     * 2.0.37: vigia do som. Se o som chega à conexão mas não ao tocador com espera, refaz a ligação (e o tocador, se o
+     * fio dele morreu); se não chega nem à conexão por 6 s com a imagem andando, abre uma conexão nova por baixo, no
+     * mesmo nível. Antes o som podia sumir de vez e só voltava saindo do No Ar.
+     */
+    private long somRefeitoEm;
+    private boolean vigiarSom(Conexao c, Medida m, Medida a, long agora) {
+        if (a == null || c.audio == null || !somLigado) return false;
+        boolean chegando = m.somTotal > a.somTotal;
+        SomAtrasado s = atrasado;
+        if (sincMs > 0 && chegando && (s == null || !s.vivo() || agora - s.ultimoDado > 3000)) {
+            enviarMedidas(j("rtt", m.rtt, "motivo", "som parado no tocador · nativo"));
+            if (s != null && s.vivo()) s.religar();
+            else { if (s != null) s.parar(); atrasado = null; aplicarSom(); }
+            return false;
+        }
+        if (chegando || m.somTotal <= 0) { c.semSom = 0; return false; }
+        if (++c.semSom >= 4 && agora - somRefeitoEm > 30000 && antigo == null) {
+            somRefeitoEm = agora;
+            c.semSom = 0;
+            enviarMedidas(j("rtt", m.rtt, "motivo", "som parou na rede · nativo"));
+            ligar(true);
+            return true;
+        }
+        return false;
     }
 
     private static JSONObject j(Object... kv) {
