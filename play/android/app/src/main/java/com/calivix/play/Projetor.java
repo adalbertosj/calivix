@@ -57,6 +57,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private Recorte recorte;
     private int fbo, fboTex, fboW, fboH;
     private long ultimaMedida;
+    final Ritmo ritmo = new Ritmo();
     private ByteBuffer leitura;
     private FloatBuffer cheio;
     private boolean temQuadro;
@@ -228,6 +229,8 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     public void onFrameAvailable(SurfaceTexture s) {
         h.post(() -> {
             if (st == null) return;
+            long t0 = System.nanoTime();
+            ritmo.quadro();
             EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
             st.updateTexImage();
             ultimoQuadro = android.os.SystemClock.uptimeMillis();
@@ -240,6 +243,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
                 try { medirQuadro(); } catch (Exception e) { Log.w(TAG, "faixas", e); }
             }
             redesenhar();
+            ritmo.duracao(System.nanoTime() - t0);
         });
     }
 

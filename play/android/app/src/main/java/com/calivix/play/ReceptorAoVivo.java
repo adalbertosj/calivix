@@ -125,6 +125,7 @@ final class ReceptorAoVivo {
                 return;
             }
             mostrados++;
+            chegada.quadro();
             int w = q.getRotatedWidth(), hh = q.getRotatedHeight();
             if (w != imgW || hh != imgH) {
                 imgW = w; imgH = hh;
@@ -163,6 +164,7 @@ final class ReceptorAoVivo {
     private volatile Conexao mostrando;
     private volatile int imgW, imgH, entW;
     private volatile long mostrados;
+    private final Ritmo chegada = new Ritmo();
     private boolean fechado = true, somLigado = true;
     private int tentativas, niveis = 1, nivel;
     private double fpsAlvo = 30;
@@ -605,13 +607,16 @@ final class ReceptorAoVivo {
             boolean ruim = filaCheia || perda > 0.03 || semFolego;
             boolean folgado = (m.rtt == null || m.rtt < Math.max(0.15, c.rttMin * 1.6)) && perda < 0.005;
             c.ruins = ruim ? c.ruins + 1 : 0;
-            if (agora - c.medidoEm > 30000 || (c.ruins == 1 && agora - c.medidoEm > 5000)) {
+            if (agora - c.medidoEm > 15000 || (c.ruins == 1 && agora - c.medidoEm > 5000)) {
                 c.medidoEm = agora;
+                // ritmo (2.0.38): c = quadros que saem do decodificador, t = quadros desenhados nas telas
+                // ("tropeços/maior intervalo ms:média/maior ms para desenhar")
                 StringBuilder mot = new StringBuilder();
                 if (filaCheia) mot.append("fila");
                 if (perda > 0.03) mot.append(mot.length() > 0 ? "+" : "").append("perda");
                 if (semFolego) mot.append(mot.length() > 0 ? "+" : "").append("decodificar");
                 mot.append(mot.length() > 0 ? " · " : "").append("nativo");
+                mot.insert(0, "c" + chegada.ler() + " t" + projetor.ritmo.ler() + " · ");
                 enviarMedidas(j("largura", m.largura, "altura", m.altura, "fps", m.fps, "fpsAlvo", fpsAlvo, "rtt", m.rtt,
                     "rttMin", c.rttMin == Double.MAX_VALUE ? null : c.rttMin, "perda", perda, "msQuadro", msQuadro, "pulados", dPul,
                     "congel", m.congel - a.congel, "congelMs", (m.congelS - a.congelS) * 1000, "mostrados", fpsTela,
