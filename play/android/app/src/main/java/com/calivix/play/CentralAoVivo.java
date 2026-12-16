@@ -238,6 +238,7 @@ public class CentralAoVivo extends Activity {
             ultimaAr = j;
             String a = j.toString();
             if (!a.equals(assinaturaAr)) { assinaturaAr = a; mostrarAr(j); }
+            else for (String id : vistasQuadro.keySet()) baixarQuadro(id);
             h.postDelayed(atualizarAr, 5000);
         }, (msg, st) -> {
             if (!AR.equals(sub) || !visivel) return;
@@ -268,7 +269,10 @@ public class CentralAoVivo extends Activity {
             TextView t = texto("Nenhuma placa na sua lista.", 17, Color.WHITE); t.setPadding(0, dp(10), 0, dp(4)); corpo.addView(t);
             TextView d = texto("Use Adicionar placa para escolher entre as placas ligadas no Umbrel.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
         }
-        for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) cartaoAr(j, fs.optJSONObject(i));
+        // 2.0.35: cartões com a miniatura do que está passando em cada placa, como no app do iPhone
+        comecarGrade();
+        for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naGrade(cartaoAr(j, fs.optJSONObject(i)));
+        fecharGrade();
         if (fora > 0) {
             TextView ad = botao("＋  Adicionar placa  (" + fora + ")", naLista == 0);
             ad.setTag("adicionar");
@@ -345,43 +349,196 @@ public class CentralAoVivo extends Activity {
         if (focadoTag != null) { View v = listaAd.findViewWithTag(focadoTag); if (v != null && v.isFocusable()) v.requestFocus(); }
     }
 
-    private void cartaoAr(JSONObject j, JSONObject f) {
-        {
-            String id = f.optString("id");
-            boolean presa = f.optBoolean("ocupada");
-            JSONObject aj = f.optJSONObject("ajustes");
-            JSONObject modo = f.optJSONObject("modo");
-            StringBuilder d = new StringBuilder();
-            if (modo != null) d.append(modo.optInt("saidaAltura")).append("p · ").append(Math.round(modo.optDouble("fps"))).append(" fps · ");
-            if (aj != null) d.append(nomeQualidade(j, aj.optString("qualidade"))).append(" · ");
-            d.append(f.optBoolean("temSom") ? (aj != null && aj.optBoolean("som", true) ? "com som" : "som desligado") : "sem som");
-            int n = f.optInt("assistindo");
-            if (n > 0) d.append(" · ").append(n).append(n == 1 ? " assistindo" : " assistindo");
-            LinearLayout c = cartao(f.optString("nome"), presa ? "Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera." : d.toString(), n > 0);
-            if (presa) c.setAlpha(0.7f);
-            LinearLayout l = linhaBotoes(c);
-            if (!presa) {
-                TextView ver = botao("Assistir", true);
-                ver.setTag("ver:" + id);
-                ver.setOnClickListener(v -> startActivity(new Intent(this, NoAr.class).putExtra("fonte", id).putExtra("nome", f.optString("nome")).putExtra("json", f.toString())));
-                adicionar(l, ver);
-            }
-            TextView ren = botao("Renomear", false);
-            ren.setTag("nome:" + id);
-            ren.setOnClickListener(v -> renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", novo -> {
-                try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
-            }));
-            adicionar(l, ren);
-            TextView tirar = botao("Tirar da lista", false);
-            tirar.setTag("tirar:" + id);
-            tirar.setOnClickListener(v -> { java.util.Set<String> m = escolhidas(); m.remove(id); guardarEscolhidas(m); assinaturaAr = ""; mostrarAr(j); });
-            if (presa) { adicionar(l, tirar); return; }
-            TextView q = botao("Qualidade", false);
-            q.setTag("qual:" + id);
-            q.setOnClickListener(v -> qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); }));
-            adicionar(l, q);
-            adicionar(l, tirar);
+    // ---------- cartões das placas (No Ar) ----------
+    // A miniatura de cada placa é um quadro da imagem dela (GET /api/aovivo/<id>/quadro.jpg), renovado a cada minuto;
+    // fica guardada entre uma montagem e outra da lista, para a imagem não piscar.
+    private static final java.util.Map<String, android.graphics.Bitmap> QUADROS = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> QUADRO_EM = new java.util.HashMap<>();
+    private final java.util.Map<String, android.widget.ImageView> vistasQuadro = new java.util.HashMap<>();
+    private LinearLayout grade, linhaGrade;
+    private int colunas, coluna;
+
+    /** Caixa na proporção 16:9 (a largura vem da coluna da grade). */
+    private static final class Caixa169 extends android.widget.FrameLayout {
+        Caixa169(Context c) { super(c); }
+        @Override protected void onMeasure(int w, int hh) {
+            int largura = MeasureSpec.getSize(w);
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(largura * 9 / 16, MeasureSpec.EXACTLY));
         }
+    }
+
+    private void comecarGrade() {
+        int largura = getResources().getDisplayMetrics().widthPixels - dp(32);
+        colunas = Math.max(1, largura / dp(300));
+        grade = new LinearLayout(this);
+        grade.setOrientation(LinearLayout.VERTICAL);
+        corpo.addView(grade, new LinearLayout.LayoutParams(-1, -2));
+        linhaGrade = null; coluna = 0;
+        vistasQuadro.clear();
+    }
+
+    private void naGrade(View v) {
+        if (linhaGrade == null || coluna == colunas) {
+            linhaGrade = new LinearLayout(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(18);
+            grade.addView(linhaGrade, lp);
+            coluna = 0;
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        if (coluna > 0) lp.leftMargin = dp(14);
+        linhaGrade.addView(v, lp);
+        coluna++;
+    }
+
+    /** Completa a última linha com espaços vazios: os cartões ficam todos da mesma largura. */
+    private void fecharGrade() { while (linhaGrade != null && coluna < colunas) naGrade(new View(this)); }
+
+    private TextView selo(String t, int fundo) {
+        TextView v = texto(t, 11, Color.WHITE);
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setPadding(dp(7), dp(3), dp(7), dp(3));
+        v.setBackgroundResource(fundo);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        return v;
+    }
+
+    private View cartaoAr(JSONObject j, JSONObject f) {
+        String id = f.optString("id"), nome = f.optString("nome");
+        boolean presa = f.optBoolean("ocupada");
+        JSONObject aj = f.optJSONObject("ajustes");
+        JSONObject modo = f.optJSONObject("modo");
+        StringBuilder d = new StringBuilder();
+        if (modo != null) d.append(modo.optInt("saidaAltura")).append("p · ").append(Math.round(modo.optDouble("fps"))).append(" fps · ");
+        if (aj != null) d.append(nomeQualidade(j, aj.optString("qualidade"))).append(" · ");
+        d.append(f.optBoolean("temSom") ? (aj != null && aj.optBoolean("som", true) ? "com som" : "som desligado") : "sem som");
+        int n = f.optInt("assistindo");
+
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setFocusable(true);
+        c.setClickable(true);
+        c.setTag("ver:" + id);
+
+        // a imagem: miniatura, selos, botão de tocar e o "…"
+        Caixa169 img = new Caixa169(this);
+        android.graphics.drawable.GradientDrawable fundo = new android.graphics.drawable.GradientDrawable();
+        fundo.setColor(0xff141a33);
+        fundo.setCornerRadius(dp(12));
+        img.setBackground(fundo);
+        img.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        img.setClipToOutline(true);
+        img.setDuplicateParentStateEnabled(true);
+        img.setForeground(getDrawable(R.drawable.moldura_foco));
+        android.widget.ImageView sinal = new android.widget.ImageView(this);
+        sinal.setImageResource(R.drawable.ic_sinal);
+        img.addView(sinal, new android.widget.FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+        android.widget.ImageView quadro = new android.widget.ImageView(this);
+        quadro.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        android.graphics.Bitmap b = QUADROS.get(id);
+        if (b != null) quadro.setImageBitmap(b);
+        img.addView(quadro, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        vistasQuadro.put(id, quadro);
+
+        LinearLayout selos = new LinearLayout(this);
+        selos.setPadding(dp(8), dp(8), dp(8), dp(8));
+        selos.addView(selo(presa ? "EM USO" : "AO VIVO", presa ? R.drawable.selo_escuro : R.drawable.selo));
+        if (n > 0) {
+            TextView olho = selo(String.valueOf(n), R.drawable.selo_escuro);
+            android.graphics.drawable.Drawable o = getDrawable(R.drawable.ic_olho);
+            if (o != null) { o.setBounds(0, 0, dp(13), dp(13)); olho.setCompoundDrawables(o, null, null, null); olho.setCompoundDrawablePadding(dp(4)); }
+            LinearLayout.LayoutParams lo = new LinearLayout.LayoutParams(-2, -2);
+            lo.leftMargin = dp(6);
+            selos.addView(olho, lo);
+        }
+        img.addView(selos, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        if (!presa) {
+            android.widget.ImageView tocar = new android.widget.ImageView(this);
+            tocar.setImageResource(R.drawable.ic_tocar);
+            tocar.setBackgroundResource(R.drawable.circulo_tocar);
+            tocar.setPadding(dp(15), dp(15), dp(13), dp(15));
+            img.addView(tocar, new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
+        }
+        TextView mais = texto("•••", 13, Color.WHITE);
+        mais.setTypeface(Typeface.DEFAULT_BOLD);
+        mais.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable capsula = new android.graphics.drawable.GradientDrawable();
+        capsula.setColor(0x8c000000);
+        capsula.setCornerRadius(dp(15));
+        mais.setBackground(capsula);
+        android.widget.FrameLayout.LayoutParams lm = new android.widget.FrameLayout.LayoutParams(dp(40), dp(30), Gravity.TOP | Gravity.END);
+        lm.setMargins(0, dp(6), dp(6), 0);
+        img.addView(mais, lm);
+        mais.setOnClickListener(v -> menuPlaca(j, f, mais));
+        c.addView(img, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView t = texto(nome, 16, Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(dp(2), dp(8), dp(2), 0);
+        c.addView(t);
+        TextView ds = texto(presa ? "Aberta por outro app do Umbrel. Fica livre quando ele soltar a câmera." : d.toString(), 13, 0xff94a3b8);
+        ds.setMaxLines(2);
+        ds.setPadding(dp(2), dp(2), dp(2), 0);
+        c.addView(ds);
+
+        if (presa) c.setAlpha(0.6f);
+        // tocar (ou OK no controle) assiste; segurar (ou a tecla de menu) abre o "…"
+        c.setOnClickListener(v -> {
+            if (presa) { menuPlaca(j, f, mais); return; }
+            startActivity(new Intent(this, NoAr.class).putExtra("fonte", id).putExtra("nome", nome).putExtra("json", f.toString()));
+        });
+        c.setOnLongClickListener(v -> { menuPlaca(j, f, mais); return true; });
+        c.setOnKeyListener((v, k, e) -> {
+            if (k == android.view.KeyEvent.KEYCODE_MENU && e.getAction() == android.view.KeyEvent.ACTION_UP) { menuPlaca(j, f, mais); return true; }
+            return false;
+        });
+        baixarQuadro(id);
+        return c;
+    }
+
+    /** O "…" de uma placa: Renomear, Qualidade e Tirar da lista. */
+    private void menuPlaca(JSONObject j, JSONObject f, View ancora) {
+        String id = f.optString("id");
+        boolean presa = f.optBoolean("ocupada");
+        android.widget.PopupMenu m = new android.widget.PopupMenu(this, ancora);
+        m.getMenu().add(0, 1, 0, "Renomear");
+        if (!presa) m.getMenu().add(0, 2, 1, "Qualidade");
+        m.getMenu().add(0, 3, 2, "Tirar da lista");
+        m.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 1) renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", novo -> {
+                try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
+            });
+            else if (it.getItemId() == 2) qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); });
+            else { java.util.Set<String> s = escolhidas(); s.remove(id); guardarEscolhidas(s); assinaturaAr = ""; mostrarAr(j); }
+            return true;
+        });
+        m.show();
+    }
+
+    /** Baixa o quadro novo de uma placa (no máximo um por minuto); a imagem anterior fica até ele chegar. */
+    private void baixarQuadro(String id) {
+        Long em = QUADRO_EM.get(id);
+        long agora = System.currentTimeMillis();
+        if (em != null && agora - em < 60000) return;
+        QUADRO_EM.put(id, agora);
+        final String url = Api.url(this, "/api/aovivo/" + android.net.Uri.encode(id) + "/quadro.jpg");
+        Api.FILA.execute(() -> {
+            android.graphics.Bitmap bmp = null;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(15000);
+                if (c.getResponseCode() == 200) try (java.io.InputStream in = c.getInputStream()) { bmp = android.graphics.BitmapFactory.decodeStream(in); }
+            } catch (Exception ignore) {}
+            if (bmp == null) { h.post(() -> QUADRO_EM.remove(id)); return; } // tenta de novo na próxima volta
+            final android.graphics.Bitmap fim = bmp;
+            h.post(() -> {
+                QUADROS.put(id, fim);
+                android.widget.ImageView v = vistasQuadro.get(id);
+                if (v != null) v.setImageBitmap(fim);
+            });
+        });
     }
 
     private void falhou(String m, int st) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }

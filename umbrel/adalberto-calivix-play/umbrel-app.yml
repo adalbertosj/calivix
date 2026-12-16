@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.34"
+version: "2.0.35"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar na box do carro com WebRTC nativo: a imagem vai direto do decodificador para a tela do carro e os monitores HDMI (mais quadros por segundo, menos engasgos). Botões da box com ícones, no desenho do app do iPhone.
+  Box do carro: corrigido o No Ar, que fechava o app ao tocar em Assistir na 2.0.34. As placas do No Ar agora aparecem em cartões com a miniatura do que está passando, como no app do iPhone.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
