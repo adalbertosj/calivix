@@ -53,15 +53,45 @@ if [ -s "$som" ] && command -v amixer >/dev/null 2>&1; then
   done
 fi
 antes=$(cksum < "$arq")
+# placa travada (2.0.39): a placa USB às vezes para de entregar quadros (o ffmpeg abre e fica esperando) e depois
+# responde "Resource busy" para sempre, derrubando a transmissão em todos os aparelhos até alguém tirar o cabo.
+# Se em 20 s nenhum quadro sair, ou se ela responder ocupada, reinicia a placa pela USB (no máximo a cada 2 min).
+dev=$(sed -n 's/.*-f v4l2 .*-i \\(\\/dev\\/video[0-9]*\\).*/\\1/p' "$arq")
+prog="/config/vagas/$1.prog"; log="/config/vagas/$1.log"
+rm -f "$prog"
+reiniciar() {
+  [ -n "$dev" ] || return 0
+  v=$(basename "$dev"); marca="/config/vagas/$v.reinicio"; agora=$(date +%s)
+  [ -e "$marca" ] && [ $((agora - $(stat -c %Y "$marca"))) -lt 120 ] && return 0
+  u=$(readlink -f "/sys/class/video4linux/$v/device/..")
+  [ -n "$u" ] && [ -w "$u/authorized" ] || return 0
+  touch "$marca"
+  echo "Calivix: a placa $dev parou de entregar imagem; reiniciando pela USB" >&2
+  echo 0 > "$u/authorized"; sleep 2; echo 1 > "$u/authorized"; sleep 3
+}
+cmd=$(cat "$arq")
+[ -n "$dev" ] && cmd=$(printf '%s' "$cmd" | sed "s|^ffmpeg |ffmpeg -progress $prog -stats_period 2 |")
 # exec: o processo em segundo plano vira o próprio ffmpeg (assim "kill $pid" para o ffmpeg, não só o shell)
-eval "exec $(cat "$arq") \\"$2\\"" &
+eval "exec $cmd \\"$2\\"" 2>"$log" &
 pid=$!
-trap 'kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; exit 0' TERM INT
+parar() { kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; cat "$log" >&2; }
+trap 'parar; exit 0' TERM INT
+# a cada 10 s confere a contagem de quadros; parada por 20 s (ou nenhum quadro em 20 s) = placa travada
+t=0; ult=-1; parado=0
 while kill -0 $pid 2>/dev/null; do
-  sleep 1
-  [ "$(cksum < "$arq" 2>/dev/null)" = "$antes" ] || { kill $pid 2>/dev/null; sleep 1; kill -9 $pid 2>/dev/null; exit 0; }
+  sleep 1; t=$((t + 1))
+  [ "$(cksum < "$arq" 2>/dev/null)" = "$antes" ] || { parar; exit 0; }
+  if [ -n "$dev" ] && [ $((t % 10)) = 0 ]; then
+    q=$(tail -c 600 "$prog" 2>/dev/null | sed -n 's/^frame=\\([0-9]*\\)$/\\1/p' | tail -n 1); q=\${q:-0}
+    if [ "$q" = "$ult" ] || [ "$q" = 0 ]; then parado=$((parado + 10)); else parado=0; fi
+    ult=$q
+    [ $parado -ge 20 ] && { parar; reiniciar; exit 1; }
+  fi
 done
-wait $pid
+wait $pid; r=$?
+cat "$log" >&2
+grep -qi 'resource busy' "$log" && reiniciar
+exit $r
 `;
 const SCRIPT_DEGRAU = `#!/bin/sh
 # Gerado pelo Calivix: versão mais leve (degrau $2) da placa da vaga $1, feita a partir da imagem da vaga.

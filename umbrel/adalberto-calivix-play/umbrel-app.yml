@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.38"
+version: "2.0.39"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Box do carro: o No Ar passa a medir o próprio ritmo de imagem (saída do decodificador e desenho nas telas) e envia ao servidor, para encontrar o que ainda tira a fluidez em 1080p.
+  Ao vivo: quando a placa de captura trava (para de mandar imagem ou fica "ocupada"), o servidor a reinicia sozinho pela USB e a transmissão volta em todos os aparelhos, sem precisar tirar o cabo.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
