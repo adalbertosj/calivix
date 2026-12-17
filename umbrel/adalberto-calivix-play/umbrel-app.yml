@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.39"
+version: "2.0.40"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Ao vivo: quando a placa de captura trava (para de mandar imagem ou fica "ocupada"), o servidor a reinicia sozinho pela USB e a transmissão volta em todos os aparelhos, sem precisar tirar o cabo.
+  Box do carro: quando o Tailscale da box estiver desligado, o Calivix manda ligá-lo e tenta de novo sozinho, em vez de ficar em "sem conexão". O Calivix Carro 1.9.7 deixa o Tailscale como VPN sempre ativa da box, para ele voltar sozinho a cada partida.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

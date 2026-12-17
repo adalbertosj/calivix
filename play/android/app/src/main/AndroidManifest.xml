@@ -16,6 +16,7 @@
 
     <queries>
         <package android:name="com.calivix.carro" />
+        <package android:name="com.tailscale.ipn" />
     </queries>
 
     <application

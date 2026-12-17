@@ -63,8 +63,21 @@ public class Inicio extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        aberto = true;
+        Tailscale.religar(this);
         if (lista != null) carregar();
     }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        aberto = false;
+        if (lista != null) lista.removeCallbacks(tentarDeNovo);
+    }
+
+    // 2.0.40: sem conexão (Tailscale religando, rede do chip voltando), tenta de novo sozinho a cada 4 s
+    private boolean aberto;
+    private final Runnable tentarDeNovo = () -> { if (aberto && cat == null) carregar(); };
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -273,7 +286,10 @@ public class Inicio extends Activity {
             Atualizador.conferir(this);
         }, (m, st) -> {
             if (st == 401) { Ajustes.sair(this); telaEntrar("Entre de novo com a senha."); return; }
-            if (cat == null) vazio.setText(m + "\n\nConfira se o aparelho está na Tailnet (ou na rede de casa) e tente de novo.");
+            if (cat == null) {
+                vazio.setText(m + "\n\nTentando de novo sozinho. Se não voltar, confira se o Tailscale está ligado (ou se o aparelho está na rede de casa).");
+                if (st == 0 && lista != null) { lista.removeCallbacks(tentarDeNovo); lista.postDelayed(tentarDeNovo, 4000); }
+            }
         });
     }
 

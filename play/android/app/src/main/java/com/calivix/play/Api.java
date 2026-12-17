@@ -70,13 +70,16 @@ final class Api {
 
     static void pedir(Context c, String metodo, String caminho, JSONObject corpo, Resposta<JSONObject> ok, Falha falha) {
         final String base = base(c), tok = Ajustes.token(c);
+        final Context app = c.getApplicationContext();
         FILA.execute(() -> {
             try {
                 JSONObject r = chamar(base, tok, metodo, caminho, corpo);
                 if (ok != null) MAIN.post(() -> ok.ok(r));
             } catch (Exception e) {
                 int st = e instanceof ErroApi ? ((ErroApi) e).status : 0;
-                String msg = e instanceof ErroApi ? e.getMessage() : "Sem conexão com o servidor do Calivix";
+                String msg = e instanceof ErroApi ? e.getMessage()
+                        : Tailscale.religar(app) ? "O Tailscale estava desligado. Ligando e tentando de novo…"
+                        : "Sem conexão com o servidor do Calivix";
                 if (falha != null) MAIN.post(() -> falha.erro(msg, st));
             }
         });

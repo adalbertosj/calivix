@@ -118,6 +118,34 @@ public class Depuracao extends BroadcastReceiver {
         } catch (Exception e) {
             Log.w(TAG, "não liguei a depuração por Wi-Fi", e);
         }
+        tailscale(c);
+    }
+
+    /**
+     * 1.9.7: o Tailscale (o caminho até o servidor do Calivix fora de casa) desligava sozinho e não voltava. Ele passa
+     * a ser a "VPN sempre ativa" da box (o Android o religa a cada partida; sem bloquear a internet quando ele cai,
+     * só se nenhuma outra VPN já tiver esse lugar) e, se estiver desligado agora, recebe o pedido para conectar.
+     */
+    static final String TAILSCALE = "com.tailscale.ipn";
+    static void tailscale(Context c) {
+        try { c.getPackageManager().getPackageInfo(TAILSCALE, 0); } catch (Exception e) { return; }
+        try {
+            String atual = Settings.Secure.getString(c.getContentResolver(), "always_on_vpn_app");
+            if (atual == null || atual.isEmpty()) {
+                Settings.Secure.putString(c.getContentResolver(), "always_on_vpn_app", TAILSCALE);
+                Settings.Secure.putInt(c.getContentResolver(), "always_on_vpn_lockdown", 0);
+                anotar(c, "Tailscale virou a VPN sempre ativa da box");
+            }
+        } catch (Exception e) { Log.w(TAG, "não deixei o Tailscale como VPN sempre ativa", e); }
+        try {
+            android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) return;
+            }
+            c.sendBroadcast(new Intent("com.tailscale.ipn.CONNECT_VPN").setClassName(TAILSCALE, TAILSCALE + ".IPNReceiver"));
+            anotar(c, "Tailscale desligado: pedi para conectar");
+        } catch (Exception e) { Log.w(TAG, "não pedi ao Tailscale para conectar", e); }
     }
 
     /** Roda de novo quando houver rede (o Wi-Fi do carro costuma conectar depois da partida). */
