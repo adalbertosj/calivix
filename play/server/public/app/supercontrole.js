@@ -44,7 +44,20 @@ const SuperControle = (() => {
     'GUIDE', 'INFO', 'EXIT', 'INPUT', 'PLAY_PAUSE', 'STOP', 'REWIND', 'FORWARD', 'PREV', 'NEXT', 'SEARCH', 'ASSIST', 'CAPTIONS',
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => 'NUM_' + n), 'RED', 'GREEN', 'YELLOW', 'BLUE', 'DEL', 'ENTER'];
   const ordenar = (l) => [...l].sort((a, b) => (ORDEM.indexOf(a) + 1 || 99) - (ORDEM.indexOf(b) + 1 || 99));
-  const teclasDe = (a, todas) => ordenar(a?.ir ? TECLAS_IR : (todas || []).filter((t) => NOMES[t]));
+  // infravermelho: as teclas de sempre e as que o usuário criou e ensinou (2.0.42)
+  const teclasDe = (a, todas) => ordenar(a?.ir ? [...new Set([...TECLAS_IR, ...(a.aprendidas || [])])] : (todas || []).filter((t) => NOMES[t]));
+  // 2.0.42: figura por cima do botão (logo do canal…), guardada no servidor
+  const urlFigura = (id) => '/api/controle/figuras/' + id;
+  const figuraHtml = (id) => (id ? `<img class="supFig" src="${urlFigura(id)}" alt="" draggable="false">` : '');
+  // nome de tecla nova para o infravermelho ("Netflix" → NETFLIX)
+  const teclaDoNome = (t) => { const s = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return (/^[A-Z]/.test(s) ? s : s ? 'T_' + s : '').slice(0, 20); };
+  // envia a imagem escolhida; o servidor reduz e devolve o id
+  async function enviarFigura(arquivo) {
+    const r = await fetch('/api/controle/figuras', { method: 'POST', body: arquivo, headers: { 'content-type': arquivo.type || 'application/octet-stream' }, credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || 'Não deu para enviar a imagem');
+    return j.figura;
+  }
   const comandosDe = (b) => (b.comandos?.length ? b.comandos : [{ aparelho: b.aparelho, tecla: b.tecla, espera: 0 }]);
   const nomeTecla = (t) => NOMES[t] || t;
   const temArea = (i) => i.tipo === 'botao' || i.tipo === 'trackpad'; // ocupa a grade (a etiqueta fica solta por cima)
@@ -104,24 +117,31 @@ const SuperControle = (() => {
     const a = ctx.aparelho(b.aparelho), falta = probs.includes('falta');
     const cor = b.cor && b.cor !== 'destaque' ? `--c:${b.cor};` : '';
     const texto = b.icone || b.rotulo || nomeTecla(b.tecla);
+    const fig = b.figura ? figuraHtml(b.figura) : '';
     const dica = cmds.length > 1
       ? `${cmds.length} comandos ${b.modo === 'junto' ? 'ao mesmo tempo' : 'em sequência'}: ` + cmds.map((c) => `${ctx.aparelho(c.aparelho)?.nome || '?'} · ${nomeTecla(c.tecla)}`).join(' → ')
       : `${a ? a.nome : 'Aparelho que não existe mais'} · ${nomeTecla(b.tecla)}${falta ? ' (ainda não ensinada)' : ''}`;
     const mini = b.w < 1 || b.h < 1 ? 'mini' : '';
-    return `<button class="supB ${mini} ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''}"
-      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${h(texto)}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}${ctx.montando ? TIRA : ''}</button>`;
+    return `<button class="supB ${mini} ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''} ${fig ? 'comFig' : ''}"
+      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${fig || h(texto)}${fig && b.rotulo ? `<span class="supFigNome">${h(b.rotulo)}</span>` : ''}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}${ctx.montando ? TIRA : ''}</button>`;
   }
   function tela(ctx) {
     const s = ctx.sup;
-    const fundo = Math.max(s.fundo === 'controle' ? 7 : 3, fimDos(s.itens)) + (ctx.montando ? 1.5 : 0.3); // o desenho do controle é comprido
-    const barra = ctx.montando
+    const fundo = Math.max(s.fundo === 'controle' ? 7 : s.anexo ? 1 : 3, fimDos(s.itens)) + (ctx.montando ? 1.5 : 0.3); // o desenho do controle é comprido
+    const anexo = !!s.anexo; // botões extras do controle de um aparelho
+    const barra = anexo ? (ctx.montando
+      ? `<div class="supBarra"><button class="b p" data-sup="botao">＋ Botão</button><button class="b" data-sup="trackpad">＋ Trackpad</button><button class="b" data-sup="etiqueta">＋ Etiqueta</button>
+          <span class="espaco"></span><button class="b x" data-sup="apagar">Apagar todos</button><button class="b p" data-sup="pronto">Concluir</button></div>
+          <p class="fraco supDica">Botões a mais neste controle: uma tecla, um atalho com vários comandos (ex.: um canal) e, se quiser, uma figura. Arraste para mudar de lugar; toque para editar; o ✕ apaga.</p>`
+      : `<div class="supBarra"><b class="supNome">Meus botões</b><span class="espaco"></span><button class="b" data-sup="montar">Editar</button></div>`)
+      : ctx.montando
       ? `<div class="supBarra"><button class="b p" data-sup="botao">＋ Botão</button><button class="b" data-sup="trackpad">＋ Trackpad</button><button class="b" data-sup="etiqueta">＋ Etiqueta</button>
           <span class="supFundo">Fundo <button class="ficha ${s.fundo !== 'controle' ? 'sel' : ''}" data-sup="plano">Plano</button><button class="ficha ${s.fundo === 'controle' ? 'sel' : ''}" data-sup="controle">Controle</button></span>
           <span class="espaco"></span><button class="b" data-sup="nome">Renomear</button><button class="b x" data-sup="apagar">Apagar</button><button class="b p" data-sup="pronto">Concluir</button></div>
           <p class="fraco supDica">Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.</p>`
       : `<div class="supBarra"><b class="supNome">${h(s.nome)}</b><span class="espaco"></span><button class="b" data-sup="montar">Montar</button></div>`;
-    const vazio = !s.itens.length ? `<p class="fraco supVazio">${ctx.montando ? 'Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”.' : 'Super controle vazio: toque em Montar.'}</p>` : '';
-    return `<div class="super ${ctx.montando ? 'montando' : ''} ${s.fundo === 'controle' ? 'fundoControle' : ''}">${barra}${vazio}
+    const vazio = !s.itens.length ? `<p class="fraco supVazio">${anexo ? 'Nenhum botão a mais ainda. Toque em “＋ Botão”.' : ctx.montando ? 'Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”.' : 'Super controle vazio: toque em Montar.'}</p>` : '';
+    return `<div class="super ${anexo ? 'anexo' : ''} ${ctx.montando ? 'montando' : ''} ${s.fundo === 'controle' ? 'fundoControle' : ''}">${barra}${vazio}
       <div class="supCorpo"><div class="supGrade" style="height:${fundo * LINHA}px">
         ${ctx.montando ? `<div class="supLinhas" style="background-size:12.5% ${LINHA / 2}px"></div>` : ''}
         ${s.itens.filter((i) => i.tipo === 'botao').map((b) => botaoHtml(b, ctx)).join('')}
@@ -207,7 +227,7 @@ const SuperControle = (() => {
   function apagarItem(item, ctx) {
     const s = ctx.sup;
     const qual = item.tipo === 'etiqueta' ? `a etiqueta “${item.texto}”` : item.tipo === 'trackpad' ? 'o trackpad' : `o botão “${item.icone || item.rotulo || nomeTecla(item.tecla)}”`;
-    if (!confirm(`Apagar ${qual} do super controle?`)) return;
+    if (!confirm(`Apagar ${qual}${s.anexo ? '' : ' do super controle'}?`)) return;
     s.itens = s.itens.filter((i) => i.id !== item.id);
     return ctx.salvar({ itens: s.itens });
   }
@@ -226,7 +246,7 @@ const SuperControle = (() => {
       return;
     }
     if (qual === 'apagar') {
-      if (!confirm(`Apagar o super controle “${s.nome}”? Os aparelhos e as teclas ensinadas continuam como estão.`)) return;
+      if (!confirm(s.anexo ? 'Apagar todos os botões a mais deste controle? As teclas ensinadas continuam como estão.' : `Apagar o super controle “${s.nome}”? Os aparelhos e as teclas ensinadas continuam como estão.`)) return;
       return ctx.apagar();
     }
   }
@@ -239,6 +259,8 @@ const SuperControle = (() => {
     j.innerHTML = `<div class="supCaixa">${html}<div class="supAcoes">${extra?.apagar ? '<button class="b x" data-j="apagar">Apagar</button>' : ''}<span class="espaco"></span>
       <button class="b" data-j="cancelar">Cancelar</button><button class="b p" data-j="ok">${extra?.ok || 'Salvar'}</button></div></div>`;
     ctx.el.appendChild(j);
+    // o painel rola (botões extras embaixo de um controle comprido): a janela fica sobre a parte que está à vista
+    if (ctx.el.scrollTop) Object.assign(j.style, { top: ctx.el.scrollTop + 'px', bottom: 'auto', height: ctx.el.clientHeight + 'px' });
     j.querySelector('[data-j=cancelar]').onclick = () => j.remove();
     j.querySelector('[data-j=ok]').onclick = async () => { if (await aoOk(j) !== false) j.remove(); };
     j.querySelector('[data-j=apagar]')?.addEventListener('click', async () => { j.remove(); await extra.apagar(); });
@@ -294,7 +316,8 @@ const SuperControle = (() => {
     if (item?.tipo === 'trackpad') return editarTrackpad(item, ctx);
     const s = ctx.sup, aparelhos = ctx.aparelhos();
     if (!aparelhos.length) return ctx.aviso('Adicione um aparelho antes (aba Aparelhos).');
-    const f = item ? { ...item, forma: item.icone ? 'simbolo' : 'nome' } : { aparelho: aparelhos[0].id, tecla: '', rotulo: '', icone: '', cor: '', w: 1, h: 1, forma: 'simbolo' };
+    const inicial = (s.anexo && ctx.aparelho(s.anexo)) ? s.anexo : aparelhos[0].id;
+    const f = item ? { ...item, forma: item.icone ? 'simbolo' : 'nome' } : { aparelho: inicial, tecla: '', rotulo: '', icone: '', cor: '', w: 1, h: 1, forma: 'simbolo' };
     // vários comandos: a lista de passos (o primeiro é o aparelho/tecla do botão)
     f.multi = !!(item?.comandos?.length > 1);
     f.comandos = f.multi ? item.comandos.map((c) => ({ ...c })) : [{ aparelho: f.aparelho, tecla: f.tecla, espera: 0 }];
@@ -306,13 +329,22 @@ const SuperControle = (() => {
       if (!SIMBOLO_DA_TECLA[t] && f.forma === 'simbolo' && !f.icone) f.forma = 'nome';
       if (COR_DA_TECLA[t] && !f.cor) f.cor = COR_DA_TECLA[t];
     };
-    let j;
+    let j, novoRotulo = '';
     const lerNome = () => { const r = j?.querySelector('#supR'); if (r) f.rotulo = r.value; };
+    const pedirTecla = () => {
+      const n = prompt('Nome da tecla nova (como está no controle original, ex.: Netflix, Gravações):', '');
+      const t = teclaDoNome(n);
+      if (n && !t) ctx.aviso('Use letras e números no nome da tecla.');
+      if (t) novoRotulo = String(n).trim().slice(0, 24);
+      return t;
+    };
     const desenharJanela = () => {
       const a = ctx.aparelho(f.aparelho);
       const teclas = teclasDe(a, ctx.teclas());
       const t1 = f.multi ? f.comandos[0]?.tecla : f.tecla;
-      const previa = f.forma === 'simbolo' ? (f.icone || '?') : (f.rotulo || nomeTecla(t1) || '?');
+      const previa = f.figura ? figuraHtml(f.figura) + (f.forma === 'nome' && f.rotulo ? `<span class="supFigNome">${h(f.rotulo)}</span>` : '')
+        : h(f.forma === 'simbolo' ? (f.icone || '?') : (f.rotulo || nomeTecla(t1) || '?'));
+      const novaTecla = (ap, i) => (ap?.ir ? `<option value="+nova">＋ Tecla nova…</option>` : '');
       const opcoesAp = (sel) => aparelhos.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${h(x.nome)}${x.ir ? ' (infravermelho)' : ''}</option>`).join('');
       const seq = f.modo !== 'junto';
       const passos = f.comandos.map((c, i) => {
@@ -320,7 +352,7 @@ const SuperControle = (() => {
         const ts = teclasDe(ap, ctx.teclas());
         return `<li class="supPasso"><b class="supN">${i + 1}</b>
           <div class="supPassoCampos"><select data-pa="${i}" aria-label="Aparelho do comando ${i + 1}">${opcoesAp(c.aparelho)}</select>
-          <select data-pt="${i}" aria-label="Tecla do comando ${i + 1}"><option value="">Escolha a tecla…</option>${ts.map((t) => `<option value="${t}" ${c.tecla === t ? 'selected' : ''}>${h(nomeTecla(t))}${ap?.ir && !(ap.aprendidas || []).includes(t) ? ' (não ensinada)' : ''}</option>`).join('')}</select>
+          <select data-pt="${i}" aria-label="Tecla do comando ${i + 1}"><option value="">Escolha a tecla…</option>${ts.map((t) => `<option value="${t}" ${c.tecla === t ? 'selected' : ''}>${h(nomeTecla(t))}${ap?.ir && !(ap.aprendidas || []).includes(t) ? ' (não ensinada)' : ''}</option>`).join('')}${c.tecla && !ts.includes(c.tecla) ? `<option value="${h(c.tecla)}" selected>${h(nomeTecla(c.tecla))} (não ensinada)</option>` : ''}${novaTecla(ap, i)}</select>
           ${seq && i ? `<div class="supEspera"><span>Esperar antes</span><button class="ficha" data-em="${i}" aria-label="Menos tempo">−</button><b>${(c.espera / 1000).toFixed(1).replace('.', ',')} s</b><button class="ficha" data-ep="${i}" aria-label="Mais tempo">＋</button></div>` : ''}</div>
           <div class="supMover"><button class="ficha" data-sobe="${i}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="ficha" data-desce="${i}" ${i < f.comandos.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button class="ficha" data-tira="${i}" ${f.comandos.length > 2 ? '' : 'disabled'} aria-label="Tirar">✕</button></div></li>`;
       }).join('');
@@ -331,15 +363,17 @@ const SuperControle = (() => {
           <ol class="supPassos">${passos}</ol>${f.comandos.length < 12 ? '<button class="b" data-mais>＋ Comando</button>' : ''}`
         : `<label class="campo"><span>Aparelho</span><select id="supAp">${opcoesAp(f.aparelho)}</select></label>
         <div class="supRotulo">Tecla</div>
-        <div class="supTeclas">${teclas.map((t) => `<button class="${f.tecla === t ? 'sel' : ''} ${a?.ir && !(a.aprendidas || []).includes(t) ? 'falta' : ''}" data-t="${t}">${h(nomeTecla(t))}</button>`).join('')}</div>
-        ${a?.ir ? '<p class="fraco">As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.</p>' : ''}`}
+        <div class="supTeclas">${[...teclas, ...(f.tecla && !teclas.includes(f.tecla) ? [f.tecla] : [])].map((t) => `<button class="${f.tecla === t ? 'sel' : ''} ${a?.ir && !(a.aprendidas || []).includes(t) ? 'falta' : ''}" data-t="${t}">${h(nomeTecla(t))}</button>`).join('')}${a?.ir ? '<button data-nova>＋ Tecla nova</button>' : ''}</div>
+        ${a?.ir ? '<p class="fraco">As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar (com “Ensinar teclas”, toque no botão aqui e aperte a tecla no controle original). “Tecla nova” cria uma tecla que o controle tem e esta tela não.</p>' : ''}`}
         <div class="supLinha"><span>Mostrar</span><button class="ficha ${f.forma === 'simbolo' ? 'sel' : ''}" data-forma="simbolo">Símbolo</button><button class="ficha ${f.forma === 'nome' ? 'sel' : ''}" data-forma="nome">Nome</button></div>
         ${f.forma === 'simbolo' ? `<div class="supSimbolos">${SIMBOLOS.map(([x, n]) => `<button class="${f.icone === x ? 'sel' : ''}" data-s="${h(x)}" title="${h(n)}">${h(x)}</button>`).join('')}</div>`
           : `<label class="campo"><span>Nome no botão</span><input id="supR" maxlength="24" value="${h(f.rotulo)}" placeholder="Ex.: Volume da TV"></label>`}
+        <div class="supLinha supFigLinha"><span>Figura</span>${f.figura ? figuraHtml(f.figura) : ''}<button class="ficha" data-fig>${f.figura ? 'Trocar' : 'Escolher imagem…'}</button>${f.figura ? '<button class="ficha" data-semfig>Tirar</button>' : ''}<input type="file" accept="image/*" data-figarq hidden></div>
+        ${f.figura ? '' : '<p class="fraco supAjuda">Opcional: uma imagem por cima do botão para reconhecê-lo (ex.: o logo do canal).</p>'}
         <div class="supLinha"><span>Cor</span>${CORES.map(([v, n]) => `<button class="supCor ${f.cor === v ? 'sel' : ''}" data-cor="${v}" title="${n}" style="${v && v !== 'destaque' ? 'background:' + v : ''}">${v === 'destaque' ? '★' : v ? '' : 'A'}</button>`).join('')}</div>
         <div class="supLinha"><span>Largura</span>${LARGURAS.map((n) => `<button class="ficha ${f.w === n ? 'sel' : ''}" data-w="${n}">${fracao(n)}</button>`).join('')}</div>
         <div class="supLinha"><span>Altura</span>${ALTURAS.map((n) => `<button class="ficha ${f.h === n ? 'sel' : ''}" data-h="${n}">${fracao(n)}</button>`).join('')}</div>
-        <div class="supPrevia"><button class="supB ${f.w < 1 || f.h < 1 ? 'mini' : ''} ${f.cor === 'destaque' ? 'destaque' : ''} ${f.cor && f.cor !== 'destaque' ? 'comCor' : ''} ${f.forma === 'simbolo' ? 'simbolo' : ''}" style="position:static;width:${f.w * 64}px;height:${f.h * LINHA - 6}px;${f.cor && f.cor !== 'destaque' ? '--c:' + f.cor : ''}" tabindex="-1">${h(previa)}</button></div>`;
+        <div class="supPrevia"><button class="supB ${f.w < 1 || f.h < 1 ? 'mini' : ''} ${f.cor === 'destaque' ? 'destaque' : ''} ${f.cor && f.cor !== 'destaque' ? 'comCor' : ''} ${f.forma === 'simbolo' ? 'simbolo' : ''} ${f.figura ? 'comFig' : ''}" style="position:static;width:${f.w * 64}px;height:${f.h * LINHA - 6}px;${f.cor && f.cor !== 'destaque' ? '--c:' + f.cor : ''}" tabindex="-1">${previa}</button></div>`;
       const rolagem = j?.querySelector('.supCaixa')?.scrollTop || 0;
       j = janela(ctx, html, () => {
         lerNome();
@@ -352,7 +386,7 @@ const SuperControle = (() => {
         if (!f.tecla) { ctx.aviso('Escolha a tecla.'); return false; }
         if (f.forma === 'simbolo' && !f.icone) f.forma = 'nome';
         const novo = { id: item?.id || novoId(), tipo: 'botao', aparelho: f.aparelho, tecla: f.tecla,
-          ...(f.multi ? { comandos: f.comandos.map((c, i) => ({ aparelho: c.aparelho, tecla: c.tecla, espera: i ? c.espera : 0 })), modo: f.modo } : {}), rotulo: f.forma === 'nome' ? f.rotulo.trim() : '', icone: f.forma === 'simbolo' ? f.icone : '', cor: f.cor, w: f.w, h: f.h, x: item?.x ?? 0, y: item?.y ?? 0 };
+          ...(f.multi ? { comandos: f.comandos.map((c, i) => ({ aparelho: c.aparelho, tecla: c.tecla, espera: i ? c.espera : 0 })), modo: f.modo } : {}), rotulo: f.forma === 'nome' ? f.rotulo.trim() : '', icone: f.forma === 'simbolo' ? f.icone : '', cor: f.cor, w: f.w, h: f.h, x: item?.x ?? 0, y: item?.y ?? 0, ...(f.figura ? { figura: f.figura } : {}) };
         const outros = s.itens.filter((i) => i.id !== novo.id);
         if (novo.x + novo.w > COLUNAS) novo.x = COLUNAS - novo.w;
         if (!item || sobrepoe(outros, novo)) Object.assign(novo, lugarLivre(outros, novo.w, novo.h));
@@ -373,7 +407,22 @@ const SuperControle = (() => {
       });
       j.querySelectorAll('[data-modo]').forEach((b) => b.onclick = () => { lerNome(); f.modo = b.dataset.modo; desenharJanela(); });
       j.querySelectorAll('[data-pa]').forEach((x) => x.onchange = () => { lerNome(); const c = f.comandos[+x.dataset.pa]; c.aparelho = x.value; c.tecla = ''; desenharJanela(); });
-      j.querySelectorAll('[data-pt]').forEach((x) => x.onchange = () => { lerNome(); const i = +x.dataset.pt; f.comandos[i].tecla = x.value; if (!i) sugerir(x.value); desenharJanela(); });
+      j.querySelectorAll('[data-pt]').forEach((x) => x.onchange = () => {
+        lerNome(); const i = +x.dataset.pt;
+        if (x.value === '+nova') { const t = pedirTecla(); f.comandos[i].tecla = t || f.comandos[i].tecla; return desenharJanela(); }
+        f.comandos[i].tecla = x.value; if (!i) sugerir(x.value); desenharJanela();
+      });
+      j.querySelector('[data-nova]')?.addEventListener('click', () => { lerNome(); const t = pedirTecla(); if (t) { f.tecla = t; if (f.forma === 'simbolo') { f.forma = 'nome'; f.rotulo ||= novoRotulo; } } desenharJanela(); });
+      const arq = j.querySelector('[data-figarq]');
+      j.querySelector('[data-fig]').onclick = () => arq.click();
+      arq.onchange = async () => {
+        const x = arq.files?.[0]; if (!x) return;
+        lerNome();
+        const b = j.querySelector('[data-fig]'); b.textContent = 'Enviando…'; b.disabled = true;
+        try { f.figura = await enviarFigura(x); } catch (e) { ctx.aviso(e.message, 6000); }
+        desenharJanela();
+      };
+      j.querySelector('[data-semfig]')?.addEventListener('click', () => { lerNome(); delete f.figura; desenharJanela(); });
       j.querySelectorAll('[data-em],[data-ep]').forEach((x) => x.onclick = () => { lerNome(); const c = f.comandos[+(x.dataset.em ?? x.dataset.ep)]; c.espera = passoEspera(c.espera, x.dataset.ep !== undefined ? 1 : -1); desenharJanela(); });
       const trocar = (i, k) => { lerNome(); [f.comandos[i], f.comandos[k]] = [f.comandos[k], f.comandos[i]]; if (!i || !k) sugerir(f.comandos[0].tecla); desenharJanela(); };
       j.querySelectorAll('[data-sobe]').forEach((x) => x.onclick = () => trocar(+x.dataset.sobe, +x.dataset.sobe - 1));
@@ -394,5 +443,5 @@ const SuperControle = (() => {
     desenharJanela();
   }
 
-  return { tela, ligar, nomeTecla };
+  return { tela, ligar, nomeTecla, urlFigura };
 })();

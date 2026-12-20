@@ -48,6 +48,8 @@ struct SuperControle: Codable, Identifiable, Equatable {
     var nome: String
     var itens: [ItemSuper]
     var fundo: String?          // 2.0.11: "plano" ou "controle" (o desenho de um controle remoto)
+    /// 2.0.42: botões extras do controle de um aparelho (o id dele): aparecem embaixo do controle, não na lista
+    var anexo: String?
 }
 /// 2.0.11: um dos comandos de um botão de vários comandos; espera = ms antes dele (em sequência)
 struct ComandoSuper: Codable, Equatable {
@@ -70,6 +72,8 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var h: Double?
     var comandos: [ComandoSuper]?
     var modo: String?           // "sequencia" ou "junto"
+    /// 2.0.42: figura por cima do botão (id da imagem guardada no servidor)
+    var figura: String?
     var botao: Bool { tipo == "botao" }
     var trackpad: Bool { tipo == "trackpad" }
     /// ocupa um pedaço da grade (botões e trackpads; a etiqueta fica solta por cima)
@@ -80,6 +84,7 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var json: [String: Any] {
         var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
         if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1
+            if let f = figura, !f.isEmpty { d["figura"] = f }
             if varios { d["comandos"] = comandos!.map { ["aparelho": $0.aparelho, "tecla": $0.tecla, "espera": $0.espera] }; d["modo"] = modo ?? "sequencia" } }
         else if trackpad { d["aparelho"] = aparelho ?? ""; d["w"] = w ?? 3; d["h"] = h ?? 3 }
         else { d["texto"] = texto ?? "" }
@@ -213,7 +218,33 @@ final class Api {
     func renomear(_ id: String, _ nome: String) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["nome": nome]) }
     /// Controle padrão de uma fonte (placa); vazio tira o padrão.
     func padrao(fonte: String, nome: String, aparelho: String?) async throws { let _: Ok = try await chamar("PUT", "/api/controle/padrao", ["fonte": fonte, "nome": nome, "aparelho": aparelho ?? ""]) }
-    func criarSuper(_ nome: String) async throws -> SuperControle { try await chamar("POST", "/api/controle/supers", ["nome": nome, "itens": [Any]()]) }
+    func criarSuper(_ nome: String, anexo: String? = nil) async throws -> SuperControle {
+        var c: [String: Any] = ["nome": nome, "itens": [Any]()]
+        if let anexo { c["anexo"] = anexo }
+        return try await chamar("POST", "/api/controle/supers", c)
+    }
+    /// 2.0.42: envia a imagem de uma figura (o servidor reduz e guarda) e devolve o id dela
+    func enviarFigura(_ dados: Data, tipo: String) async throws -> String {
+        let base = ativo ?? servidor
+        guard let url = URL(string: base + "/api/controle/figuras") else { throw ErroApi(mensagem: "Endereço do servidor inválido", status: 0) }
+        var r = URLRequest(url: url); r.httpMethod = "POST"; r.timeoutInterval = 40
+        if !token.isEmpty { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        r.setValue(tipo, forHTTPHeaderField: "Content-Type")
+        let (d, resp) = try await sessao.upload(for: r, from: dados)
+        let st = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        guard (200..<300).contains(st), let id = j?["figura"] as? String else { throw ErroApi(mensagem: j?["erro"] as? String ?? "Não deu para enviar a imagem (\(st))", status: st) }
+        return id
+    }
+    /// A imagem de uma figura (nunca muda: o app guarda em cache)
+    func figura(_ id: String) async throws -> Data {
+        guard let url = URL(string: (ativo ?? servidor) + "/api/controle/figuras/\(id)") else { throw ErroApi(mensagem: "Endereço inválido", status: 0) }
+        var r = URLRequest(url: url); r.timeoutInterval = 20
+        if !token.isEmpty { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        let (d, resp) = try await sessao.data(for: r)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw ErroApi(mensagem: "Figura não encontrada", status: 404) }
+        return d
+    }
     func apertarSuper(_ id: String, _ item: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/supers/\(id)/botoes/\(item)") }
     func alterarSuper(_ id: String, nome: String? = nil, itens: [ItemSuper]? = nil, fundo: String? = nil) async throws -> SuperControle {
         var c: [String: Any] = [:]

@@ -55,6 +55,7 @@ struct ControleView: View {
     @FocusState private var focoTexto: Bool
     @FocusState private var focoTeclado: Bool
     @State private var verAtalhos = false
+    @State private var verExtras = false
     private let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "REWIND", "FORWARD"]
 
     var body: some View {
@@ -94,6 +95,12 @@ struct ControleView: View {
             }
         }
         .sheet(isPresented: $escolher) { AparelhosView().environmentObject(m).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $verExtras) {
+            if let a = m.atual {
+                ScrollView { extras(a).padding(16) }.background(Cor.fundo).environmentObject(m).presentationDetents([.medium, .large])
+                    .overlay(alignment: .bottom) { if let t = m.aviso { Text(t).font(.footnote).padding(12).background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12)).padding().onTapGesture { m.aviso = nil } } }
+            }
+        }
         .onAppear { m.iniciar() }
     }
 
@@ -128,6 +135,9 @@ struct ControleView: View {
                 } label: {
                     Image(systemName: "square.grid.2x2").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
                 }.foregroundStyle(Cor.fraco).accessibilityLabel("Disposição do controle")
+                Button { verExtras = true } label: {
+                    Image(systemName: m.anexo(de: a)?.itens.isEmpty == false ? "square.grid.3x3.square.fill" : "plus.square.on.square").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
+                }.foregroundStyle(Cor.fraco).accessibilityLabel("Meus botões")
                 Button { m.tecladoAtivo.toggle(); focoTeclado = m.tecladoAtivo } label: {
                     Label(m.tecladoAtivo ? "Ativado" : "Desativado", systemImage: "keyboard").font(.footnote.bold())
                         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -423,6 +433,7 @@ struct ControleView: View {
                     teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
                 }
                 HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+                extras(a)
                 if UIDevice.current.userInterfaceIdiom == .pad || m.tecladoFisico {
                     // discreto: só interessa a quem tem teclado ligado no iPad
                     Button { verAtalhos = true } label: { Label("Atalhos do teclado", systemImage: "keyboard").font(.caption) }
@@ -432,6 +443,19 @@ struct ControleView: View {
             .padding(.horizontal, 16).padding(.bottom, 16)
         }
         .sheet(isPresented: $verAtalhos) { AtalhosIrView().presentationDetents([.medium, .large]) }
+    }
+    // ---------- 2.0.42: botões extras do controle (teclas a mais, atalhos de vários comandos, figuras) ----------
+    @ViewBuilder private func extras(_ a: Aparelho) -> some View {
+        if let s = m.anexo(de: a) {
+            Divider().overlay(Cor.linha).padding(.top, 6)
+            SuperView(sup: s, anexo: true)
+        } else {
+            Button { Task { _ = await m.criarAnexo(a) } } label: {
+                Label("Botões", systemImage: "plus").font(.footnote.bold()).padding(.horizontal, 16).padding(.vertical, 8)
+                    .overlay(Capsule().stroke(Cor.linha, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }.buttonStyle(.plain).foregroundStyle(Cor.fraco).padding(.top, 6)
+                .accessibilityHint("Acrescentar botões a este controle: teclas a mais, atalhos de canal com vários comandos e figuras")
+        }
     }
     static let rotulosIr: [String: String] = {
         var r = ["UP": "Cima", "DOWN": "Baixo", "LEFT": "Esquerda", "RIGHT": "Direita", "OK": "OK", "POWER": "Liga/desliga", "BACK": "Voltar",

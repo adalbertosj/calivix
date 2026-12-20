@@ -56,7 +56,17 @@ final class Modelo: ObservableObject {
         didSet { UserDefaults.standard.set(superEscolhido, forKey: "super") }
     }
     @Published var montando = false
-    var supers: [SuperControle] { situacao?.supers ?? [] }
+    /// os super controles da lista (os anexos são os botões extras do controle de um aparelho)
+    var supers: [SuperControle] { (situacao?.supers ?? []).filter { $0.anexo == nil } }
+    func anexo(de a: Aparelho?) -> SuperControle? { guard let a else { return nil }; return situacao?.supers?.first { $0.anexo == a.id } }
+    /// 2.0.42: cria os botões extras do controle de um aparelho
+    func criarAnexo(_ a: Aparelho) async -> SuperControle? {
+        do {
+            let n = try await Api.shared.criarSuper(String(a.nome.prefix(40)), anexo: a.id)
+            if var sit = situacao { if !(sit.supers ?? []).contains(where: { $0.id == n.id }) { sit.supers = (sit.supers ?? []) + [n] }; situacao = sit }
+            return n
+        } catch { aviso = error.localizedDescription; return nil }
+    }
     var superAtual: SuperControle? {
         if let s = superEscolhido { return supers.first { $0.id == s } }
         if escolhido == nil, let p = noAr?.padrao, p.hasPrefix("super:") { return supers.first { $0.id == String(p.dropFirst(6)) } }
@@ -67,6 +77,12 @@ final class Modelo: ObservableObject {
     /// Um botão do super controle: a tecla vai para o aparelho dele. Com vários comandos, o servidor executa
     /// a sequência (ou todos juntos), sem depender do app aberto.
     func enviar(_ b: ItemSuper, em sup: SuperControle) {
+        // ensinando as teclas do receptor: um botão extra de uma tecla só ensina essa tecla
+        if let ax = sup.anexo, ensinando, atual?.id == ax, aparelho(ax)?.infravermelho == true {
+            if b.varios { aviso = "Este botão é um atalho de vários comandos: ele usa as teclas já ensinadas. Para ensinar, toque nas teclas de um comando só." }
+            else if b.aparelho == ax, let t = b.tecla { ensinar(t) }
+            return
+        }
         for c in b.lista {
             guard let a = aparelho(c.aparelho) else { aviso = "Esse botão é de um aparelho que não existe mais. Toque em Montar para trocar."; return }
             if a.infravermelho && !(a.aprendidas ?? []).contains(c.tecla) { aviso = "A tecla “\(SuperTabela.nome(c.tecla))” ainda não foi ensinada a \(a.nome): ensine no controle dele (Ensinar)."; return }

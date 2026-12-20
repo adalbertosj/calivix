@@ -3,6 +3,8 @@
 // aparelho está ligado no HDMI de cada placa (o app do iPhone controla a que está no ar).
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Detecção: a imagem da placa e a tela de cada TV, reduzidas a 64×36 em tons de cinza, comparadas pela correlação.
 const W = 64, H = 36;
@@ -37,7 +39,26 @@ function correlacao(a, ma, b, mb) {
 const CAMERA = /webcam|c[aâ]mera|\bcam\b/i;
 const comTempo = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), ms))]);
 
-export function criarControle({ tvs, aoVivo, db, banco }) {
+// 2.0.42: figura (logo de canal, foto…) por cima de um botão. A imagem enviada é reduzida a no máximo 256×256 (PNG,
+// guarda a transparência dos logos) e fica em <dados>/figuras/<id>.png; o id é a impressão do PNG (a mesma imagem
+// enviada duas vezes vira um arquivo só) e nunca muda de conteúdo, então os apps guardam em cache para sempre.
+const FIGURA_MAX = 8 * 1024 * 1024, FIGURA_LADO = 256;
+function reduzirFigura(img) {
+  return new Promise((ok, falha) => {
+    const p = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', `scale='min(${FIGURA_LADO},iw)':'min(${FIGURA_LADO},ih)':force_original_aspect_ratio=decrease,format=rgba`,
+      '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1']);
+    const partes = [];
+    const t = setTimeout(() => p.kill('SIGKILL'), 20000);
+    p.stdout.on('data', (d) => partes.push(d));
+    p.on('error', (e) => { clearTimeout(t); falha(e); });
+    p.on('close', () => { clearTimeout(t); const b = Buffer.concat(partes); b.length > 8 ? ok(b) : falha(Object.assign(new Error('Não deu para ler essa imagem. Use PNG, JPEG, WebP ou GIF.'), { status: 400 })); });
+    p.stdin.on('error', () => {});
+    p.stdin.end(img);
+  });
+}
+
+export function criarControle({ tvs, aoVivo, db, banco, dados = '.' }) {
+  const PASTA_FIGURAS = path.join(dados, 'figuras');
   // 2.0.10: controle padrão de cada fonte, escolhido pelo usuário. Vale para as placas do Umbrel (chave = id da
   // placa) e para as fontes ligadas no próprio aparelho (chave "local:<nome da placa>"). Ganha da detecção.
   const padroes = (db.controlePadrao ||= {}); // fonte -> { aparelho, nome }
@@ -81,6 +102,7 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
       // 2.0.14: meias colunas — botões de ½ coluna e ½ linha, e posição de meia em meia coluna
       const w = passo(x.w ?? 1, 0.5, COLUNAS, 0.5), h = passo(x.h ?? 1, 0.5, 2, 0.5);
       const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 0.5), y: passo(x.y, 0, 80, 0.5), w, h };
+      if (/^[0-9a-f]{16}$/.test(String(x.figura || ''))) b.figura = String(x.figura); // 2.0.42: figura por cima do botão
       // 2.0.11: vários comandos num botão (em sequência, com espera antes de cada um, ou todos juntos).
       // aparelho/tecla repetem o primeiro, para os apps antigos.
       if (Array.isArray(x.comandos) && x.comandos.length >= 2) {
@@ -135,6 +157,9 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
     if (b.itens !== undefined) c.itens = validarItens(b.itens);
     if (novo || b.fundo !== undefined) c.fundo = b.fundo === 'controle' ? 'controle' : 'plano'; // 2.0.11: montar sobre um plano ou o desenho de um controle
     if (b.ordem !== undefined) c.ordem = Number(b.ordem) || 0;
+    // 2.0.42: botões extras do controle de um aparelho = um super controle preso a ele (anexo = id do aparelho). Os apps
+    // mostram esses botões embaixo do controle do aparelho, e não na lista de super controles.
+    if (novo && /^[0-9a-f]{16}$/.test(String(b.anexo || ''))) c.anexo = String(b.anexo);
     supers[id] = c; banco.gravar();
     return { id, ...c };
   }
@@ -232,10 +257,39 @@ export function criarControle({ tvs, aoVivo, db, banco }) {
       return true;
     }
     if (p === '/api/controle/supers' && req.method === 'GET') { json(res, 200, { supers: listaSupers() }); return true; }
+    // 2.0.42: figuras dos botões. POST com a imagem no corpo (até 8 MB) → { figura: id }; GET devolve o PNG reduzido.
+    if (p === '/api/controle/figuras' && req.method === 'POST') {
+      try {
+        const partes = []; let n = 0;
+        for await (const c of req) { n += c.length; if (n > FIGURA_MAX) throw erroS(413, 'Imagem grande demais (máximo 8 MB)'); partes.push(c); }
+        if (!n) throw erroS(400, 'Envie uma imagem');
+        const png = await reduzirFigura(Buffer.concat(partes));
+        const id = crypto.createHash('sha256').update(png).digest('hex').slice(0, 16);
+        fs.mkdirSync(PASTA_FIGURAS, { recursive: true });
+        const arq = path.join(PASTA_FIGURAS, id + '.png');
+        if (!fs.existsSync(arq)) fs.writeFileSync(arq, png);
+        json(res, 200, { figura: id, bytes: png.length });
+      } catch (e) { json(res, e.status || 500, { erro: e.message }); }
+      return true;
+    }
+    const mf = p.match(/^\/api\/controle\/figuras\/([0-9a-f]{16})(?:\.png)?$/);
+    if (mf && req.method === 'GET') {
+      fs.readFile(path.join(PASTA_FIGURAS, mf[1] + '.png'), (e, b) => {
+        if (e) return json(res, 404, { erro: 'Figura não encontrada' });
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': b.length, 'cache-control': 'private, max-age=31536000, immutable', etag: `"${mf[1]}"` });
+        res.end(b);
+      });
+      return true;
+    }
     const ms = p.match(/^\/api\/controle\/supers(?:\/([0-9a-f]{16}))?$/);
     if (ms && ['POST', 'PATCH', 'DELETE'].includes(req.method) && (req.method === 'POST') === !ms[1]) {
       try {
-        if (req.method === 'POST') json(res, 200, salvarSuper(crypto.randomBytes(8).toString('hex'), await lerCorpo(req), true));
+        if (req.method === 'POST') {
+          const b = await lerCorpo(req);
+          // um anexo só por aparelho: pedir de novo devolve o que já existe
+          const ja = b.anexo && listaSupers().find((x) => x.anexo === b.anexo);
+          json(res, 200, ja || salvarSuper(crypto.randomBytes(8).toString('hex'), b, true));
+        }
         else if (req.method === 'PATCH') json(res, 200, salvarSuper(ms[1], await lerCorpo(req), false));
         else { if (!supers[ms[1]]) throw erroS(404, 'Super controle não encontrado'); delete supers[ms[1]]; banco.gravar(); json(res, 200, { ok: true }); }
       } catch (e) { json(res, e.status || 500, { erro: e.message }); }

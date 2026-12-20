@@ -300,7 +300,7 @@ const Controle = (() => {
     else if (!C.sit.ligado) corpo = telaLigar();
     else if (sup) corpo = SuperControle.tela(ctxSuper(sup));
     else if (!noControle) corpo = telaAparelhos();
-    else corpo = receptor ? telaReceptor(atual()) : telaControle(lados);
+    else corpo = (receptor ? telaReceptor(atual()) : telaControle(lados)) + (lados ? '' : extrasHtml(atual()));
     const eraLados = el.classList.contains('lados');
     el.classList.toggle('lados', lados);
     C.player.classList.toggle('ctlLados', lados);
@@ -314,30 +314,53 @@ const Controle = (() => {
     if (C.sit && !C.sit.ligado) ligarTelaLigar();
     else if (sup) SuperControle.ligar(el, ctxSuper(sup));
     else if (C.sit && !noControle) ligarAparelhos();
-    else if (C.sit) ligarControle();
+    else if (C.sit) { ligarControle(); ligarExtras(); }
     el.querySelector('[data-atalhos]')?.addEventListener('click', mostrarAtalhos);
     camada(); // o mouse do aparelho sobre a imagem da TV
     if (eraLados !== lados) C.aoMudar?.(true); // a imagem muda de lugar
   }
   // ---------- super controle (supercontrole.js) ----------
+  // os super controles da lista (os anexos são os botões extras do controle de um aparelho)
+  const livres = () => (C.sit?.supers || []).filter((x) => !x.anexo);
+  const anexoDe = (a) => a && (C.sit?.supers || []).find((x) => x.anexo === a.id);
+  // 2.0.42: botões extras embaixo do controle de um aparelho (teclas a mais, atalhos de vários comandos, figuras)
+  function extrasHtml(a) {
+    const sup = anexoDe(a);
+    if (!sup) return `<button class="ctlExtrasB" data-extras-criar title="Acrescentar botões a este controle: teclas a mais, atalhos de canal com vários comandos e figuras">＋ Botões</button>`;
+    if (!sup.itens.length && !C.montandoExtras) return `<button class="ctlExtrasB" data-extras-editar>＋ Botões</button>`;
+    return `<div class="ctlExtras">${SuperControle.tela(ctxSuper(sup))}</div>`;
+  }
+  function ligarExtras() {
+    const a = atual();
+    C.el.querySelector('[data-extras-criar]')?.addEventListener('click', async () => {
+      try { const n = await api('/api/controle/supers', 'POST', { nome: a.nome.slice(0, 40), anexo: a.id, itens: [] }); (C.sit.supers ||= []).push(n); C.montandoExtras = true; desenhar(); }
+      catch (e) { aviso(e.message); }
+    });
+    C.el.querySelector('[data-extras-editar]')?.addEventListener('click', () => { C.montandoExtras = true; desenhar(); });
+    const sup = anexoDe(a);
+    if (sup && C.el.querySelector('.ctlExtras')) SuperControle.ligar(C.el, ctxSuper(sup));
+  }
   function ctxSuper(sup) {
     const porId = (id) => (C.sit.aparelhos || []).find((a) => a.id === id) || null;
     return {
-      el: C.el, sup, montando: !!C.montando,
+      el: C.el, sup, montando: !!(sup.anexo ? C.montandoExtras : C.montando),
       aparelho: porId,
       aparelhos: () => visiveis(C.sit),
       teclas: () => C.sit.teclas || [],
       aviso: (m) => aviso(m),
       redesenhar: desenhar,
-      montar: (sim) => { C.montando = sim; desenhar(); },
+      montar: (sim) => { if (sup.anexo) C.montandoExtras = sim; else C.montando = sim; desenhar(); },
       enviar: (b) => {
         const a = porId(b.aparelho);
+        // ensinando as teclas do receptor: o botão a mais ensina a tecla dele
+        if (sup.anexo && a?.ir && C.ensinando && a.id === sup.anexo) return ensinar(b.tecla);
         if (!a) return aviso('Esse botão é de um aparelho que não existe mais. Toque em Montar para trocar.');
         if (a.ir && !(a.aprendidas || []).includes(b.tecla)) return aviso(`A tecla “${SuperControle.nomeTecla(b.tecla)}” ainda não foi ensinada a ${a.nome}: ensine no controle dele (aba Aparelhos › Controlar › Ensinar teclas).`, 7000);
         enviar(b.tecla, null, a);
       },
       // botão de vários comandos (2.0.11): o servidor executa a sequência
       apertar: (b) => {
+        if (sup.anexo && C.ensinando) return aviso('Este botão é um atalho de vários comandos: ele usa as teclas já ensinadas. Para ensinar, toque nas teclas de um comando só.', 6000);
         for (const c of b.comandos) {
           const a = porId(c.aparelho);
           if (!a) return aviso('Um dos comandos é de um aparelho que não existe mais. Toque em Montar para trocar.');
@@ -354,6 +377,10 @@ const Controle = (() => {
         desenhar();
       },
       apagar: async () => {
+        if (sup.anexo) {
+          try { await api('/api/controle/supers/' + sup.id, 'DELETE'); C.sit.supers = C.sit.supers.filter((x) => x.id !== sup.id); C.montandoExtras = false; desenhar(); } catch (e) { aviso(e.message); }
+          return;
+        }
         try { await api('/api/controle/supers/' + sup.id, 'DELETE'); C.sit.supers = C.sit.supers.filter((x) => x.id !== sup.id); C.super = null; C.montando = false; pref.set('controle.super', null); C.aba = 'aparelhos'; desenhar(); }
         catch (e) { aviso(e.message); }
       },
@@ -815,7 +842,7 @@ const Controle = (() => {
         <label class="campo"><span>Controle padrão de ${h(C.nomeFonte || 'esta fonte')}</span>
           <select id="ctlPadrao"><option value="">Automático (o último usado ou o aparelho detectado)</option>
             ${l.map((a) => `<option value="${a.id}" ${a.id === padrao ? 'selected' : ''}>${h(a.nome)}</option>`).join('')}
-            ${(C.sit.supers || []).length ? `<optgroup label="Super controles">${C.sit.supers.map((x) => `<option value="super:${x.id}" ${'super:' + x.id === padrao ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}</select></label>
+            ${livres().length ? `<optgroup label="Super controles">${livres().map((x) => `<option value="super:${x.id}" ${'super:' + x.id === padrao ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}</select></label>
         <p class="fraco">Ao abrir esta fonte, o controle já vem neste aparelho, em todos os apps.</p></div>` : '';
     return blocoPadrao + `<div class="ctlLista">${l.map((a) => {
         const usar = pronto(a);
@@ -847,7 +874,7 @@ const Controle = (() => {
           <div class="fraco">${h([a.local, enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div></div>
           <div class="linha"><button class="b" data-lembrar="${a.id}">Mostrar de novo</button></div></div>`).join('')}</details>` : ''}
       <div class="ctlSupers"><div class="ctlSupersT"><b>Super controles</b> <span class="fraco">um controle com botões de vários aparelhos</span></div>
-        ${(C.sit.supers || []).map((x) => `<div class="ctlItem ${x.id === C.super ? 'on' : ''}"><div class="ctlItemT"><b>${h(x.nome)}</b>
+        ${livres().map((x) => `<div class="ctlItem ${x.id === C.super ? 'on' : ''}"><div class="ctlItemT"><b>${h(x.nome)}</b>
             <div class="fraco">${x.itens.filter((i) => i.tipo === 'botao').length} botões · ${[...new Set(x.itens.filter((i) => i.tipo === 'botao').map((i) => (C.sit.aparelhos || []).find((a) => a.id === i.aparelho)?.nome).filter(Boolean))].join(', ') || 'nenhum aparelho ainda'}</div></div>
           <div class="linha"><button class="b p" data-super="${x.id}">Usar</button><button class="b" data-supermontar="${x.id}">Montar</button></div></div>`).join('')}
         <div class="linha"><input id="superNome" placeholder="Nome do super controle (ex.: Sala)" maxlength="40" style="flex:1"><button class="b" id="superNovo">Criar</button></div>

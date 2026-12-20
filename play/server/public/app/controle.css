@@ -237,3 +237,13 @@
 .controle .super.montando .supB{overflow:visible}
 .controle .super.montando .supTira{top:-8px;right:-8px}
 .controle .super.montando .supB.mini .supTira{top:-7px;right:-7px}
+/* 2.0.42: figura por cima dos botões e botões extras embaixo do controle de um aparelho */
+.controle .supB.comFig{padding:3px;flex-direction:column;gap:1px}
+.controle .supB .supFig{flex:1;min-height:0;width:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+.controle .supB .supFigNome{font-size:10px;font-weight:600;line-height:1.1;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.controle .supB.mini .supFigNome{display:none}
+.controle .supFigLinha .supFig{width:40px;height:40px;object-fit:contain;border-radius:8px;background:#0f1530;border:1px solid var(--linha,#26304f)}
+.controle .ctlExtras{margin-top:12px;border-top:1px solid var(--linha,#26304f);padding-top:6px}
+.controle .ctlExtras .super{padding-bottom:0}
+.controle .ctlExtrasB{align-self:center;display:block;margin:10px auto 0;background:none;border:1px dashed var(--linha,#3a4466);color:var(--fraco,#94a3b8);border-radius:12px;padding:8px 16px;font-size:13px;cursor:pointer}
+.controle .ctlExtrasB:hover{color:#fff;border-color:#94a3b8}

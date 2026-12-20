@@ -29,7 +29,7 @@ faxina(CACHE_HLS);
 const aoVivo = criarAoVivo({ dados: DADOS, db, gravar: banco.gravar });
 // TVs (o antigo app Calivix): dados em <dados>/tvs, com a mesma chave ADB que as TVs já aprovaram
 const tvs = await criarTvs({ dados: process.env.TVS_DIR || path.join(DADOS, 'tvs'), versao: VERSAO });
-const controle = criarControle({ tvs, aoVivo, db, banco });
+const controle = criarControle({ tvs, aoVivo, db, banco, dados: DADOS });
 for (const sinal of ['SIGTERM', 'SIGINT']) process.prependListener(sinal, () => tvs.gravarJa());
 
 // ---------- senha e sessões ----------

@@ -9,10 +9,45 @@
 // Arrasto (2.0.11): o gesto mede no espaço da grade (não no do próprio item, que se move e fazia tremer) e já no
 // primeiro toque num item a rolagem da tela para, para ela não roubar o gesto (as etiquetas não saíam do lugar).
 import SwiftUI
+import PhotosUI
+
+/// 2.0.42: a figura de um botão (logo do canal…), guardada no servidor. A imagem de um id nunca muda: fica em
+/// cache na memória enquanto o app está aberto.
+struct FiguraView: View {
+    let id: String
+    @State private var img: UIImage?
+    private static let cache = NSCache<NSString, UIImage>()
+    var body: some View {
+        Group {
+            if let img = img ?? Self.cache.object(forKey: id as NSString) { Image(uiImage: img).resizable().scaledToFit() }
+            else { Color.clear }
+        }
+        .task(id: id) {
+            if Self.cache.object(forKey: id as NSString) != nil { return }
+            if let d = try? await Api.shared.figura(id), let i = UIImage(data: d) { Self.cache.setObject(i, forKey: id as NSString); img = i }
+        }
+        .accessibilityHidden(true)
+    }
+    /// Reduz a foto escolhida (no máximo 512 px, PNG para manter o fundo transparente dos logos) antes de enviar
+    static func preparar(_ dados: Data) -> Data? {
+        guard let i = UIImage(data: dados) else { return nil }
+        let lado: CGFloat = 512, escala = min(1, lado / max(i.size.width, i.size.height))
+        let tam = CGSize(width: max(1, (i.size.width * escala).rounded()), height: max(1, (i.size.height * escala).rounded()))
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1
+        return UIGraphicsImageRenderer(size: tam, format: f).image { _ in i.draw(in: CGRect(origin: .zero, size: tam)) }.pngData()
+    }
+}
 
 struct SuperView: View {
     @EnvironmentObject var m: Modelo
     let sup: SuperControle
+    /// 2.0.42: botões extras embaixo do controle de um aparelho (sem rolagem própria, com o modo Editar só deles)
+    var anexo = false
+    @State private var editandoAnexo = false
+    private var montando: Bool { anexo ? (editandoAnexo || sup.itens.isEmpty) : m.montando } // botões extras ainda vazios: já abrem editando
+    private func montar(_ v: Bool) { if anexo { editandoAnexo = v } else { m.montando = v } }
+    /// aparelho sugerido para um botão novo: o do controle, nos botões extras
+    private var aparelhoInicial: String? { sup.anexo.flatMap { m.aparelho($0)?.id } ?? m.aparelhos.first?.id }
     @State private var editando: ItemSuper?
     @State private var novoBotao = false
     @State private var etiqueta: ItemSuper?
@@ -29,15 +64,17 @@ struct SuperView: View {
     var body: some View {
         VStack(spacing: 8) {
             barra
-            if m.montando { Text("Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
+            if montando { Text(anexo ? "Botões a mais neste controle: uma tecla, um atalho com vários comandos (ex.: um canal) e, se quiser, uma figura. Arraste para mudar de lugar; toque para editar." : "Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
             if sup.itens.isEmpty {
-                Text(m.montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”." : "Super controle vazio: toque em Montar.")
+                Text(anexo ? "Nenhum botão a mais ainda. Toque em “＋ Botão”." : montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”." : "Super controle vazio: toque em Montar.")
                     .font(.footnote).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
             }
-            ScrollView { corpo.padding(.bottom, 12) }
-                .scrollDisabled(segurando)
+            if anexo { corpo } else {
+                ScrollView { corpo.padding(.bottom, 12) }
+                    .scrollDisabled(segurando)
+            }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, anexo ? 0 : 16)
         .sheet(item: $editando) { b in
             if b.trackpad { EditorTrackpad(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.medium, .large]) }
             else { EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]) }
@@ -56,34 +93,37 @@ struct SuperView: View {
             Button("Salvar") { let n = nome.trimmingCharacters(in: .whitespaces); if !n.isEmpty { m.salvarSuper(sup, nome: n) } }
             Button("Cancelar", role: .cancel) {}
         }
-        .confirmationDialog("Apagar o super controle “\(sup.nome)”?", isPresented: $apagar, titleVisibility: .visible) {
+        .confirmationDialog(anexo ? "Apagar todos os botões a mais deste controle?" : "Apagar o super controle “\(sup.nome)”?", isPresented: $apagar, titleVisibility: .visible) {
             Button("Apagar", role: .destructive) {
-                Task { do { try await Api.shared.apagarSuper(sup.id); m.usarSuper(nil); await m.atualizar() } catch { m.aviso = error.localizedDescription } }
+                Task { do { try await Api.shared.apagarSuper(sup.id); if anexo { editandoAnexo = false } else { m.usarSuper(nil) }; await m.atualizar() } catch { m.aviso = error.localizedDescription } }
             }
         } message: { Text("Os aparelhos e as teclas ensinadas continuam como estão.") }
     }
 
     private var barra: some View {
         HStack(spacing: 8) {
-            if m.montando {
-                Button("＋ Botão") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "botao", aparelho: m.aparelhos.first?.id, tecla: nil, x: 0, y: 0, w: 1, h: 1) }
+            if montando {
+                Button("＋ Botão") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "botao", aparelho: aparelhoInicial, tecla: nil, x: 0, y: 0, w: 1, h: 1) }
                     .buttonStyle(.borderedProminent).disabled(m.aparelhos.isEmpty)
-                Button("＋ Trackpad") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "trackpad", aparelho: m.aparelhos.first?.id, x: 0, y: 0, w: 3, h: 3) }
+                Button("＋ Trackpad") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "trackpad", aparelho: aparelhoInicial, x: 0, y: 0, w: 3, h: 3) }
                     .buttonStyle(.bordered).disabled(m.aparelhos.isEmpty)
                 Button("＋ Etiqueta") { textoEtiqueta = ""; etiqueta = ItemSuper(id: SuperTabela.novoId(), tipo: "etiqueta", x: 0, y: SuperTabela.fim(sup.itens)) }.buttonStyle(.bordered)
                 Spacer()
-                Menu {
+                if anexo {
+                    Button("Apagar todos", role: .destructive) { apagar = true }.buttonStyle(.bordered)
+                } else { Menu {
                     Picker("Fundo", selection: Binding(get: { controle ? "controle" : "plano" }, set: { m.salvarSuper(sup, fundo: $0) })) {
                         Label("Plano", systemImage: "rectangle").tag("plano")
                         Label("Desenho de controle", systemImage: "appletvremote.gen4").tag("controle")
                     }
                     Button("Renomear", systemImage: "pencil") { nome = sup.nome; renomeando = true }
                     Button("Apagar", systemImage: "trash", role: .destructive) { apagar = true }
-                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
-                Button("Concluir") { m.montando = false }.buttonStyle(.borderedProminent)
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) } }
+                Button("Concluir") { montar(false) }.buttonStyle(.borderedProminent)
             } else {
+                if anexo { Text("Meus botões").font(.subheadline.bold()) }
                 Spacer()
-                Button("Montar") { m.montando = true }.buttonStyle(.bordered)
+                Button(anexo ? "Editar" : "Montar") { montar(true) }.buttonStyle(.bordered)
             }
         }.font(.footnote.bold()).tint(Cor.acento)
     }
@@ -115,7 +155,7 @@ struct SuperView: View {
         GeometryReader { g in
             let col = g.size.width / SuperTabela.colunas, L = SuperTabela.linha
             ZStack(alignment: .topLeading) {
-                if m.montando {
+                if montando {
                     Path { p in
                         for i in 1..<4 { p.move(to: CGPoint(x: CGFloat(i) * col, y: 0)); p.addLine(to: CGPoint(x: CGFloat(i) * col, y: g.size.height)) }
                         var y: CGFloat = 0; while y < g.size.height { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: g.size.width, y: y)); y += L / 2 }
@@ -149,15 +189,15 @@ struct SuperView: View {
                 ForEach(sup.itens.filter { $0.tipo == "etiqueta" }) { e in
                     let d = arrasto?.id == e.id ? arrasto!.d : .zero
                     rotulo(e)
-                        .modifier(Montagem(ativo: m.montando, segurando: $segurando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
-                        .overlay(alignment: .topTrailing) { if m.montando && arrasto == nil { xis(e) } }
+                        .modifier(Montagem(ativo: montando, segurando: $segurando, aoArrastar: { arrasto = (e.id, $0) }, aoSoltar: { soltar(e, $0, col: col) }, aoTocar: { textoEtiqueta = e.texto ?? ""; etiqueta = e }))
+                        .overlay(alignment: .topTrailing) { if montando && arrasto == nil { xis(e) } }
                         .offset(x: CGFloat(e.x) * col + d.width, y: CGFloat(e.y) * L - 2 + d.height)
                         .zIndex(arrasto?.id == e.id ? 6 : 3)
                 }
             }
             .coordinateSpace(name: "grade")
         }
-        .frame(height: CGFloat(max(controle ? 7 : 3, SuperTabela.fim(sup.itens)) + (m.montando ? 1.5 : 0.3)) * SuperTabela.linha)
+        .frame(height: CGFloat(max(controle ? 7 : anexo ? 1 : 3, SuperTabela.fim(sup.itens)) + (montando ? 1.5 : 0.3)) * SuperTabela.linha)
     }
 
     @ViewBuilder private func botao(_ b: ItemSuper, col: CGFloat) -> some View {
@@ -165,7 +205,14 @@ struct SuperView: View {
         let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
         let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
         let mini = (b.w ?? 1) < 1 || (b.h ?? 1) < 1
-        let face = Text(texto).font(.system(size: mini ? (b.icone?.isEmpty == false ? 13 : 11) : (b.icone?.isEmpty == false ? 19 : 14), weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
+        let face = Group {
+            if let f = b.figura, !f.isEmpty {
+                VStack(spacing: 1) {
+                    FiguraView(id: f).padding(.horizontal, 3).padding(.top, 3).padding(.bottom, (b.rotulo?.isEmpty == false && !mini) ? 0 : 3)
+                    if let r = b.rotulo, !r.isEmpty, !mini { Text(r).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.bottom, 2) }
+                }
+            } else { Text(texto) }
+        }.font(.system(size: mini ? (b.icone?.isEmpty == false ? 13 : 11) : (b.icone?.isEmpty == false ? 19 : 14), weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
             .foregroundStyle(destaque ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, mini ? 1 : 0)
@@ -173,7 +220,7 @@ struct SuperView: View {
             .overlay(RoundedRectangle(cornerRadius: mini ? 9 : 14).stroke(destaque ? Cor.acento : (cor ?? Cor.linha), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
             .overlay(alignment: .topTrailing) { if b.varios { Text("\(b.lista.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(Cor.fraco).padding(.top, 3).padding(.trailing, 6) } }
             .opacity(falta ? 0.5 : 1)
-        if m.montando {
+        if montando {
             face.overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
                 .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (b.id, $0) }, aoSoltar: { soltarBotao(b, $0, col: col) }, aoTocar: { novoBotao = false; editando = b }))
                 .overlay(alignment: .topTrailing) { if arrasto == nil { xis(b) } }
@@ -185,7 +232,7 @@ struct SuperView: View {
     @ViewBuilder private func trackpad(_ t: ItemSuper, col: CGFloat) -> some View {
         let a = m.aparelho(t.aparelho)
         let faltam = a?.infravermelho == true ? SuperTabela.setasTrackpad.filter { !(a?.aprendidas ?? []).contains($0) } : []
-        if m.montando {
+        if montando {
             TrackpadView(nome: a?.nome ?? "?", falta: a == nil || !faltam.isEmpty, ativo: false) { _ in }
                 .overlay(RoundedRectangle(cornerRadius: 26).stroke(Cor.fraco.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])).padding(-3))
                 .modifier(Montagem(ativo: true, segurando: $segurando, aoArrastar: { arrasto = (t.id, $0) }, aoSoltar: { soltarBotao(t, $0, col: col) }, aoTocar: { novoBotao = false; editando = t }))
@@ -216,8 +263,8 @@ struct SuperView: View {
     }
     private func rotulo(_ e: ItemSuper) -> some View {
         Text((e.texto ?? "").uppercased()).font(.system(size: 12, weight: .bold)).kerning(0.5).foregroundStyle(Cor.acento)
-            .padding(.horizontal, m.montando ? 9 : 6).padding(.vertical, m.montando ? 6 : 1).fixedSize()
-            .overlay { if m.montando { RoundedRectangle(cornerRadius: 6).stroke(Cor.fraco.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) } }
+            .padding(.horizontal, montando ? 9 : 6).padding(.vertical, montando ? 6 : 1).fixedSize()
+            .overlay { if montando { RoundedRectangle(cornerRadius: 6).stroke(Cor.fraco.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) } }
             .background { if arrasto?.id == e.id { RoundedRectangle(cornerRadius: 6).fill(Cor.cartao2) } }
             .contentShape(Rectangle())
     }
@@ -343,6 +390,10 @@ struct EditorBotao: View {
     @State private var varios = false
     @State private var cmds: [ComandoSuper] = []
     @State private var modo = "sequencia"
+    @State private var foto: PhotosPickerItem?
+    @State private var enviandoFigura = false
+    @State private var novaTecla: Int? // -1: a tecla do botão de um comando; 0…: a do comando i
+    @State private var nomeNovaTecla = ""
 
     init(sup: SuperControle, item: ItemSuper, novo: Bool) {
         self.sup = sup; self._item = State(initialValue: item); self.novo = novo
@@ -366,6 +417,12 @@ struct EditorBotao: View {
                 }
             }
             .scrollContentBackground(.hidden).background(Cor.fundo)
+            .alert("Tecla nova", isPresented: Binding(get: { novaTecla != nil }, set: { if !$0 { novaTecla = nil } })) {
+                TextField("Ex.: Netflix, Gravações", text: $nomeNovaTecla)
+                Button("Criar") { criarTecla() }
+                Button("Cancelar", role: .cancel) {}
+            } message: { Text("Uma tecla que o controle original tem e esta tela não. Depois, ensine-a no controle do aparelho (Ensinar).") }
+            .onChange(of: foto) { _, f in if let f { carregarFigura(f) } }
             .navigationTitle(novo ? "Novo botão" : "Botão").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
@@ -395,6 +452,13 @@ struct EditorBotao: View {
                             .foregroundStyle(item.tecla == t ? Cor.acento : .white)
                     }.buttonStyle(.plain)
                 }
+                if ap?.infravermelho == true {
+                    Button { nomeNovaTecla = ""; novaTecla = -1 } label: {
+                        Label("Tecla nova", systemImage: "plus").font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Cor.linha, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    }.buttonStyle(.plain).foregroundStyle(Cor.fraco)
+                }
             }
         } header: { Text("Tecla") } footer: { if m.aparelho(item.aparelho)?.infravermelho == true { Text("As tracejadas ainda não foram ensinadas a esse aparelho: ensine no controle dele antes de usar.") } }
     }
@@ -421,12 +485,14 @@ struct EditorBotao: View {
                 Picker("Aparelho", selection: Binding(get: { cmds[i].aparelho }, set: { cmds[i].aparelho = $0; cmds[i].tecla = "" })) {
                     ForEach(m.aparelhos) { a in Text(a.nome + (a.infravermelho ? " (IR)" : "")).tag(a.id) }
                 }.pickerStyle(.menu).labelsHidden()
-                Picker("Tecla", selection: Binding(get: { cmds[i].tecla }, set: { cmds[i].tecla = $0; if i == 0 { sugerir($0) } })) {
+                Picker("Tecla", selection: Binding(get: { cmds[i].tecla }, set: { if $0 == "+nova" { nomeNovaTecla = ""; novaTecla = i; return }; cmds[i].tecla = $0; if i == 0 { sugerir($0) } })) {
                     Text("Escolha a tecla…").tag("")
                     ForEach(teclas(ap), id: \.self) { t in
                         let falta = ap?.infravermelho == true && !(ap?.aprendidas ?? []).contains(t)
                         Text(SuperTabela.nome(t) + (falta ? " (não ensinada)" : "")).tag(t)
                     }
+                    if !cmds[i].tecla.isEmpty && !teclas(ap).contains(cmds[i].tecla) { Text(SuperTabela.nome(cmds[i].tecla) + " (não ensinada)").tag(cmds[i].tecla) }
+                    if ap?.infravermelho == true { Text("＋ Tecla nova…").tag("+nova") }
                 }.pickerStyle(.menu).labelsHidden()
                 if modo != "junto" && i > 0 {
                     Stepper {
@@ -474,6 +540,17 @@ struct EditorBotao: View {
                 TextField("Nome no botão (ex.: Ligar tudo)", text: Binding(get: { item.rotulo ?? "" }, set: { item.rotulo = String($0.prefix(24)) }))
             }
             HStack(spacing: 10) {
+                Text("Figura").foregroundStyle(Cor.fraco)
+                if let f = item.figura, !f.isEmpty {
+                    FiguraView(id: f).frame(width: 44, height: 44).background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 8))
+                }
+                Spacer()
+                if enviandoFigura { ProgressView() }
+                PhotosPicker(selection: $foto, matching: .images) { Text(item.figura?.isEmpty == false ? "Trocar" : "Escolher imagem") }.buttonStyle(.bordered)
+                if item.figura?.isEmpty == false { Button("Tirar") { item.figura = nil }.buttonStyle(.bordered) }
+            }
+            if item.figura?.isEmpty != false { Text("Opcional: uma imagem por cima do botão para reconhecê-lo (ex.: o logo do canal). Com “Nome”, o nome aparece embaixo da figura.").font(.caption).foregroundStyle(Cor.fraco) }
+            HStack(spacing: 10) {
                 Text("Cor").foregroundStyle(Cor.fraco)
                 ForEach(SuperTabela.cores, id: \.0) { c in
                     Button { item.cor = c.0 } label: {
@@ -488,8 +565,43 @@ struct EditorBotao: View {
     }
 
     private func teclas(_ ap: Aparelho?) -> [String] {
-        if ap?.infravermelho == true { return SuperTabela.ordenar(SuperTabela.teclasIr) }
+        if ap?.infravermelho == true { // as de sempre e as que o usuário criou e ensinou (2.0.42)
+            var l = SuperTabela.teclasIr
+            for t in ap?.aprendidas ?? [] where !l.contains(t) { l.append(t) }
+            if ap?.id == item.aparelho, let t = item.tecla, !l.contains(t) { l.append(t) }
+            return SuperTabela.ordenar(l)
+        }
         return SuperTabela.ordenar((m.situacao?.teclas ?? []).filter { SuperTabela.nomes[$0] != nil })
+    }
+    /// "Netflix" → NETFLIX (o formato das teclas: letras maiúsculas, números e _)
+    static func teclaDoNome(_ n: String) -> String {
+        let s = n.folding(options: .diacriticInsensitive, locale: Locale(identifier: "pt_BR")).uppercased()
+        var t = String(s.map { ($0.isASCII && ($0.isLetter || $0.isNumber)) ? $0 : "_" })
+        while t.contains("__") { t = t.replacingOccurrences(of: "__", with: "_") }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        if t.isEmpty { return "" }
+        if !(t.first!.isLetter) { t = "T_" + t }
+        return String(t.prefix(20))
+    }
+    private func criarTecla() {
+        let t = Self.teclaDoNome(nomeNovaTecla)
+        guard !t.isEmpty, let i = novaTecla else { novaTecla = nil; return }
+        if i < 0 {
+            item.tecla = t
+            if simbolo { simbolo = false }
+            if item.rotulo?.isEmpty != false { item.rotulo = String(nomeNovaTecla.trimmingCharacters(in: .whitespaces).prefix(24)) }
+        } else if cmds.indices.contains(i) { cmds[i].tecla = t }
+        novaTecla = nil
+    }
+    private func carregarFigura(_ f: PhotosPickerItem) {
+        enviandoFigura = true
+        Task {
+            defer { enviandoFigura = false; foto = nil }
+            do {
+                guard let d = try await f.loadTransferable(type: Data.self), let png = FiguraView.preparar(d) else { m.aviso = "Não deu para abrir essa imagem."; return }
+                item.figura = try await Api.shared.enviarFigura(png, tipo: "image/png")
+            } catch { m.aviso = error.localizedDescription }
+        }
     }
     // símbolo e cor sugeridos pela tecla (dá para trocar)
     private func sugerir(_ t: String) {
