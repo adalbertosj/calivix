@@ -66,7 +66,7 @@ public class AoVivo extends Activity {
     private NoAr.Web painel;
     private TextView botaoCtl;
     private String nomePlaca = "";
-    private BotoesNaTela botoes;
+    private BotoesNativos botoes;
 
     // quadro mais novo esperando decodificação
     private final Object trava = new Object();
@@ -123,7 +123,7 @@ public class AoVivo extends Activity {
     private void criarBotoes() {
         if (botoes == null) {
             String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
-            botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + android.net.Uri.encode(Ajustes.token(this)) + "&fonte=" + android.net.Uri.encode("local:" + n), this::botoesSumiram, this::botoesSemControle);
+            botoes = new BotoesNativos(this, raiz, barra, null, "local:" + n, this::botoesSumiram, this::botoesSemControle);
             if (painel != null) botoes.margemDireita(dp(360));
         }
     }

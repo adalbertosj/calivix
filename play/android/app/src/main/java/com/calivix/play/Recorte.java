@@ -98,14 +98,9 @@ final class Recorte {
             mx = (int) nx; my = (int) ny; decidido = true;
             return;
         }
-        if (travado) {
-            if (agora - medidas.peekFirst()[0] < 3000) return;
-            long nx = 0, ny = 0;
-            for (long[] m : medidas) { nx = Math.max(nx, m[1]); ny = Math.max(ny, m[2]); }
-            if (nx < mx) mx = (int) nx;
-            if (ny < my) my = (int) ny;
-            return;
-        }
+        // 2.0.41: travado (No Ar), o corte decidido no começo não muda mais, nem para diminuir: o usuário quer a
+        // imagem sempre no mesmo tamanho. Para medir de novo: Faixas desligado e ligado.
+        if (travado) return;
         // imagem apareceu fora do corte: diminui já
         if (cx < mx) mx = cx;
         if (cy < my) my = cy;

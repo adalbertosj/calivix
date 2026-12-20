@@ -50,6 +50,7 @@ const box = () => { try { return CalivixBox; } catch { return null; } };
 const CalivixBotoes = BotoesTela.ligar(document.getElementById('tela'), null, {
   aoEsconder: () => box()?.escondeu(),
   semControle: () => box()?.semControle(),
+  aoTeclar: () => box()?.teclou?.(),
 });
 </script>
 </body>

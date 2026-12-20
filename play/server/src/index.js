@@ -2,6 +2,7 @@
 // aparelhos e entrega por streaming (arquivo original com Range ou HLS mais leve), Ao vivo (placas de captura)
 // e as TVs (ajustes por ADB, controle remoto e o MCP do Claude, em src/tvs). Node puro, sem dependências.
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -338,6 +339,16 @@ async function api(req, res, url) {
     const b = await corpo(req), n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(Number(v).toFixed(d)) : '-');
     console.log(`[aovivo] medidas ${r[1]} ${s.nome || 'aparelho'}: nível ${n(b.nivel)} ${n(b.largura)}x${n(b.altura)} ${n(b.fps, 1)} q/s (placa ${n(b.fpsAlvo)}), ida e volta ${n(b.rtt * 1000)} ms (mín ${n(b.rttMin * 1000)}), perda ${n(b.perda * 100, 1)}%, decodificar ${n(b.msQuadro, 1)} ms/quadro, jogados ${n(b.pulados)}${b.mostrados != null ? `, na tela ${n(b.mostrados, 1)} q/s` : ''}${b.congel != null ? `, congelou ${n(b.congel)}x (${n(b.congelMs)} ms), reserva ${n(b.reservaMs)} ms, som remendado ${n(b.somFalho * 100, 2)}%` : ''}, motivo ${String(b.motivo || '-').slice(0, 80)}`);
     return json(res, 200, { ok: true });
+  }
+  // Ao vivo contínuo da box (2.0.41): repassa o MP4 sem fim do go2rtc enquanto a box estiver lendo
+  if ((r = /^\/api\/aovivo\/(\w+)\/continuo\.mp4$/.exec(p)) && m === 'GET') {
+    const ac = new AbortController();
+    res.on('close', () => ac.abort());
+    const g = await aoVivo.continuo(r[1], Number(url.searchParams.get('nivel')) || 0, ac.signal);
+    res.writeHead(200, { 'content-type': 'video/mp4', 'cache-control': 'no-store' });
+    res.flushHeaders?.();
+    Readable.fromWeb(g.body).on('error', () => res.destroy()).pipe(res);
+    return;
   }
   if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {
     const resposta = await aoVivo.webrtc(r[1], await texto(req), Number(url.searchParams.get('nivel')) || 0);

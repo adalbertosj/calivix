@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.40"
+version: "2.0.41"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Box do carro: quando o Tailscale da box estiver desligado, o Calivix manda ligá-lo e tenta de novo sozinho, em vez de ficar em "sem conexão". O Calivix Carro 1.9.7 deixa o Tailscale como VPN sempre ativa da box, para ele voltar sozinho a cada partida.
+  No Ar na box do carro: novo modo Ao vivo contínuo, sem engasgos nem atraso de som, em 1080p mais nítido, que só cai para 720p quando a conexão piora de verdade. Uma ligação no celular só tira o som, sem travar a imagem. Os botões da tela da box ficaram mais rápidos, e no Mac voltam ao lugar ao fechar o controle remoto.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

@@ -63,6 +63,118 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
     private boolean temQuadro;
     private FloatBuffer vert;
 
+    // 2.0.41: ritmo constante no No Ar ao vivo. Pela rede do celular os quadros chegam em rajadas (o servidor manda
+    // um a cada 33 ms, a box recebia vários juntos e depois nenhum por centenas de ms): a imagem andava aos trancos
+    // em 1080p. Agora cada quadro que chega é copiado para um anel de texturas e sai na tela no ritmo da fonte,
+    // a cada vsync certo, com uns 3 quadros (0,1 s) de reserva.
+    // 2.0.41: a reserva (alvo) varia: 3 quadros no Ao vivo, 1 no Ao vivo do controle (resposta mais rápida aos botões)
+    // e 2 no Estável (que já chega no ritmo certo: o anel só encaixa cada quadro num vsync da tela de 30 Hz do carro,
+    // em vez de desenhar na hora em que chega e às vezes perder a vez).
+    private static final int ANEL = 8;
+    private volatile int ALVO = 3;
+    private boolean suave;
+    private double periodoMs = 1000 / 30.0;
+    private final int[] anelTex = new int[ANEL], anelFbo = new int[ANEL];
+    private int anelW, anelH, entW = 1920, entH = 1080, mostrado = -1;
+    private final java.util.ArrayDeque<Integer> fila = new java.util.ArrayDeque<>(), livres = new java.util.ArrayDeque<>();
+    private boolean tocando;
+    private long proximoNs;
+    private android.view.Choreographer coreo;
+    private int prog2, aPos2, aTex2, uMtx2;
+    private static final float[] IDENT = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    private final android.view.Choreographer.FrameCallback vs = new android.view.Choreographer.FrameCallback() {
+        @Override public void doFrame(long t) { if (suave) { coreo.postFrameCallback(this); apresentar(t); } }
+    };
+
+    /** Liga (ou desliga) o ritmo constante com reserva (No Ar ao vivo); fps = quadros por segundo da fonte. */
+    void suavizar(boolean s, double fps) { suavizar(s, fps, 3); }
+    void suavizar(boolean s, double fps, int reserva) {
+        h.post(() -> {
+            ALVO = Math.max(1, Math.min(4, reserva));
+            periodoMs = 1000 / Math.max(10, Math.min(60, fps > 0 ? fps : 30));
+            if (s == suave) return;
+            suave = s;
+            if (s) {
+                if (coreo == null) coreo = android.view.Choreographer.getInstance();
+                proximoNs = 0; tocando = false;
+                coreo.postFrameCallback(vs);
+            } else {
+                EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
+                liberarAnel();
+                redesenhar();
+            }
+        });
+    }
+
+    private void liberarAnel() {
+        if (anelW > 0) {
+            GLES20.glDeleteFramebuffers(ANEL, anelFbo, 0);
+            GLES20.glDeleteTextures(ANEL, anelTex, 0);
+        }
+        anelW = anelH = 0;
+        fila.clear(); livres.clear(); mostrado = -1; tocando = false;
+    }
+
+    private void garantirAnel() {
+        if (anelW == entW && anelH == entH) return;
+        liberarAnel();
+        GLES20.glGenTextures(ANEL, anelTex, 0);
+        GLES20.glGenFramebuffers(ANEL, anelFbo, 0);
+        for (int i = 0; i < ANEL; i++) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, anelTex[i]);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, entW, entH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, anelFbo[i]);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, anelTex[i], 0);
+            livres.add(i);
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        anelW = entW; anelH = entH;
+    }
+
+    /** Copia o quadro que acabou de chegar para o anel (se o anel está cheio, o mais antigo da fila sai). */
+    private void guardarNoAnel() {
+        garantirAnel();
+        Integer i = livres.poll();
+        if (i == null) i = fila.poll();
+        if (i == null) return;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, anelFbo[i]);
+        GLES20.glViewport(0, 0, anelW, anelH);
+        if (cheio == null) {
+            float[] q = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};
+            cheio = ByteBuffer.allocateDirect(q.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            cheio.put(q).position(0);
+        }
+        FloatBuffer atual = vert;
+        vert = cheio;
+        desenhar(true, 0);
+        vert = atual;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        fila.add(i);
+    }
+
+    /** A cada vsync: mostra o próximo quadro da fila quando chega a hora dele. */
+    private void apresentar(long agoraNs) {
+        if (proximoNs != 0 && agoraNs + 4_000_000L < proximoNs) return;
+        if (!tocando) { if (fila.size() < ALVO) return; tocando = true; proximoNs = agoraNs; }
+        if (fila.isEmpty()) { tocando = false; return; } // acabou a reserva: espera juntar de novo
+        while (fila.size() > ALVO + 3) livres.add(fila.poll()); // atrasou demais (rajada grande): pula para perto
+        double p = periodoMs * (fila.size() > ALVO + 1 ? 0.92 : fila.size() < ALVO - 1 ? 1.08 : 1);
+        proximoNs += (long) (p * 1e6);
+        if (proximoNs < agoraNs) proximoNs = agoraNs;
+        int i = fila.poll();
+        if (mostrado >= 0) livres.add(mostrado);
+        mostrado = i;
+        long t0 = System.nanoTime();
+        ritmo.quadro();
+        EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
+        redesenhar();
+        ritmo.duracao(System.nanoTime() - t0);
+    }
+
     Projetor(Pronto pronto, Handler principal) {
         fio.start();
         h = new Handler(fio.getLooper());
@@ -165,6 +277,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
      */
     void tamanhoEntrada(int w, int hh, Runnable depois) {
         medirDesde = System.currentTimeMillis() + 1500;
+        if (w > 0 && hh > 0) h.post(() -> { entW = w; entH = hh; });
         // já aqui (e não só no fio do Projetor): quem desenha na entrada logo em seguida já pega o tamanho novo
         if (st != null && w > 0 && hh > 0) st.setDefaultBufferSize(w, hh);
         h.post(() -> {
@@ -211,6 +324,8 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
 
     void liberar() {
         h.post(() -> {
+            suave = false;
+            try { EGL14.eglMakeCurrent(dpy, pb, pb, ctx); liberarAnel(); } catch (Exception ignore) {}
             for (Saida o : saidas.values()) EGL14.eglDestroySurface(dpy, o.egl);
             saidas.clear();
             if (st != null) st.release();
@@ -230,7 +345,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
         h.post(() -> {
             if (st == null) return;
             long t0 = System.nanoTime();
-            ritmo.quadro();
+            if (!suave) ritmo.quadro();
             EGL14.eglMakeCurrent(dpy, pb, pb, ctx);
             st.updateTexImage();
             ultimoQuadro = android.os.SystemClock.uptimeMillis();
@@ -242,6 +357,7 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
                 ultimaMedida = agora;
                 try { medirQuadro(); } catch (Exception e) { Log.w(TAG, "faixas", e); }
             }
+            if (suave) { try { guardarNoAnel(); } catch (Exception e) { Log.w(TAG, "anel", e); } return; }
             redesenhar();
             ritmo.duracao(System.nanoTime() - t0);
         });
@@ -253,29 +369,34 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
             GLES20.glViewport(0, 0, o.w, o.h);
             GLES20.glClearColor(0, 0, 0, 1);
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-            if (temQuadro && o.w > 0 && o.h > 0) {
+            if ((suave ? mostrado >= 0 : temQuadro) && o.w > 0 && o.h > 0) {
                 // o maior retângulo com a proporção do vídeo que cabe na tela, centralizado
                 float a = aspecto * (1 - 2 * cx) / (1 - 2 * cy);
                 int vw = o.w, vh = Math.round(o.w / a);
                 if (vh > o.h) { vh = o.h; vw = Math.round(o.h * a); }
                 GLES20.glViewport((o.w - vw) / 2, (o.h - vh) / 2, vw, vh);
-                desenharQuadro();
+                if (suave) desenhar(false, anelTex[mostrado]); else desenharQuadro();
             }
             EGL14.eglSwapBuffers(dpy, o.egl);
         }
     }
 
-    private void desenharQuadro() {
-        GLES20.glUseProgram(prog);
+    private void desenharQuadro() { desenhar(true, 0); }
+
+    /** Desenha a textura da entrada (oes) ou uma do anel (t2d) com os vértices atuais. */
+    private void desenhar(boolean oes, int t2d) {
+        int p = oes ? prog : prog2, ap = oes ? aPos : aPos2, at = oes ? aTex : aTex2;
+        GLES20.glUseProgram(p);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
-        GLES20.glUniformMatrix4fv(uMtx, 1, false, mtx, 0);
+        if (oes) GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
+        else GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t2d);
+        GLES20.glUniformMatrix4fv(oes ? uMtx : uMtx2, 1, false, oes ? mtx : IDENT, 0);
         vert.position(0);
-        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, vert);
-        GLES20.glEnableVertexAttribArray(aPos);
+        GLES20.glVertexAttribPointer(ap, 2, GLES20.GL_FLOAT, false, 16, vert);
+        GLES20.glEnableVertexAttribArray(ap);
         vert.position(2);
-        GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, vert);
-        GLES20.glEnableVertexAttribArray(aTex);
+        GLES20.glVertexAttribPointer(at, 2, GLES20.GL_FLOAT, false, 16, vert);
+        GLES20.glEnableVertexAttribArray(at);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
 
@@ -301,6 +422,13 @@ final class Projetor implements SurfaceTexture.OnFrameAvailableListener {
         aPos = GLES20.glGetAttribLocation(prog, "aPos");
         aTex = GLES20.glGetAttribLocation(prog, "aTex");
         uMtx = GLES20.glGetUniformLocation(prog, "uMtx");
+        prog2 = programa(
+                "attribute vec4 aPos; attribute vec4 aTex; uniform mat4 uMtx; varying vec2 vTex;" +
+                "void main(){ gl_Position = aPos; vTex = (uMtx * aTex).xy; }",
+                "precision mediump float; varying vec2 vTex; uniform sampler2D sTex; void main(){ gl_FragColor = texture2D(sTex, vTex); }");
+        aPos2 = GLES20.glGetAttribLocation(prog2, "aPos");
+        aTex2 = GLES20.glGetAttribLocation(prog2, "aTex");
+        uMtx2 = GLES20.glGetUniformLocation(prog2, "uMtx");
         float[] q = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};
         vert = ByteBuffer.allocateDirect(q.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         vert.put(q).position(0);

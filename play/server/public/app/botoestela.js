@@ -67,6 +67,7 @@ const BotoesTela = (() => {
           const t = x.dataset.t;
           pararRep();
           Controle.teclar(t, aparelho);
+          op.aoTeclar?.(); // 2.0.41: a box passa do Estável para o Ao vivo, que responde na hora
           if (REPETE.test(t)) rep = setTimeout(() => { rep = setInterval(() => { if (!x.isConnected) return pararRep(); adiar(); Controle.teclar(t, aparelho); }, 150); }, 450);
         };
         x.onpointerup = x.onpointerleave = x.onpointercancel = parar;
@@ -113,11 +114,18 @@ const BotoesTela = (() => {
     window.addEventListener('resize', () => { if (aberto && aparelho && camada.isConnected) desenhar(); });
     // 2.0.22: a imagem muda de lugar sem a janela mudar (painel do controle abrindo ou fechando, corte das faixas):
     // a camada acompanha. Antes, ao fechar o painel, os botões ficavam onde a imagem estava com ele aberto.
+    // 2.0.41: o painel abre e fecha com animação e nem sempre muda o estilo do vídeo ou o tamanho do player (no Mac os
+    // botões ficavam onde a imagem estava com o painel aberto). Agora a camada também segue o tamanho do próprio vídeo,
+    // as mudanças dentro do player (painel entrando e saindo) e o fim das animações, e confere de novo logo depois.
     if (video && video !== el) {
-      let quadro = 0;
-      const seguir = () => { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(() => { if (camada.isConnected) posicionar(); }); };
+      let quadro = 0, depois = [];
+      const ajustar = () => { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(() => { if (camada.isConnected && !camada.hidden) posicionar(); }); };
+      const seguir = () => { ajustar(); depois.forEach(clearTimeout); depois = [150, 400, 800].map((ms) => setTimeout(ajustar, ms)); };
       new MutationObserver(seguir).observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
-      if (typeof ResizeObserver === 'function') new ResizeObserver(seguir).observe(el);
+      new MutationObserver(seguir).observe(el, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
+      if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(seguir); ro.observe(el); ro.observe(video); }
+      el.addEventListener('transitionend', seguir, true);
+      window.addEventListener('resize', seguir);
     }
     return { esconder: sinc ? esconderTudo : esconder, mostrar: sinc ? mostrarTudo : mostrar, get aberto() { return aberto; } };
   }

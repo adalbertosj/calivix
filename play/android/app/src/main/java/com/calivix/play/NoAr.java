@@ -54,6 +54,7 @@ public class NoAr extends Activity {
     private static final int[] SINCRONIAS = {0, 100, 200, 300, 400, 500, 700, 1000, 1500};
     private volatile long adiantoUs;
     private final Runnable tentarDeNovo = this::tocarHls;
+    private boolean continuo; // Ao vivo contínuo (MP4 pela conexão do servidor) no lugar do HLS
     private TextView titulo, estado, botaoSom, botaoFaixas, botaoMon;
     private View barra;
     private FrameLayout raiz;
@@ -63,7 +64,7 @@ public class NoAr extends Activity {
     private boolean nativo;
     private long mostradosAntes, medidoEm;
     private Web painel; // controle remoto (Calivix Remote), ao lado da imagem
-    private BotoesNaTela botoes; // botões semitransparentes sobre a imagem
+    private BotoesNativos botoes; // botões semitransparentes sobre a imagem
     private android.view.SurfaceView telaPrincipal; // a imagem na tela da box (encolhe para o painel caber ao lado)
     private TextView botaoCtl;
     private Monitor monitor;
@@ -78,22 +79,52 @@ public class NoAr extends Activity {
         fonte = getIntent().getStringExtra("fonte");
         nome = getIntent().getStringExtra("nome");
         try { dados = new JSONObject(getIntent().getStringExtra("json")); } catch (Exception e) { dados = new JSONObject(); }
+        // 2.0.41: reaberto pelos recentes depois que o app foi fechado (atualização, falta de memória), o Android entrega
+        // o No Ar sem a placa: o Estável pedia "null" e o servidor respondia 404 ("Sem conexão com o Umbrel"). Usa a
+        // última placa aberta; sem nenhuma, volta para o início.
+        android.content.SharedPreferences prU = getSharedPreferences("play", MODE_PRIVATE);
+        if (fonte == null || fonte.isEmpty()) {
+            fonte = prU.getString("aovivo.ultima.fonte", null);
+            nome = prU.getString("aovivo.ultima.nome", nome);
+            try { dados = new JSONObject(prU.getString("aovivo.ultima.json", "{}")); } catch (Exception e) { dados = new JSONObject(); }
+            if (fonte == null) { startActivity(new Intent(this, Inicio.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); super.finish(); return; }
+        } else prU.edit().putString("aovivo.ultima.fonte", fonte).putString("aovivo.ultima.nome", nome)
+            .putString("aovivo.ultima.json", dados.toString()).apply();
+        if (nome == null) nome = "No Ar";
         somLigado = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.som", true);
-        faixas = getSharedPreferences("play", MODE_PRIVATE).getBoolean("aovivo.recorte", true);
+        // 2.0.41: sem corte automático das faixas por padrão (a imagem inteira, sempre do mesmo tamanho); quem quiser
+        // liga no botão Faixas. Vale uma vez para todos, depois a escolha do botão.
+        android.content.SharedPreferences prF = getSharedPreferences("play", MODE_PRIVATE);
+        if (!prF.getBoolean("aovivo.recorteSemAuto", false))
+            prF.edit().putBoolean("aovivo.recorteSemAuto", true).putBoolean("aovivo.recorte", false).apply();
+        faixas = prF.getBoolean("aovivo.recorte", false);
         // 2.0.4: o Ao vivo passa a ser o padrão na box (som e imagem juntos, controle quase na hora); quem estava
         // no Estável passa uma vez para o Ao vivo. Depois disso vale a escolha do usuário no botão de modo.
         android.content.SharedPreferences pr0 = getSharedPreferences("play", MODE_PRIVATE);
         if (!pr0.getBoolean("aovivo.padraoAoVivo", false))
             pr0.edit().putBoolean("aovivo.padraoAoVivo", true).putBoolean("aovivo.estavel", false).remove("aovivo.estavelAntes").remove("aovivo.manterEstavel").apply();
-        estavel = pr0.getBoolean("aovivo.estavel", false);
+        // 2.0.41: o Estável volta a ser o padrão (fluido como o YouTube); com o controle aberto a imagem passa, sem
+        // parar, para o Ao vivo, que responde na hora, e volta ao Estável quando o controle fecha. Vale uma vez para
+        // todos, depois a escolha do botão Modo.
+        if (!pr0.getBoolean("aovivo.padraoEstavel", false))
+            pr0.edit().putBoolean("aovivo.padraoEstavel", true).putBoolean("aovivo.estavel", true).apply();
+        if (pr0.getBoolean("aovivo.estavelAntes", false)) // troca do jeito antigo (antes da 2.0.41) que ficou pela metade
+            pr0.edit().putBoolean("aovivo.estavel", true).remove("aovivo.estavelAntes").apply();
+        pr0.edit().remove("aovivo.manterEstavel").apply();
+        // 2.0.41 (contínuo): a box usa um modo só por vez, sem trocar durante o controle. O Ao vivo passa a ser a placa
+        // como um vídeo contínuo pela conexão do servidor (TCP: o que se perde no 4G é reenviado, sem congelar), com
+        // ~1,5 s de reserva; o Estável segue em pedaços (HLS), ~6 s atrás. Vale uma vez para todos, depois o botão Modo.
+        if (!pr0.getBoolean("aovivo.continuo2041", false))
+            pr0.edit().putBoolean("aovivo.continuo2041", true).putBoolean("aovivo.estavel", true).putBoolean("aovivo.continuo", true).apply();
+        continuo = pr0.getBoolean("aovivo.continuo", true);
+        if (continuo) pr0.edit().putBoolean("aovivo.estavel", true).apply();
+        estavel = pr0.getBoolean("aovivo.estavel", true);
         // 0,7 s por padrão: na box o som chega antes da imagem (o usuário mediu esse valor)
+        // 2.0.41: o ajuste estava em 0 nesta box e o som saía antes da imagem no Estável; volta uma vez aos 0,7 s medidos
+        // (o servidor entrega som e imagem alinhados: a diferença é da imagem até a tela do carro)
+        if (!pr0.getBoolean("aovivo.sinc2041", false))
+            pr0.edit().putBoolean("aovivo.sinc2041", true).putInt("aovivo.sincronia", 700).apply();
         adiantoUs = getSharedPreferences("play", MODE_PRIVATE).getInt("aovivo.sincronia", 700) * 1000L;
-        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
-        if (estavel && pr.getBoolean("aovivo.controle", false) && !pr.getBoolean("aovivo.manterEstavel", false)) {
-            // abre com o controle: já começa no Ao vivo (volta ao Estável quando o controle fechar)
-            estavel = false;
-            pr.edit().putBoolean("aovivo.estavel", false).putBoolean("aovivo.estavelAntes", true).apply();
-        }
         nativo = !estavel && !pr0.getBoolean("aovivo.web", false) && ReceptorAoVivo.preparar(this);
         montarTela();
         telaCheia();
@@ -104,13 +135,16 @@ public class NoAr extends Activity {
             registerReceiver(nivelTeste, new android.content.IntentFilter("com.calivix.play.NIVEL"), Context.RECEIVER_EXPORTED);
     }
     private final android.content.BroadcastReceiver nivelTeste = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { if (receptor != null) receptor.nivel(i.getIntExtra("n", 0)); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (receptor == null) return;
+            if (i.hasExtra("sinc")) receptor.sincronia(i.getIntExtra("sinc", 0)); else receptor.nivel(i.getIntExtra("n", 0));
+        }
     };
 
     /** O Projetor está pronto: cria a tela virtual que desenha nele e abre a página nela. */
     private void entradaPronta(android.view.Surface entrada) {
         if (isDestroyed() || entrada == null) return;
-        if (estavel) { criarPlayer(entrada); carregar(); return; }
+        if (estavel) { entradaPlayer = entrada; criarPlayer(entrada); carregar(); if (painel != null) { querRapido = true; iniciarRapido(); } return; }
         if (nativo) {
             projetor.medirFaixas(faixas);
             projetor.travarCorte(true);
@@ -169,20 +203,57 @@ public class NoAr extends Activity {
             .setConnectTimeoutMs(10000).setReadTimeoutMs(20000);
         // reserva de vários segundos (até onde o vivo deixa): as quedas curtas da internet não aparecem
         androidx.media3.exoplayer.DefaultLoadControl carga = new androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(4_000, 30_000, 1_500, 2_500)
+            .setBufferDurationsMs(continuo ? 1_500 : 4_000, continuo ? 6_000 : 30_000, continuo ? 1_000 : 1_500, continuo ? 1_500 : 2_500)
             .build();
         player = new androidx.media3.exoplayer.ExoPlayer.Builder(this)
             .setMediaSourceFactory(new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(http))
             .setLoadControl(carga)
+            // 2.0.41: a banda medida em pedaços de 1 s pela rede do celular sai baixa; com a fração padrão (0,7) o player
+            // ficava em 480p tendo internet para 720p. Usa 90% da banda medida e sobe depois de 6 s de reserva.
+            .setTrackSelector(new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this,
+                new androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection.Factory(6_000, 25_000, 25_000, 0.9f)))
             .setRenderersFactory(new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
                 // o relógio do player é o do som: somar o adianto faz cada quadro aparecer antes, junto do som
                 @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(Context c, boolean f, boolean p) {
                     androidx.media3.exoplayer.audio.AudioSink s = super.buildAudioSink(c, f, p);
                     if (s == null) return null;
+                    // 2.0.41: na ligação (a central do carro para a saída de som da box) o relógio do som parava e a
+                    // imagem travava junto; tirar a faixa de som fazia o player se refazer (mais um tranco). Agora a
+                    // saída de som da ligação descarta o som e o relógio anda pelo relógio do sistema; quando a ligação
+                    // acaba, a saída de som é refeita no ponto atual (som de volta, imagem sem parar).
                     return new androidx.media3.exoplayer.audio.ForwardingAudioSink(s) {
+                        private boolean mudo;
+                        private long basePos, baseReal, ultima = CURRENT_POSITION_NOT_SET;
+                        private float vel = 1f;
+                        private long agoraUs() { return android.os.SystemClock.elapsedRealtimeNanos() / 1000; }
+                        private long falsa() { return basePos + (long) ((agoraUs() - baseReal) * vel); }
                         @Override public long getCurrentPositionUs(boolean fim) {
+                            if (mudo) return falsa() + adiantoUs;
                             long t = super.getCurrentPositionUs(fim);
+                            if (t != CURRENT_POSITION_NOT_SET) ultima = t;
                             return t == CURRENT_POSITION_NOT_SET ? t : t + adiantoUs;
+                        }
+                        @Override public boolean handleBuffer(java.nio.ByteBuffer b, long pts, int n) throws InitializationException, WriteException {
+                            boolean quer = semSaidaDeSom;
+                            if (quer != mudo) {
+                                if (quer) {
+                                    basePos = ultima != CURRENT_POSITION_NOT_SET ? ultima : pts; baseReal = agoraUs(); mudo = true;
+                                    try { super.pause(); } catch (Throwable ignore) {}
+                                } else {
+                                    mudo = false; ultima = CURRENT_POSITION_NOT_SET;
+                                    super.flush(); super.play();
+                                }
+                            }
+                            if (mudo) { b.position(b.limit()); return true; }
+                            return super.handleBuffer(b, pts, n);
+                        }
+                        @Override public boolean hasPendingData() { return !mudo && super.hasPendingData(); }
+                        @Override public void play() { if (!mudo) super.play(); }
+                        @Override public void flush() { if (mudo) { basePos = falsa(); baseReal = agoraUs(); } super.flush(); }
+                        @Override public void setPlaybackParameters(androidx.media3.common.PlaybackParameters p) {
+                            if (mudo) { basePos = falsa(); baseReal = agoraUs(); }
+                            vel = p.speed;
+                            super.setPlaybackParameters(p);
                         }
                     };
                 }
@@ -194,13 +265,17 @@ public class NoAr extends Activity {
         player.addListener(new androidx.media3.common.Player.Listener() {
             @Override public void onVideoSizeChanged(@androidx.annotation.NonNull androidx.media3.common.VideoSize v) {
                 if (v.width <= 0) return;
+                hlsW = v.width; hlsH = v.height;
+                if (rapidoNaTela) return; // a tela é da conexão Ao vivo do controle
                 projetor.video(v.width, v.height, v.pixelWidthHeightRatio);
                 imgW = v.width; imgH = v.height;
-                titulo.setText(nome + " · No Ar · Estável · " + v.width + "×" + v.height);
+                titulo.setText(nome + " · No Ar · " + nomeModo() + " · " + v.width + "×" + v.height);
             }
             @Override public void onPlaybackStateChanged(int st) {
+                if (rapidoNaTela) return;
                 if (st == androidx.media3.common.Player.STATE_READY) avisar(null);
-                else if (st == androidx.media3.common.Player.STATE_BUFFERING && imgW == 0) avisar("Preparando a transmissão estável…");
+                else if (st == androidx.media3.common.Player.STATE_ENDED && continuo) { h.removeCallbacks(tentarDeNovo); h.postDelayed(tentarDeNovo, 300); }
+                else if (st == androidx.media3.common.Player.STATE_BUFFERING && imgW == 0) avisar(continuo ? "Preparando a transmissão ao vivo…" : "Preparando a transmissão estável…");
             }
             @Override public void onPlayerError(@androidx.annotation.NonNull androidx.media3.common.PlaybackException e) {
                 Log.w(TAG, "estável", e);
@@ -208,17 +283,59 @@ public class NoAr extends Activity {
                     // ficou para trás do vivo (a internet parou por muito tempo): volta para perto do vivo
                     player.seekToDefaultPosition(); player.prepare(); return;
                 }
-                avisar("Sem conexão com o Umbrel.\nTentando de novo…");
+                avisar("Sem conexão com o servidor.\nTentando de novo…");
                 h.removeCallbacks(tentarDeNovo);
                 h.postDelayed(tentarDeNovo, 3000);
             }
         });
+        player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            @Override public void onDroppedVideoFrames(@androidx.annotation.NonNull EventTime t, int n, long ms) { estJogados += n; }
+            @Override public void onBandwidthEstimate(@androidx.annotation.NonNull EventTime t, int ms, long bytes, long bps) { estBanda = bps; }
+            @Override public void onPlaybackStateChanged(@androidx.annotation.NonNull EventTime t, int st) {
+                long agora = android.os.SystemClock.uptimeMillis();
+                if (st == androidx.media3.common.Player.STATE_BUFFERING) { estEsperas++; estEsperaDesde = agora; if (continuo && jaTocou) esperaDesde = agora; }
+                else if (estEsperaDesde > 0) { estEsperaMs += agora - estEsperaDesde; estEsperaDesde = 0; }
+                if (st == androidx.media3.common.Player.STATE_READY && continuo) {
+                    if (esperaDesde > 0) { esperou(agora - esperaDesde); esperaDesde = 0; }
+                    jaTocou = true;
+                }
+            }
+        });
         player.setPlayWhenReady(true);
+        h.removeCallbacks(medirEstavel); h.postDelayed(medirEstavel, 10000);
     }
+
+    // 2.0.41: medidas do Estável no log (adb logcat -s PlayNoAr): esperas por falta de dados, quadros jogados fora pelo
+    // decodificador, qualidade em uso, banda estimada, reserva e ritmo do desenho.
+    private int estEsperas, estJogados; private long estEsperaMs, estEsperaDesde, estBanda;
+    private final Runnable medirEstavel = new Runnable() {
+        @Override public void run() {
+            if (player == null || isDestroyed()) return;
+            h.postDelayed(this, 10000);
+            androidx.media3.common.Format f = player.getVideoFormat();
+            Log.i(TAG, "estável: esperas " + estEsperas + " (" + estEsperaMs + " ms) jogados " + estJogados
+                + " formato " + (f == null ? "-" : f.width + "x" + f.height + " " + f.bitrate / 1000 + "k " + f.codecs)
+                + " banda " + estBanda / 1000 + "k reserva " + (player.getBufferedPosition() - player.getCurrentPosition())
+                + " ms atrás " + player.getCurrentLiveOffset() + " ms desenho t" + (projetor != null ? projetor.ritmo.ler() : "-")
+                + (rapidoNaTela ? " (ao vivo na tela)" : ""));
+            estEsperas = 0; estJogados = 0; estEsperaMs = 0;
+        }
+    };
 
     private void tocarHls() {
         if (player == null || !aberto) return;
         h.removeCallbacks(tentarDeNovo);
+        if (continuo) {
+            // 1080p a 2,2 Mb/s em H.264 (degrau 2); a 720p (degrau 3) a perda de nitidez aparecia
+            int nivel = nivelContinuo;
+            jaTocou = false;
+            player.setMediaItem(new androidx.media3.common.MediaItem.Builder()
+                .setUri(Ajustes.servidor(this) + "/api/aovivo/" + Uri.encode(fonte) + "/continuo.mp4?nivel=" + nivel)
+                .setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP4).build());
+            player.prepare();
+            h.removeCallbacks(segurarAtraso); h.postDelayed(segurarAtraso, 1000);
+            return;
+        }
         String url = Ajustes.servidor(this) + "/api/aovivo/" + Uri.encode(fonte) + "/hls/master.m3u8";
         androidx.media3.common.MediaItem m = new androidx.media3.common.MediaItem.Builder()
             .setUri(url)
@@ -230,6 +347,60 @@ public class NoAr extends Activity {
         player.setMediaItem(m);
         player.prepare();
     }
+
+    // ---------- 2.0.41: Ao vivo contínuo, 1080p ou 720p sozinho ----------
+    // Começa em 1080p (degrau 2, 2,2 Mb/s). Desce para 720p (degrau 3, 1,6 Mb/s) só com a internet ruim de verdade:
+    // uma parada de 4 s ou mais, ou 3 paradas em 90 s (uma parada curta, sozinha, não desce). Volta ao 1080p depois de
+    // 5 min sem nenhuma parada; se a volta não aguentar (desce de novo em menos de 3 min), a próxima tentativa espera o
+    // dobro (até 20 min). Cada troca reabre a transmissão (uns 2 s de imagem parada), por isso elas são raras.
+    private int nivelContinuo = 2;
+    private boolean jaTocou;
+    private long esperaDesde, ultimaEspera, trocouEm, subirApos = 5 * 60_000L;
+    private final java.util.ArrayDeque<Long> paradas = new java.util.ArrayDeque<>();
+    private void esperou(long ms) {
+        long agora = android.os.SystemClock.uptimeMillis();
+        ultimaEspera = agora;
+        paradas.addLast(agora);
+        while (!paradas.isEmpty() && agora - paradas.peekFirst() > 90_000) paradas.pollFirst();
+        Log.i(TAG, "ao vivo: parou " + ms + " ms (" + paradas.size() + " em 90 s) a " + (nivelContinuo == 2 ? "1080p" : "720p"));
+        if (nivelContinuo != 2 || ms < 4000 && paradas.size() < 3) return;
+        if (agora - trocouEm < 3 * 60_000L) subirApos = Math.min(subirApos * 2, 20 * 60_000L); // a volta ao 1080p não aguentou
+        trocarNivel(3, "internet fraca");
+    }
+    private void conferirSubida() {
+        if (nivelContinuo != 3) return;
+        long agora = android.os.SystemClock.uptimeMillis();
+        if (agora - trocouEm < subirApos || agora - ultimaEspera < subirApos) return;
+        trocarNivel(2, "internet boa há " + subirApos / 60_000 + " min");
+    }
+    private void trocarNivel(int n, String motivo) {
+        Log.i(TAG, "ao vivo: " + (n == 2 ? "sobe para 1080p" : "desce para 720p") + " (" + motivo + ")");
+        nivelContinuo = n;
+        trocouEm = android.os.SystemClock.uptimeMillis();
+        paradas.clear();
+        tocarHls();
+    }
+
+    private String nomeModo() { return continuo ? "Ao vivo" : "Estável"; }
+
+    // Contínuo: a reserva fica entre 1,5 e 2,5 s (o que segura as oscilações do 4G sem atrasar demais). Abaixo de 1 s o
+    // player anda 8% mais devagar até juntar 1,5 s; depois de uma queda da internet o que estava parado chega de uma
+    // vez e a reserva cresce: acima de 2,5 s ele anda 8% mais rápido até voltar a 1,8 s. O som não muda de tom.
+    private float ritmo = 1f;
+    private final Runnable segurarAtraso = new Runnable() {
+        @Override public void run() {
+            if (player == null || !continuo || isDestroyed()) return;
+            h.postDelayed(this, 500);
+            if (player.getPlaybackState() != androidx.media3.common.Player.STATE_READY) return;
+            conferirSubida();
+            long reserva = player.getBufferedPosition() - player.getCurrentPosition();
+            float quer = ritmo;
+            if (reserva < 1000) quer = 0.92f;
+            else if (reserva > 2500) quer = 1.08f;
+            else if (ritmo < 1f && reserva >= 1500 || ritmo > 1f && reserva <= 1800) quer = 1f;
+            if (quer != ritmo) { ritmo = quer; player.setPlaybackSpeed(quer); Log.i(TAG, "ao vivo: reserva " + reserva + " ms, ritmo " + quer); }
+        }
+    };
 
     private String textoSinc() {
         long ms = adiantoUs / 1000;
@@ -245,15 +416,148 @@ public class NoAr extends Activity {
         Icones.rotular(botaoSinc, R.drawable.ic_sincronia, textoSinc());
         if (!estavel) js("window.calivix && calivix.sincronia(" + prox / 1000.0 + ")");
         if (receptor != null) receptor.sincronia(prox);
-        android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do Umbrel." : "Som " + textoSinc().substring(11) + " depois, para ficar junto da imagem.", android.widget.Toast.LENGTH_SHORT).show();
+        if (rapido != null) rapido.sincronia(prox);
+        android.widget.Toast.makeText(this, prox == 0 ? "Imagem e som como chegam do servidor." : "Som " + textoSinc().substring(11) + " depois, para ficar junto da imagem.", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void alternarModo() {
-        // escolha do usuário: com o controle aberto, o Estável fica até fechar o controle
-        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.estavel", !estavel)
-            .remove("aovivo.estavelAntes").putBoolean("aovivo.manterEstavel", painel != null && !estavel).apply();
+        // 2.0.41: alterna entre o Ao vivo contínuo e o Estável (os dois pelo mesmo player)
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.estavel", true).putBoolean("aovivo.continuo", !continuo).apply();
         recreate();
     }
+
+    // ---------- 2.0.41: Estável com o controle aberto ----------
+    // O Estável chega uns segundos atrasado: a TV parecia não responder aos botões. Com o controle aberto, uma conexão
+    // Ao vivo (reserva curta) abre por baixo; quando a imagem dela chega, ela assume a tela e o som, sem parar a
+    // imagem. O player do Estável continua carregando, mudo e sem tela; ao fechar o controle ele volta na hora, perto do
+    // vivo. Antes a tela inteira era refeita nas duas trocas (a transmissão cortava).
+    private android.view.Surface entradaPlayer;
+    private ReceptorAoVivo rapido;
+    private boolean rapidoNaTela;
+    private int hlsW, hlsH;
+
+    // 2.0.41: a conexão abre na primeira tecla (ou com o controle aberto) e assume a tela quando a imagem chega. Abrir
+    // já ao mostrar os botões deixava os botões lentos ao toque e engasgava o Estável na box.
+    private boolean querRapido;
+    // 2.0.41: desligado. Trocar entre Estável e Ao vivo durante o uso do controle atrapalhava assistir; a box usa um
+    // modo por vez (ver continuo).
+    private static final boolean HIBRIDO = false;
+    private long rapidoDesde, teclouEm;
+    private int rapW, rapH;
+
+    private void iniciarRapido() {
+        if (!HIBRIDO) return;
+        if (rapido != null) { if (querRapido && rapW > 0) mostrarRapido(rapW, rapH); return; }
+        if (!estavel || player == null || entradaPlayer == null || !aberto) {
+            Log.i(TAG, "controle: ao vivo não abriu (estável " + estavel + ", player " + (player != null) + ", entrada " + (entradaPlayer != null) + ", aberto " + aberto + ")");
+            return;
+        }
+        if (!ReceptorAoVivo.preparar(this)) { Log.i(TAG, "controle: WebRTC indisponível"); return; }
+        Log.i(TAG, "controle: abrindo o ao vivo" + (querRapido ? " (tecla)" : " (botões na tela)"));
+        quadroAntes = 0; android.view.Choreographer.getInstance().postFrameCallback(vigiaQuadros);
+        rapidoDesde = android.os.SystemClock.uptimeMillis();
+        final ReceptorAoVivo r = new ReceptorAoVivo(this, fonte, null, projetor, new ReceptorAoVivo.Ouvinte() {
+            @Override public void estado(String m) { if (rapidoNaTela) avisar(m); }
+            @Override public void tamanho(int w, int hh) { rapW = w; rapH = hh; if (querRapido) mostrarRapido(w, hh); }
+            @Override public void sair() {}
+        });
+        rapido = r;
+        r.reservaQuadros = 1;
+        r.leve = true;
+        r.som(false);
+        r.sincronia((int) (adiantoUs / 1000));
+        r.iniciar();
+    }
+
+    private void mostrarRapido(int w, int hh) {
+        if (rapido == null || player == null) return;
+        if (rapidoNaTela) { titulo.setText(nome + " · No Ar · Ao vivo (controle) · " + w + "×" + hh); return; }
+        long ag = android.os.SystemClock.uptimeMillis();
+        Log.i(TAG, "controle: ao vivo na tela (" + w + "x" + hh + ", conexão " + (ag - rapidoDesde) + " ms, tecla há " + (teclouEm > 0 ? (ag - teclouEm) + " ms" : "-") + ")");
+        player.setVideoSurface(null); // espera o player soltar a entrada
+        Log.i(TAG, "controle: soltar a entrada levou " + (android.os.SystemClock.uptimeMillis() - ag) + " ms");
+        rapidoNaTela = true;
+        faixaSom(); // a faixa de som do Estável sai enquanto o Ao vivo tem a tela (ver faixaSom)
+        // o Estável segue na qualidade normal por baixo: na volta ele já tem reserva boa (antes, com a qualidade mais
+        // leve, a volta trocava de qualidade e engasgava)
+        rapido.ligarSuperficie(entradaPlayer);
+        rapido.som(somLigado && !emLigacao);
+        avisar(null);
+        titulo.setText(nome + " · No Ar · Ao vivo (controle) · " + w + "×" + hh);
+    }
+
+    // Botões na tela (com o controle fechado): passam para o Ao vivo enquanto são usados e voltam ao Estável 15 s
+    // depois do último toque.
+    private final Runnable voltarEstavel = () -> { if (painel == null) pararRapido(true); };
+    // medida (2.0.41): intervalos longos entre quadros da linha principal (a tela do app e os botões travam)
+    private long quadroAntes;
+    private int travadas; private long piorTravada;
+    private final android.view.Choreographer.FrameCallback vigiaQuadros = new android.view.Choreographer.FrameCallback() {
+        @Override public void doFrame(long t) {
+            long ms = quadroAntes > 0 ? (t - quadroAntes) / 1_000_000 : 0;
+            quadroAntes = t;
+            if (ms > 100) { travadas++; piorTravada = Math.max(piorTravada, ms); }
+            if (rapido != null) android.view.Choreographer.getInstance().postFrameCallback(this);
+            else { if (travadas > 0) Log.i(TAG, "controle: linha principal travou " + travadas + "x (pior " + piorTravada + " ms)"); travadas = 0; piorTravada = 0; quadroAntes = 0; }
+        }
+    };
+
+    private void usouBotoes() {
+        if (!estavel || !HIBRIDO) return;
+        teclouEm = android.os.SystemClock.uptimeMillis();
+        Log.i(TAG, "controle: tecla (ao vivo " + (rapidoNaTela ? "na tela" : rapido != null ? "conectando" : "fechado") + ")");
+        querRapido = true;
+        iniciarRapido();
+        h.removeCallbacks(voltarEstavel);
+        if (painel == null) h.postDelayed(voltarEstavel, 15000);
+    }
+
+
+    /** Fecha a conexão Ao vivo do controle; com voltar, o player do Estável retoma a tela perto do vivo. */
+    private void pararRapido(boolean voltar) {
+        final ReceptorAoVivo r = rapido;
+        if (r == null) return;
+        rapido = null;
+        final boolean naTela = rapidoNaTela;
+        Log.i(TAG, "controle: fecha o ao vivo" + (naTela ? " e volta ao Estável" : ""));
+        querRapido = false; rapW = rapH = 0;
+        rapidoNaTela = false;
+        // 2.0.41: fechar o WebRTC fora da linha principal. Numa ligação o som do WebRTC fica preso e o fechamento
+        // esperava por ele: a imagem parava e o app acabava fechando por erro uns 20 s depois.
+        final boolean[] feito = {false};
+        final Runnable devolver = () -> {
+            if (feito[0]) return;
+            feito[0] = true;
+            new Thread(() -> { try { r.liberar(); } catch (Throwable ignore) {} }, "libera-aovivo").start();
+            if (projetor != null && hlsW > 0) projetor.video(hlsW, hlsH, 1f);
+            if (projetor != null) projetor.suavizar(false, 0);
+            if (player == null || isDestroyed()) return;
+            long t0 = android.os.SystemClock.uptimeMillis();
+            player.setVideoSurface(entradaPlayer);
+            Log.i(TAG, "controle: devolver a entrada levou " + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
+            aplicarSom();
+            renovarSomEstavel();
+            // volta uns 3,5 s atrás do fim da reserva: dentro do que já foi baixado (sem esperar a internet) e repetindo
+            // menos do que já apareceu no Ao vivo
+            if (voltar) {
+                long agora = player.getCurrentPosition(), alvo = player.getBufferedPosition() - 3500;
+                if (alvo > agora + 500) player.seekTo(alvo);
+            }
+            if (hlsW > 0) titulo.setText(nome + " · No Ar · " + nomeModo() + " · " + hlsW + "×" + hlsH);
+        };
+        new Thread(() -> {
+            try { r.som(false); r.parar(); } catch (Throwable ignore) {}
+            if (!naTela) {
+                try { r.liberar(); } catch (Throwable ignore) {}
+                h.post(this::renovarSomEstavel);
+                return;
+            }
+            try { r.soltarSuperficie(() -> h.post(devolver)); } catch (Throwable e) { h.post(devolver); }
+        }, "fecha-aovivo").start();
+        // se o WebRTC não soltar a tela em 1,5 s, o Estável volta assim mesmo
+        if (naTela) h.postDelayed(devolver, 1500);
+    }
+
 
     /** A página da placa, numa tela virtual (ninguém vê direto: o Projetor copia para as telas de verdade). */
     private final class Pagina extends android.app.Presentation {
@@ -367,7 +671,7 @@ public class NoAr extends Activity {
         botaoMon.setVisibility(View.GONE); // só aparece com monitores ligados na saída HDMI
         botaoMon.setOnClickListener(v -> alternarMonitores());
         adicionar(topo, botaoMon);
-        botaoModo = pilula(R.drawable.ic_modo, estavel ? "Modo: Estável" : "Modo: Ao vivo");
+        botaoModo = pilula(R.drawable.ic_modo, estavel ? "Modo: " + nomeModo() : "Modo: Ao vivo");
         botaoModo.setOnClickListener(v -> alternarModo());
         adicionar(topo, botaoModo);
         botaoSinc = pilula(R.drawable.ic_sincronia, textoSinc());
@@ -398,7 +702,8 @@ public class NoAr extends Activity {
         estado.setVisibility(View.GONE);
         raiz.addView(estado, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         // botões semitransparentes sobre a imagem (as teclas do controle desta placa)
-        botoes = new BotoesNaTela(this, raiz, barra, Ajustes.servidor(this) + "/app/botoes.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte), this::botoesSumiram, this::botoesSemControle);
+        botoes = new BotoesNativos(this, raiz, barra, fonte, fonte, this::botoesSumiram, this::botoesSemControle);
+        botoes.aoUsar = this::usouBotoes;
         setContentView(raiz);
         atualizarBotoes();
     }
@@ -428,8 +733,8 @@ public class NoAr extends Activity {
         
         if (botoes != null) { semControle = false; h.removeCallbacks(esconderBarra); botoes.mostrar(); } // sem controle, a página avisa e a barra volta ao relógio dela
     }
-    private void botoesSumiram() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); }
-    private void botoesSemControle() { semControle = true; mostrarBarra(); }
+    private void botoesSumiram() { h.removeCallbacks(esconderBarra); barra.setVisibility(View.GONE); if (painel == null && !rapidoNaTela) pararRapido(false); }
+    private void botoesSemControle() { semControle = true; mostrarBarra(); if (painel == null && !rapidoNaTela) pararRapido(false); }
     private final Runnable esconderBarra = () -> barra.setVisibility(View.GONE);
     private void mostrarBarra() {
         barra.setVisibility(View.VISIBLE);
@@ -513,6 +818,8 @@ public class NoAr extends Activity {
         parado = false;
         aberto = true;
         carregar();
+        if (painel != null) { querRapido = true; iniciarRapido(); }
+        vigiarLigacao(true);
         getSystemService(android.hardware.display.DisplayManager.class).registerDisplayListener(aoMudarTelas, h);
         abrirMonitores();
         mostrarBarra();
@@ -522,6 +829,7 @@ public class NoAr extends Activity {
     @Override
     protected void onStop() {
         aberto = false;
+        vigiarLigacao(false);
         getSystemService(android.hardware.display.DisplayManager.class).unregisterDisplayListener(aoMudarTelas);
         fecharMonitores();
         // fecha a conexão (o servidor desliga a placa quando ninguém mais está vendo)
@@ -533,6 +841,7 @@ public class NoAr extends Activity {
         h.removeCallbacks(vigia);
         h.removeCallbacks(contarQuadros); medidoEm = 0;
         if (receptor != null) receptor.parar();
+        pararRapido(false);
         if (player != null) { player.stop(); player.clearMediaItems(); }
         imgW = imgH = 0;
         super.onStop();
@@ -548,6 +857,7 @@ public class NoAr extends Activity {
         try { if (painel != null) painel.destroy(); } catch (Exception ignore) {}
         if (botoes != null) botoes.liberar();
         if (virtual != null) virtual.release();
+        if (rapido != null) { rapido.liberar(); rapido = null; }
         if (player != null) player.release();
         if (receptor != null) receptor.liberar();
         if (projetor != null) projetor.liberar();
@@ -560,15 +870,6 @@ public class NoAr extends Activity {
     // 300 ms do modo automático (a TV responde aos botões na hora).
     private void abrirControle() {
         if (painel != null) return;
-        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
-        // No modo Estável a imagem chega uns segundos depois: com o controle aberto, passa para o Ao vivo
-        // (responde na hora) e volta para o Estável quando o controle fecha.
-        if (estavel && !pr.getBoolean("aovivo.manterEstavel", false)) {
-            pr.edit().putBoolean("aovivo.estavel", false).putBoolean("aovivo.estavelAntes", true).putBoolean("aovivo.controle", true).apply();
-            android.widget.Toast.makeText(this, "Com o controle aberto, a imagem vai pelo modo Ao vivo, que responde na hora. Ao fechar o controle, volta para o Estável.", android.widget.Toast.LENGTH_LONG).show();
-            recreate();
-            return;
-        }
         painel = criarPainel(this, new PonteControle());
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome));
@@ -578,6 +879,9 @@ public class NoAr extends Activity {
         margemImagem(dp(360));
         if (botoes != null) botoes.margemDireita(dp(360));
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", true).apply();
+        // no Estável: a imagem passa para o Ao vivo (responde na hora) assim que ele chegar, sem parar
+        querRapido = true;
+        iniciarRapido();
     }
     private void fecharControle() {
         if (painel == null) return;
@@ -589,10 +893,8 @@ public class NoAr extends Activity {
         margemBarra(0);
         margemImagem(0);
         if (botoes != null) botoes.margemDireita(0);
-        android.content.SharedPreferences pr = getSharedPreferences("play", MODE_PRIVATE);
-        boolean volta = pr.getBoolean("aovivo.estavelAntes", false);
-        pr.edit().putBoolean("aovivo.controle", false).remove("aovivo.manterEstavel").remove("aovivo.estavelAntes").apply();
-        if (volta) { pr.edit().putBoolean("aovivo.estavel", true).apply(); recreate(); }
+        getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.controle", false).apply();
+        pararRapido(true);
     }
     /** A imagem da tela da box encolhe (mantendo a proporção) para o painel ficar ao lado, sem cobrir nada. */
     private void margemImagem(int m) {
@@ -619,12 +921,95 @@ public class NoAr extends Activity {
         Icones.rotular(botaoFaixas, R.drawable.ic_faixas, faixas ? "Faixas: cortar" : "Faixas: manter");
     }
 
+    // 2.0.41: ligação atendida pela box. Antes o som parado segurava o relógio do player e a imagem congelava; na volta
+    // ela continuava de onde parou, atrasada. Agora a faixa de som sai durante a ligação (a imagem segue no vivo) e volta
+    // no fim.
+    private boolean emLigacao;
+    private android.media.AudioManager.OnModeChangedListener aoMudarModo;
+    private static boolean modoLigacao(int m) {
+        return m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION
+            || m == android.media.AudioManager.MODE_RINGTONE || m == 4 /* MODE_CALL_SCREENING */;
+    }
+    // a central do carro faz a ligação sem avisar o Android: o que se vê é a saída de som parada. Fora da ligação, o
+    // sinal é o player pronto e com reserva, mas sem andar (o relógio dele é o som); durante a ligação, um silêncio de
+    // teste (SondaSom) mostra quando a saída volta. A sonda só existe na ligação: como segunda faixa de som o tempo todo,
+    // ela deixava o No Ar mudo na box.
+    private boolean ligacaoModo, ligacaoSaida;
+    private final SondaSom sonda = new SondaSom();
+    private long posAntes = -1, paradoMs;
+    private final Runnable vigiaSaida = new Runnable() {
+        @Override public void run() {
+            if (!aberto) return;
+            h.postDelayed(this, 500);
+            if (!ligacaoSaida) {
+                boolean tocando = player != null && player.getPlayWhenReady() && player.getPlaybackState() == androidx.media3.common.Player.STATE_READY;
+                long pos = tocando ? player.getCurrentPosition() : -1;
+                paradoMs = tocando && posAntes >= 0 && Math.abs(pos - posAntes) < 50 ? paradoMs + 500 : 0;
+                posAntes = pos;
+                if (paradoMs >= 1000) { ligacaoSaida = true; paradoMs = 0; sonda.iniciar(); Log.i(TAG, "ligação: saída de som parada"); }
+            } else if (sonda.andando()) { ligacaoSaida = false; sonda.parar(); posAntes = -1; }
+            ligacao(ligacaoModo || ligacaoSaida);
+        }
+    };
+    private void vigiarLigacao(boolean ligar) {
+        h.removeCallbacks(vigiaSaida);
+        if (!ligar) { sonda.parar(); ligacaoSaida = false; } else { posAntes = -1; paradoMs = 0; h.postDelayed(vigiaSaida, 1500); }
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am == null) return;
+        if (!ligar) { if (aoMudarModo != null) am.removeOnModeChangedListener(aoMudarModo); aoMudarModo = null; return; }
+        if (aoMudarModo == null) {
+            aoMudarModo = m -> h.post(() -> { ligacaoModo = modoLigacao(m); ligacao(ligacaoModo || ligacaoSaida); });
+            am.addOnModeChangedListener(getMainExecutor(), aoMudarModo);
+        }
+        ligacaoModo = modoLigacao(am.getMode());
+        ligacao(ligacaoModo);
+    }
+    private volatile boolean semSaidaDeSom; // lido pela saída de som do player (outra linha de execução)
+    private void ligacao(boolean em) {
+        if (em == emLigacao) return;
+        emLigacao = em;
+        semSaidaDeSom = em;
+        Log.i(TAG, "ligação: " + (em ? "começou" : "acabou"));
+        if (em && rapido != null) pararRapido(true); // o WebRTC prende o som numa ligação: volta ao Estável
+        faixaSom();
+        aplicarSom();
+        // se mesmo assim ficou para trás (a imagem parou um tempo), volta para perto do vivo
+        if (!em && player != null && player.isCurrentMediaItemLive() && player.getCurrentLiveOffset() > 12_000) player.seekToDefaultPosition();
+    }
+    /** Liga ou tira a faixa de som do player do Estável. A box só faz soar uma faixa de som do app: quando a do Ao vivo
+     *  do controle abria e depois fechava, a do Estável continuava tocando mas ficava muda até ser recriada. Por isso
+     *  ela sai enquanto o Ao vivo tem a tela (e na ligação) e volta nova depois. */
+    private void faixaSom() {
+        if (player == null) return;
+        boolean tirar = rapidoNaTela; // na ligação a faixa fica (ver semSaidaDeSom)
+        androidx.media3.common.TrackSelectionParameters t = player.getTrackSelectionParameters();
+        if (t.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_AUDIO) == tirar) return;
+        player.setTrackSelectionParameters(t.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, tirar).build());
+    }
+    /** Recria a faixa de som do Estável depois que o som do Ao vivo fechou: a faixa do WebRTC, mesmo muda (o Ao vivo
+     *  conectando por baixo), deixava a do Estável sem som na box até ser recriada. */
+    private void renovarSomEstavel() {
+        h.postDelayed(() -> {
+            if (player == null || rapido != null || isDestroyed()) return;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build());
+            h.postDelayed(() -> { if (player != null && rapido == null) { player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false).build()); faixaSom(); } }, 200);
+        }, 500);
+    }
+    private void aplicarSom() {
+        boolean s = somLigado && !emLigacao;
+        if (!estavel) js("window.calivix && calivix.som(" + s + ")");
+        if (player != null) player.setVolume(s && !rapidoNaTela ? 1f : 0f);
+        if (receptor != null) receptor.som(s);
+        if (rapido != null && rapidoNaTela) rapido.som(s);
+    }
+
     private void alternarSom() {
         somLigado = !somLigado;
         getSharedPreferences("play", MODE_PRIVATE).edit().putBoolean("aovivo.som", somLigado).apply();
-        js("window.calivix && calivix.som(" + somLigado + ")");
-        if (player != null) player.setVolume(somLigado ? 1f : 0f);
-        if (receptor != null) receptor.som(somLigado);
+        aplicarSom();
         atualizarBotoes();
         mostrarBarra();
     }

@@ -104,7 +104,7 @@ public class CentralAoVivo extends Activity {
         t.setPadding(dp(14), 0, dp(18), 0);
         topo.addView(t);
         chipMao = subAba(MAO, "Na Mão", "placa ligada nesta box");
-        chipAr = subAba(AR, "No Ar", "placas ligadas no Umbrel");
+        chipAr = subAba(AR, "No Ar", "placas ligadas no servidor");
         topo.addView(chipMao);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.leftMargin = dp(10);
@@ -183,7 +183,7 @@ public class CentralAoVivo extends Activity {
     private void mostrarMao() {
         UsbManager um = (UsbManager) getSystemService(USB_SERVICE);
         java.util.List<UsbDevice> placas = Uvc.todas(um);
-        if (placas.isEmpty()) { vazio("Nenhuma placa de captura ligada nesta box.", "Ligue a placa no USB: ela aparece aqui sozinha. Para ver uma placa ligada no Umbrel, use No Ar."); return; }
+        if (placas.isEmpty()) { vazio("Nenhuma placa de captura ligada nesta box.", "Ligue a placa no USB: ela aparece aqui sozinha. Para ver uma placa ligada no servidor, use No Ar."); return; }
         corpo.removeAllViews();
         for (UsbDevice d : placas) {
             String fabrica = Uvc.nome(d);
@@ -232,7 +232,7 @@ public class CentralAoVivo extends Activity {
     private final Runnable atualizarAr = () -> { if (visivel && AR.equals(sub)) carregarAr(false); };
 
     private void carregarAr(boolean primeira) {
-        if (primeira) vazio("Procurando placas ligadas no Umbrel…", null);
+        if (primeira) vazio("Procurando placas ligadas no servidor…", null);
         Api.pedir(this, "GET", "/api/aovivo", null, j -> {
             if (!AR.equals(sub) || !visivel) return;
             ultimaAr = j;
@@ -242,7 +242,7 @@ public class CentralAoVivo extends Activity {
             h.postDelayed(atualizarAr, 5000);
         }, (msg, st) -> {
             if (!AR.equals(sub) || !visivel) return;
-            if (primeira || assinaturaAr.isEmpty()) vazio("Não deu para falar com o Umbrel.", msg);
+            if (primeira || assinaturaAr.isEmpty()) vazio("Não deu para falar com o servidor.", msg);
             h.postDelayed(atualizarAr, 5000);
         });
     }
@@ -254,9 +254,9 @@ public class CentralAoVivo extends Activity {
     }
 
     private void mostrarAr(JSONObject j) {
-        if (!j.optBoolean("disponivel")) { vazio("A transmissão pelo Umbrel não está funcionando.", j.optString("motivo", "")); return; }
+        if (!j.optBoolean("disponivel")) { vazio("A transmissão pelo servidor não está funcionando.", j.optString("motivo", "")); return; }
         JSONArray fs = j.optJSONArray("fontes");
-        if (fs == null || fs.length() == 0) { vazio("Nenhuma placa de captura ligada no Umbrel.", "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos."); return; }
+        if (fs == null || fs.length() == 0) { vazio("Nenhuma placa de captura ligada no servidor.", "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos."); return; }
         View focado = getCurrentFocus();
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         corpo.removeAllViews();
@@ -267,7 +267,7 @@ public class CentralAoVivo extends Activity {
         for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naLista++; else fora++;
         if (naLista == 0) {
             TextView t = texto("Nenhuma placa na sua lista.", 17, Color.WHITE); t.setPadding(0, dp(10), 0, dp(4)); corpo.addView(t);
-            TextView d = texto("Use Adicionar placa para escolher entre as placas ligadas no Umbrel.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
+            TextView d = texto("Use Adicionar placa para escolher entre as placas ligadas no servidor.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
         }
         // 2.0.35: cartões com a miniatura do que está passando em cada placa, como no app do iPhone
         comecarGrade();
@@ -320,7 +320,7 @@ public class CentralAoVivo extends Activity {
         View focado = dialogoAd != null && dialogoAd.getWindow() != null ? dialogoAd.getWindow().getCurrentFocus() : null;
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         listaAd.removeAllViews();
-        TextView exp = texto("Placas ligadas no Umbrel. Só as que nenhum outro app está usando podem ser adicionadas.", 14, 0xff64748b);
+        TextView exp = texto("Placas ligadas no servidor. Só as que nenhum outro app está usando podem ser adicionadas.", 14, 0xff64748b);
         exp.setPadding(0, 0, 0, dp(10));
         listaAd.addView(exp);
         JSONArray fs = ultimaAr.optJSONArray("fontes");
@@ -345,7 +345,7 @@ public class CentralAoVivo extends Activity {
             lp.bottomMargin = dp(8);
             listaAd.addView(b, lp);
         }
-        if (n == 0) listaAd.addView(texto("Todas as placas do Umbrel já estão na sua lista.", 15, 0xff64748b));
+        if (n == 0) listaAd.addView(texto("Todas as placas do servidor já estão na sua lista.", 15, 0xff64748b));
         if (focadoTag != null) { View v = listaAd.findViewWithTag(focadoTag); if (v != null && v.isFocusable()) v.requestFocus(); }
     }
 

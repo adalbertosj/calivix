@@ -93,6 +93,9 @@ cat "$log" >&2
 grep -qi 'resource busy' "$log" && reiniciar
 exit $r
 `;
+// 2.0.41: perfil high. A box agora recebe os degraus como vídeo contínuo por TCP (nada se perde), então a imagem
+// completa volta a ser a cada 1 s e a compressão é a "medium" (a "veryfast" deixava a imagem borrada na box): mais
+// nitidez com a mesma internet. O servidor tem processador de sobra para isso. Reserva de 1 s nos bits.
 const SCRIPT_DEGRAU = `#!/bin/sh
 # Gerado pelo Calivix: versão mais leve (degrau $2) da placa da vaga $1, feita a partir da imagem da vaga.
 [ -s "/config/vagas/$1.cmd" ] || { echo "Calivix: nenhuma placa na vaga $1" >&2; exit 1; }
@@ -101,9 +104,9 @@ ${DEGRAUS.map((d, i) => `  ${i + 1}) alt=${d.altura}; kb=${d.kbps};;`).join('\n'
   *) exit 1;;
 esac
 exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -rtsp_transport tcp -i "rtsp://127.0.0.1:${PORTA_RTSP}/vaga$1" \\
-  -map 0:v -map 0:a? -vf "scale=-2:'min($alt,ih)':flags=bilinear" \\
-  -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -keyint_min 30 -bf 0 \\
-  -b:v \${kb}k -maxrate \${kb}k -bufsize $((kb / 2))k -c:a copy -f rtsp "$3"
+  -map 0:v -map 0:a? -vf "scale=-2:'min($alt,ih)':flags=bicubic" \\
+  -c:v libx264 -preset medium -tune zerolatency -profile:v high -pix_fmt yuv420p -g 30 -keyint_min 30 -bf 0 \\
+  -b:v \${kb}k -maxrate \${kb}k -bufsize \${kb}k -c:a copy -f rtsp "$3"
 `;
 // Modo Estável (box do carro): a placa em pedaços de 1 s (HLS), em várias qualidades ao mesmo tempo, como o
 // YouTube. O aparelho guarda alguns segundos adiantados e troca de qualidade entre um pedaço e outro, sem parar.
@@ -570,5 +573,16 @@ export function criarAoVivo({ dados, db, gravar }) {
     }
   }
 
-  return { lista, alterar, webrtc, hls, quadro };
+  // 2.0.41: Ao vivo contínuo da box: a placa como um MP4 sem fim (H.264 + Opus) pela conexão do servidor. Por TCP, o
+  // que se perde na rede do celular é reenviado (o WebRTC do go2rtc não reenvia: cada perda congelava a imagem).
+  async function continuo(id, nivel = 0, sinal) {
+    const f = await fonte(id);
+    await garantir(f);
+    const n = Number.isInteger(nivel) && nivel > 0 && nivel <= DEGRAUS.length ? nivel : 0;
+    const r = await fetch(`${GO2RTC}/api/stream.mp4?src=${encodeURIComponent(nomeStream(id) + (n ? '_' + n : ''))}&mp4=all`, { headers: { authorization: auth }, signal: sinal });
+    if (!r.ok) throw Object.assign(new Error(`go2rtc respondeu ${r.status}`), { status: 502 });
+    return r;
+  }
+
+  return { lista, alterar, webrtc, hls, quadro, continuo };
 }

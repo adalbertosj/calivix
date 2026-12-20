@@ -76,8 +76,14 @@ final class ReceptorAoVivo {
         try {
             PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(c.getApplicationContext())
                 // reserva de imagem na box: os pacotes da rede do celular chegam em rajadas (noar.js guardava 300 ms);
-                // o WebRTC aumenta sozinho até 800 ms quando a rede fica mais irregular
-                .setFieldTrials("WebRTC-ForcePlayoutDelay/min_ms:300,max_ms:800/")
+                // 2.0.41: 1 s de reserva (era 0,3 s), como um vídeo guardado: os buracos de até 1 s da rede do celular não
+                // viram mais trancos; o WebRTC aumenta sozinho até 2 s quando a rede fica mais irregular.
+                // 2.0.41 (2): 2 s não bastaram (o go2rtc não reenvia o que se perde: cada perda para a imagem com ou sem
+                // reserva). O Estável (HLS) volta a ser o modo de assistir e o Ao vivo fica para o controle: reserva
+                // curta (0,3 s, até 1 s), para a TV responder logo aos botões
+                // 2.0.41 (3): 0,1 s (até 1 s): os 0,3 s eram a maior parte da demora dos botões na box, e sem reenvio do
+                // go2rtc a reserva maior não evitava os congelamentos por perda
+                .setFieldTrials("WebRTC-ForcePlayoutDelay/min_ms:100,max_ms:1000/")
                 .createInitializationOptions());
             egl = EglBase.create();
             som = JavaAudioDeviceModule.builder(c.getApplicationContext())
@@ -110,7 +116,7 @@ final class ReceptorAoVivo {
         volatile boolean fechada;
         volatile long quadros; // quadros que chegaram a esta conexão
         // vigia
-        double ultimo = -1; int parado, nunca, ruins, ruinsRede, bons, semSom; double rttMin = Double.MAX_VALUE;
+        double ultimo = -1; int parado, nunca, ruins, ruinsRede, bons, semSom, semTocador; double rttMin = Double.MAX_VALUE;
         long inicio = SystemClock.uptimeMillis(), medidoEm;
         Medida ant;
 
@@ -127,6 +133,11 @@ final class ReceptorAoVivo {
             mostrados++;
             chegada.quadro();
             int w = q.getRotatedWidth(), hh = q.getRotatedHeight();
+            if (!comSuperficie) {
+                // por baixo do Estável (controle aberto): só avisa que a imagem chegou; a entrada do Projetor ainda é do player
+                if (!avisouQuadro) { avisouQuadro = true; h.post(() -> { if (!fechado) ouvinte.tamanho(w, hh); }); }
+                return;
+            }
             if (w != imgW || hh != imgH) {
                 imgW = w; imgH = hh;
                 // 2.0.37: a entrada do Projetor fica sempre com 1080 de altura (1920x1080 numa fonte 16:9), qualquer
@@ -160,6 +171,12 @@ final class ReceptorAoVivo {
     private final Ouvinte ouvinte;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final EglRenderer desenho = new EglRenderer("calivix-noar");
+    private volatile boolean comSuperficie, avisouQuadro;
+    /** Quadros de reserva no Projetor (3; o Ao vivo do controle usa 1, para responder mais rápido). */
+    volatile int reservaQuadros = 3;
+    /** Começa no nível mais leve que ainda é 720p (o Ao vivo do controle: decodificar 1080p junto com o Estável
+     *  engasgava a imagem na box). */
+    volatile boolean leve;
     private Conexao atual, antigo;
     private volatile Conexao mostrando;
     private volatile int imgW, imgH, entW;
@@ -167,6 +184,9 @@ final class ReceptorAoVivo {
     private final Ritmo chegada = new Ritmo();
     private boolean fechado = true, somLigado = true;
     private int tentativas, niveis = 1, nivel;
+    // 2.0.41: topo = o nível mais pesado que a box usa (a 1080p de 6 Mb/s fazia o decodificador da box jogar quadros
+    // fora: 15 q/s); piso = o mais leve a que ela desce por rede ruim (720p). Abaixo do piso só se a imagem parar.
+    private volatile int topo, piso = Integer.MAX_VALUE;
     private double fpsAlvo = 30;
     private long bloqueioSubir, esperaSubir = 60000;
     private int sincMs;
@@ -181,7 +201,22 @@ final class ReceptorAoVivo {
         token = Ajustes.token(c);
         chave = "noar.nivel3." + fonte;
         desenho.init(egl.getEglBaseContext(), EglBase.CONFIG_PLAIN, new GlRectDrawer());
+        if (entrada != null) { desenho.createEglSurface(entrada); comSuperficie = true; }
+    }
+
+    /** 2.0.41: passa a desenhar na entrada do Projetor (o player do Estável já a soltou). */
+    void ligarSuperficie(Surface entrada) {
+        if (comSuperficie) return;
+        imgW = imgH = entW = 0; // o próximo quadro acerta o tamanho da entrada
         desenho.createEglSurface(entrada);
+        comSuperficie = true;
+        projetor.suavizar(true, fpsAlvo, reservaQuadros);
+    }
+
+    /** 2.0.41: solta a entrada do Projetor (volta para o player do Estável); feito roda quando ela estiver livre. */
+    void soltarSuperficie(Runnable feito) {
+        comSuperficie = false;
+        desenho.releaseEglSurface(feito);
     }
 
     private SharedPreferences prefs() { return ctx.getSharedPreferences("play", Context.MODE_PRIVATE); }
@@ -194,6 +229,7 @@ final class ReceptorAoVivo {
         } catch (Exception e) { return 0; }
     }
     private void guardar() {
+        if (leve) return; // o nível do controle não vale para o modo Ao vivo
         try { prefs().edit().putString(chave, new JSONObject().put("nivel", nivel).put("em", System.currentTimeMillis()).toString()).apply(); } catch (Exception ignore) {}
     }
 
@@ -201,6 +237,7 @@ final class ReceptorAoVivo {
     void iniciar() {
         if (!fechado) return;
         fechado = false;
+        avisouQuadro = false;
         tentativas = 0; niveis = 1; esperaSubir = 60000;
         nivel = nivelGuardado();
         ligar(false);
@@ -296,10 +333,12 @@ final class ReceptorAoVivo {
         if (ta.getReceiver().track() instanceof AudioTrack) { c.audio = (AudioTrack) ta.getReceiver().track(); c.audio.setEnabled(false); }
 
         final boolean buscarNiveis = niveis == 1;
-        final int n = nivel;
+        final int n0 = nivel;
         Api.FILA.execute(() -> {
+            int n = n0;
             try {
-                if (buscarNiveis) lerNiveis();
+                // 2.0.41: sem a lista de níveis não liga (antes ligava no nível 0, o de 6 Mb/s que a box não aguenta)
+                if (buscarNiveis) { if (!lerNiveis()) throw new Exception("níveis"); n = nivel; }
                 SessionDescription oferta = esperarSdp(obs -> p.createOffer(obs, new MediaConstraints()));
                 esperar(obs -> p.setLocalDescription(obs, oferta));
                 // espera os endereços desta box (sem "trickle"): no máximo 1,5 s
@@ -312,7 +351,7 @@ final class ReceptorAoVivo {
             } catch (Exception e) {
                 final int st = e instanceof Api.ErroApi ? ((Api.ErroApi) e).status : 0;
                 final String msg = e instanceof Api.ErroApi ? e.getMessage() : null;
-                Log.w(TAG, "conexão nível " + n, e);
+                Log.w(TAG, "conexão nível " + n0, e);
                 h.post(() -> {
                     if (c != atual || fechado) return;
                     if (st == 401) { fechado = true; limpar(); ouvinte.estado("Entre de novo no Calivix."); ouvinte.sair(); return; }
@@ -448,7 +487,8 @@ final class ReceptorAoVivo {
     }
 
     // ---------- servidor ----------
-    private void lerNiveis() {
+    private boolean lerNiveis() {
+        boolean ok = false;
         try {
             JSONObject j = Api.chamar(base, token, "GET", "/api/aovivo", null);
             JSONArray fs = j.optJSONArray("fontes");
@@ -456,12 +496,25 @@ final class ReceptorAoVivo {
                 JSONObject f = fs.optJSONObject(i);
                 if (f == null || !fonte.equals(f.optString("id"))) continue;
                 JSONArray nv = f.optJSONArray("niveis");
-                if (nv != null && nv.length() > 0) niveis = nv.length();
+                ok = true;
+                if (nv != null && nv.length() > 0) {
+                    niveis = nv.length();
+                    int t = 0, p = niveis - 1;
+                    JSONObject n0 = nv.optJSONObject(0);
+                    if (niveis > 1 && n0 != null && n0.optInt("kbps") > 4000) t = 1;
+                    for (int k = niveis - 1; k > t; k--) { JSONObject nk = nv.optJSONObject(k); if (nk != null && nk.optInt("altura") < 720) p = k - 1; }
+                    topo = t; piso = Math.max(t, p);
+                }
                 JSONObject m = f.optJSONObject("modo");
                 if (m != null && m.optDouble("fps", 0) > 0) fpsAlvo = m.optDouble("fps");
             }
         } catch (Exception ignore) {}
         if (nivel >= niveis) nivel = niveis - 1;
+        if (nivel < topo) nivel = topo;
+        if (nivel > piso && piso < niveis) nivel = piso; // nível guardado abaixo do piso (de antes da 2.0.41)
+        if (leve && piso < niveis) nivel = piso;
+        if (comSuperficie) projetor.suavizar(true, fpsAlvo, reservaQuadros);
+        return ok;
     }
 
     private String enviarOferta(String sdp, int n) throws Exception {
@@ -520,6 +573,7 @@ final class ReceptorAoVivo {
     // ---------- vigia e qualidade automática (noar.js, modo adaptar) ----------
     private static final class Medida {
         double quadros, recebidos, perdidos, fps, pulados, decodif, largura, altura, congel, congelS, somFalho, somTotal;
+        double bufV, bufVn, bufA, bufAn, somPacotes; // jitterBufferDelay (s) e quadros/amostras que saíram dele
         Double rtt;
         long em = SystemClock.uptimeMillis();
         long mostrados;
@@ -539,8 +593,10 @@ final class ReceptorAoVivo {
                     m.fps = n(v, "framesPerSecond"); m.pulados = n(v, "framesDropped"); m.decodif = n(v, "totalDecodeTime");
                     m.largura = n(v, "frameWidth"); m.altura = n(v, "frameHeight");
                     m.congel = n(v, "freezeCount"); m.congelS = n(v, "totalFreezesDuration");
+                    m.bufV = n(v, "jitterBufferDelay"); m.bufVn = n(v, "jitterBufferEmittedCount");
                 }
-                if ("inbound-rtp".equals(s.getType()) && "audio".equals(v.get("kind"))) { m.somFalho = n(v, "concealedSamples"); m.somTotal = n(v, "totalSamplesReceived"); }
+                if ("inbound-rtp".equals(s.getType()) && "audio".equals(v.get("kind"))) { m.somFalho = n(v, "concealedSamples"); m.somTotal = n(v, "totalSamplesReceived");
+                    m.bufA = n(v, "jitterBufferDelay"); m.bufAn = n(v, "jitterBufferEmittedCount"); m.somPacotes = n(v, "packetsReceived"); }
                 if ("transport".equals(s.getType()) && v.get("selectedCandidatePairId") instanceof String) par = (String) v.get("selectedCandidatePairId");
             }
             for (RTCStats s : r.getStatsMap().values()) {
@@ -603,7 +659,6 @@ final class ReceptorAoVivo {
             double fpsReal = dq > 0 ? dq / seg : 0;
             double fpsTela = (m.mostrados - a.mostrados) / seg;
             boolean semFolego = (dq > 0 && msQuadro > 1500 / fpsAlvo && fpsReal < fpsAlvo * 0.85) || (dq + dPul > 0 && dPul / (dq + dPul) > 0.08);
-            if (semFolego) esperaSubir = Math.max(esperaSubir, 120000);
             boolean ruim = filaCheia || perda > 0.03 || semFolego;
             boolean folgado = (m.rtt == null || m.rtt < Math.max(0.15, c.rttMin * 1.6)) && perda < 0.005;
             c.ruins = ruim ? c.ruins + 1 : 0;
@@ -616,18 +671,24 @@ final class ReceptorAoVivo {
                 if (perda > 0.03) mot.append(mot.length() > 0 ? "+" : "").append("perda");
                 if (semFolego) mot.append(mot.length() > 0 ? "+" : "").append("decodificar");
                 mot.append(mot.length() > 0 ? " · " : "").append("nativo");
-                mot.insert(0, "c" + chegada.ler() + " t" + projetor.ritmo.ler() + " · ");
+                double dVn = m.bufVn - a.bufVn, dAn = m.bufAn - a.bufAn;
+                long bV = dVn > 0 ? Math.round((m.bufV - a.bufV) * 1000 / dVn) : -1, bA = dAn > 0 ? Math.round((m.bufA - a.bufA) * 1000 / dAn) : -1;
+                mot.insert(0, "c" + chegada.ler() + " t" + projetor.ritmo.ler() + " bV" + bV + " bA" + bA + " s" + sincMs + " · ");
+                Log.i(TAG, "medida: " + m.largura + "x" + m.altura + " " + Math.round(fpsTela) + " q/s, ida e volta " + (m.rtt == null ? "-" : Math.round(m.rtt * 1000)) + " ms, perda " + Math.round(perda * 1000) / 10.0 + "%, " + mot);
                 enviarMedidas(j("largura", m.largura, "altura", m.altura, "fps", m.fps, "fpsAlvo", fpsAlvo, "rtt", m.rtt,
                     "rttMin", c.rttMin == Double.MAX_VALUE ? null : c.rttMin, "perda", perda, "msQuadro", msQuadro, "pulados", dPul,
                     "congel", m.congel - a.congel, "congelMs", (m.congelS - a.congelS) * 1000, "mostrados", fpsTela,
                     "somFalho", m.somTotal > a.somTotal ? (m.somFalho - a.somFalho) / (m.somTotal - a.somTotal) : null, "motivo", mot.toString()));
             }
             c.bons = folgado ? c.bons + 1 : 0;
-            // rede (fila, perda): 2 medidas ruins seguidas; só o decodificador sem fôlego: 3 (4,5 s)
+            // 2.0.41: desce só com a rede ruim por 3 medidas seguidas (4,5 s; antes 2, e um pico de 0,8 s já descia),
+            // sem passar do piso (720p) e com a troca por baixo (sem tela preta). Quadros jogados fora não descem
+            // mais: eles vinham das rajadas depois de um engasgo da rede, e a 720p e a 360p também jogavam; cada
+            // descida trocava o tamanho da imagem e travava de novo.
             boolean rede = filaCheia || perda > 0.03;
             c.ruinsRede = rede ? c.ruinsRede + 1 : 0;
-            if ((c.ruinsRede >= 2 || c.ruins >= 3) && nivel < niveis - 1) { c.ant = null; trocar(nivel + 1, rede); return; }
-            if (nivel > 0 && agora > bloqueioSubir && c.bons * 1500L >= esperaSubir) { c.ant = null; trocar(nivel - 1, false); return; }
+            if (c.ruinsRede >= 3 && nivel < Math.min(piso, niveis - 1)) { c.ant = null; trocar(nivel + 1, false); return; }
+            if (nivel > topo && agora > bloqueioSubir && c.bons * 1500L >= esperaSubir) { c.ant = null; trocar(nivel - 1, false); return; }
         }
         c.ant = m;
     }
@@ -648,6 +709,18 @@ final class ReceptorAoVivo {
             else { if (s != null) s.parar(); atrasado = null; aplicarSom(); }
             return false;
         }
+        // 2.0.41: o som chega pela rede mas o tocador do WebRTC não começou (AudioTrack.play falhou ao abrir, ex.: o
+        // carro com o som ocupado): nenhuma amostra sai e o WebRTC não tenta de novo. Uma conexão nova abre o tocador outra vez.
+        if (m.somTotal <= 0 && m.somPacotes > a.somPacotes) {
+            if (++c.semTocador >= 4 && agora - somRefeitoEm > 20000 && antigo == null) {
+                somRefeitoEm = agora; c.semTocador = 0;
+                enviarMedidas(j("rtt", m.rtt, "motivo", "tocador de som não abriu · nativo"));
+                ligar(true);
+                return true;
+            }
+            return false;
+        }
+        c.semTocador = 0;
         if (chegando || m.somTotal <= 0) { c.semSom = 0; return false; }
         if (++c.semSom >= 4 && agora - somRefeitoEm > 30000 && antigo == null) {
             somRefeitoEm = agora;
