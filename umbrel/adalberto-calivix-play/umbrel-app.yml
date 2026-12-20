@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.41"
+version: "2.0.42"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar na box do carro: novo modo Ao vivo contínuo, sem engasgos nem atraso de som, em 1080p mais nítido, que só cai para 720p quando a conexão piora de verdade. Uma ligação no celular só tira o som, sem travar a imagem. Os botões da tela da box ficaram mais rápidos, e no Mac voltam ao lugar ao fechar o controle remoto.
+  Controle remoto: “＋ Botões” embaixo do controle de cada aparelho (a Claro TV, por exemplo) para pôr botões a mais: teclas que a tela não tinha, atalhos com vários comandos (como um canal: 1, 2 e OK) e, se quiser, uma figura por cima de qualquer botão (o logo do canal). A figura também vale nos botões dos super controles. No painel web, no app do iPhone e no Calivix Remote.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
