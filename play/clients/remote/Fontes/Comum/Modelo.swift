@@ -120,10 +120,20 @@ final class Modelo: ObservableObject {
         Task { await Api.shared.escolher(); await atualizar() }
     }
     func parar() { timer?.invalidate(); timer = nil }
+    /// editores abertos (super controle, botões a mais): enquanto houver um, a atualização a cada 4 s espera
+    var editando = 0
+    private static func igual(_ a: Situacao, _ b: Situacao?) -> Bool {
+        guard let b else { return false }
+        let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+        return (try? e.encode(a)) == (try? e.encode(b))
+    }
 
     func atualizar(silencioso: Bool = false) async {
         guard entrou else { return }
-        do { situacao = try await Api.shared.situacao(); erro = nil; if let e = situacao?.endereco, !e.isEmpty, Api.shared.casa.isEmpty { Api.shared.casa = e } }
+        // 2.0.43: com um editor aberto a atualização automática espera (refazer a tela fechava/fazia pular as listas
+        // de escolha); e só troca a situação se ela mudou de fato
+        if silencioso && editando > 0 { return }
+        do { let n = try await Api.shared.situacao(); if !Self.igual(n, situacao) { situacao = n }; erro = nil; if let e = situacao?.endereco, !e.isEmpty, Api.shared.casa.isEmpty { Api.shared.casa = e } }
         catch let e as ErroApi where e.status == 401 { sair() }
         catch { if !silencioso || situacao == nil { erro = error.localizedDescription } }
     }

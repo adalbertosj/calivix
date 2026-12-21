@@ -15,11 +15,13 @@ import PhotosUI
 /// cache na memória enquanto o app está aberto.
 struct FiguraView: View {
     let id: String
+    /// 2.0.43: preenche o espaço (cortando as sobras), como a foto de um ícone
+    var preencher = false
     @State private var img: UIImage?
     private static let cache = NSCache<NSString, UIImage>()
     var body: some View {
         Group {
-            if let img = img ?? Self.cache.object(forKey: id as NSString) { Image(uiImage: img).resizable().scaledToFit() }
+            if let img = img ?? Self.cache.object(forKey: id as NSString) { Image(uiImage: img).resizable().aspectRatio(contentMode: preencher ? .fill : .fit) }
             else { Color.clear }
         }
         .task(id: id) {
@@ -35,6 +37,37 @@ struct FiguraView: View {
         let tam = CGSize(width: max(1, (i.size.width * escala).rounded()), height: max(1, (i.size.height * escala).rounded()))
         let f = UIGraphicsImageRendererFormat(); f.scale = 1
         return UIGraphicsImageRenderer(size: tam, format: f).image { _ in i.draw(in: CGRect(origin: .zero, size: tam)) }.pngData()
+    }
+}
+
+/// 2.0.43: o quadrado de um botão de “Meus botões”, como o ícone de um app do iPhone: a figura preenche (ou fica
+/// inteira sobre a cor); sem figura, a cor com um leve degradê e o símbolo ou as iniciais do nome.
+struct IconeSuper: View {
+    let b: ItemSuper
+    var tam: CGFloat = 60
+    var body: some View {
+        let cor = b.cor ?? "", temFig = b.figura?.isEmpty == false, inteira = b.encaixe == "inteira"
+        let fundo: Color = cor == "destaque" ? Cor.acento : SuperTabela.cor(cor) ?? (temFig ? (inteira ? Color(white: 0.94) : Color(red: 0.04, green: 0.06, blue: 0.12)) : Color(red: 0.23, green: 0.25, blue: 0.29))
+        let escuro = cor == "destaque" || SuperTabela.claro(cor) || (cor.isEmpty && temFig && inteira)
+        let forma = RoundedRectangle(cornerRadius: tam * 0.2237, style: .continuous)
+        ZStack {
+            fundo
+            LinearGradient(colors: [.white.opacity(0.22), .clear, .black.opacity(0.18)], startPoint: .top, endPoint: .bottom)
+            if let f = b.figura, temFig {
+                if inteira { FiguraView(id: f).padding(tam * 0.08) }
+                else { FiguraView(id: f, preencher: true).frame(width: tam, height: tam).clipped() }
+            } else {
+                let sig = SuperTabela.sigla(b.rotulo ?? "")
+                let txt = (b.icone?.isEmpty == false ? b.icone! : nil) ?? (sig.isEmpty ? SuperTabela.nome(b.tecla) : sig)
+                Text(txt).font(.system(size: txt.count > 3 ? tam * 0.22 : tam * 0.4, weight: .bold)).lineLimit(2).minimumScaleFactor(0.5)
+                    .multilineTextAlignment(.center).padding(4)
+                    .foregroundStyle(escuro ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
+                    .shadow(color: .black.opacity(escuro ? 0 : 0.3), radius: 1, y: 1)
+            }
+        }
+        .frame(width: tam, height: tam).clipShape(forma)
+        .overlay(forma.stroke(.white.opacity(0.18), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.45), radius: 3, y: 2)
     }
 }
 
@@ -64,14 +97,14 @@ struct SuperView: View {
     var body: some View {
         VStack(spacing: 8) {
             barra
+            if anexo { icones } else {
             if montando { Text(anexo ? "Botões a mais neste controle: uma tecla, um atalho com vários comandos (ex.: um canal) e, se quiser, uma figura. Arraste para mudar de lugar; toque para editar." : "Arraste para mudar de lugar; toque num botão ou numa etiqueta para editar; o ✕ no canto apaga.").font(.caption).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading) }
             if sup.itens.isEmpty {
                 Text(anexo ? "Nenhum botão a mais ainda. Toque em “＋ Botão”." : montando ? "Toque em “＋ Botão” para escolher um aparelho e uma tecla, ou em “＋ Trackpad”." : "Super controle vazio: toque em Montar.")
                     .font(.footnote).foregroundStyle(Cor.fraco).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if anexo { corpo } else {
-                ScrollView { corpo.padding(.bottom, 12) }
-                    .scrollDisabled(segurando)
+            ScrollView { corpo.padding(.bottom, 12) }
+                .scrollDisabled(segurando)
             }
         }
         .padding(.horizontal, anexo ? 0 : 16)
@@ -100,9 +133,60 @@ struct SuperView: View {
         } message: { Text("Os aparelhos e as teclas ensinadas continuam como estão.") }
     }
 
+    // ---------- Meus botões (2.0.43): ícones com o nome embaixo; a área cresce com os botões ----------
+    private var emOrdem: [ItemSuper] { sup.itens.filter(\.botao).sorted { ($0.y, $0.x) < ($1.y, $1.x) } }
+    private func novoIcone() { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "botao", aparelho: aparelhoInicial, tecla: nil, rotulo: "", icone: "", x: 0, y: 0, w: 1, h: 1) }
+    private var icones: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if montando { Text("Toque num ícone para editar (cor, figura, nome, comandos e posição); o ✕ apaga.").font(.caption).foregroundStyle(Cor.fraco) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 4)], spacing: 14) {
+                ForEach(emOrdem) { b in icone(b) }
+                if montando || emOrdem.isEmpty {
+                    Button { novoIcone() } label: {
+                        VStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 60 * 0.2237, style: .continuous).stroke(Cor.fraco.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                                .frame(width: 60, height: 60).overlay(Image(systemName: "plus").font(.title2.weight(.semibold)).foregroundStyle(Cor.fraco))
+                            Text("Novo").font(.system(size: 11.5)).foregroundStyle(Cor.fraco)
+                        }
+                    }.buttonStyle(.plain).disabled(m.aparelhos.isEmpty)
+                }
+            }.padding(.vertical, 6)
+        }
+    }
+    @ViewBuilder private func icone(_ b: ItemSuper) -> some View {
+        let falta = b.lista.contains { c in let a = m.aparelho(c.aparelho); return a == nil || (a?.infravermelho == true && !(a?.aprendidas ?? []).contains(c.tecla)) }
+        let face = VStack(spacing: 5) {
+            IconeSuper(b: b).opacity(falta ? 0.5 : 1)
+                .overlay { if falta { RoundedRectangle(cornerRadius: 60 * 0.2237, style: .continuous).stroke(Cor.fraco, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).padding(-3) } }
+                .overlay(alignment: .topTrailing) {
+                    if b.varios { Text("\(b.lista.count)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(minWidth: 18, minHeight: 18).padding(.horizontal, 2)
+                        .background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha)).offset(x: 6, y: -6) }
+                }
+                .modifier(Tremer(ativo: montando))
+            Text(b.rotulo ?? "").font(.system(size: 11.5)).foregroundStyle(Color(white: 0.9)).lineLimit(1).frame(maxWidth: 76, minHeight: 14)
+        }.frame(width: 76)
+        if montando {
+            face.contentShape(Rectangle()).onTapGesture { novoBotao = false; editando = b }
+                .overlay(alignment: .topLeading) {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 20, height: 20).background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Circle())
+                        .frame(width: 34, height: 34).contentShape(Rectangle()).offset(x: -6, y: -14)
+                        .onTapGesture { tirar = b }.accessibilityLabel("Apagar").accessibilityAddTraits(.isButton)
+                }
+        } else {
+            BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) { face }
+                .accessibilityLabel((b.rotulo?.isEmpty == false ? b.rotulo! + ": " : "") + b.lista.map { "\(m.aparelho($0.aparelho)?.nome ?? "") \(SuperTabela.nome($0.tecla))" }.joined(separator: ", "))
+        }
+    }
+
     private var barra: some View {
         HStack(spacing: 8) {
-            if montando {
+            if montando && anexo {
+                Text("Meus botões").font(.subheadline.bold())
+                Spacer()
+                Button("Apagar todos", role: .destructive) { apagar = true }.buttonStyle(.bordered)
+                Button("Concluir") { montar(false) }.buttonStyle(.borderedProminent)
+            } else if montando {
                 Button("＋ Botão") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "botao", aparelho: aparelhoInicial, tecla: nil, x: 0, y: 0, w: 1, h: 1) }
                     .buttonStyle(.borderedProminent).disabled(m.aparelhos.isEmpty)
                 Button("＋ Trackpad") { novoBotao = true; editando = ItemSuper(id: SuperTabela.novoId(), tipo: "trackpad", aparelho: aparelhoInicial, x: 0, y: 0, w: 3, h: 3) }
@@ -394,9 +478,15 @@ struct EditorBotao: View {
     @State private var enviandoFigura = false
     @State private var novaTecla: Int? // -1: a tecla do botão de um comando; 0…: a do comando i
     @State private var nomeNovaTecla = ""
+    @State private var pos = 0 // Meus botões: a posição do ícone (0 = o primeiro)
+    /// 2.0.43: botão de “Meus botões” (ícone com o nome embaixo)
+    private var ico: Bool { sup.anexo != nil }
+    private var emOrdem: [ItemSuper] { sup.itens.filter(\.botao).sorted { ($0.y, $0.x) < ($1.y, $1.x) } }
 
     init(sup: SuperControle, item: ItemSuper, novo: Bool) {
         self.sup = sup; self._item = State(initialValue: item); self.novo = novo
+        let ordem = sup.itens.filter(\.botao).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        self._pos = State(initialValue: ordem.firstIndex { $0.id == item.id } ?? ordem.count)
         self._simbolo = State(initialValue: novo || item.icone?.isEmpty == false)
         self._varios = State(initialValue: item.varios)
         self._cmds = State(initialValue: item.varios ? item.comandos! : [])
@@ -411,12 +501,16 @@ struct EditorBotao: View {
                         .pickerStyle(.segmented)
                 } footer: { if varios { Text(modo == "junto" ? "Todos ao mesmo tempo (ex.: ligar a TV e o receptor juntos)." : "Um depois do outro, na ordem da lista. “Esperar antes” dá tempo ao aparelho (ex.: ligar a TV e esperar 3 s antes de trocar a entrada).") } }
                 if varios { secaoVarios } else { secaoUm }
-                secaoAparencia
+                if ico { secaoIcone } else { secaoAparencia }
                 if !novo {
                     Section { Button("Apagar botão", role: .destructive) { m.salvarSuper(sup, itens: sup.itens.filter { $0.id != item.id }); fechar() } }
                 }
             }
             .scrollContentBackground(.hidden).background(Cor.fundo)
+            // a prévia do ícone fica à vista enquanto rola o formulário
+            .safeAreaInset(edge: .top, spacing: 0) { if ico { previa } }
+            .onAppear { m.editando += 1 }
+            .onDisappear { m.editando = max(0, m.editando - 1) }
             .alert("Tecla nova", isPresented: Binding(get: { novaTecla != nil }, set: { if !$0 { novaTecla = nil } })) {
                 TextField("Ex.: Netflix, Gravações", text: $nomeNovaTecla)
                 Button("Criar") { criarTecla() }
@@ -550,17 +644,79 @@ struct EditorBotao: View {
                 if item.figura?.isEmpty == false { Button("Tirar") { item.figura = nil }.buttonStyle(.bordered) }
             }
             if item.figura?.isEmpty != false { Text("Opcional: uma imagem por cima do botão para reconhecê-lo (ex.: o logo do canal). Com “Nome”, o nome aparece embaixo da figura.").font(.caption).foregroundStyle(Cor.fraco) }
-            HStack(spacing: 10) {
-                Text("Cor").foregroundStyle(Cor.fraco)
-                ForEach(SuperTabela.cores, id: \.0) { c in
-                    Button { item.cor = c.0 } label: {
-                        Circle().fill(c.0 == "destaque" ? Cor.acento : SuperTabela.cor(c.0) ?? Cor.cartao2).frame(width: 28, height: 28)
-                            .overlay(Circle().stroke((item.cor ?? "") == c.0 ? Color.white : Cor.linha, lineWidth: (item.cor ?? "") == c.0 ? 2 : 1))
-                    }.buttonStyle(.plain).accessibilityLabel(c.1)
-                }
-            }
+            cores
             Stepper("Largura: \(SuperTabela.fracao(item.w ?? 1))", value: Binding(get: { item.w ?? 1 }, set: { item.w = $0 }), in: 0.5...4, step: 0.5)
             Stepper("Altura: \(SuperTabela.fracao(item.h ?? 1))", value: Binding(get: { item.h ?? 1 }, set: { item.h = $0 }), in: 0.5...2, step: 0.5)
+        }
+    }
+
+    // ---------- cores (2.0.43: a paleta maior e qualquer outra pelo seletor do sistema) ----------
+    @ViewBuilder private var cores: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Cor").foregroundStyle(Cor.fraco)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 32), spacing: 8)], spacing: 8) {
+                ForEach(SuperTabela.cores, id: \.0) { c in
+                    let sel = (item.cor ?? "") == c.0
+                    Button { item.cor = c.0 } label: {
+                        Circle().fill(c.0 == "destaque" ? Cor.acento : SuperTabela.cor(c.0) ?? Cor.cartao2).frame(width: 30, height: 30)
+                            .overlay { if c.0.isEmpty { Text("A").font(.caption.bold()).foregroundStyle(.white) } else if c.0 == "destaque" { Image(systemName: "star.fill").font(.caption2).foregroundStyle(Color(red: 0.1, green: 0.07, blue: 0.02)) } }
+                            .overlay(Circle().stroke(sel ? Color.white : Cor.linha, lineWidth: sel ? 2.5 : 1))
+                            .padding(2)
+                    }.buttonStyle(.plain).accessibilityLabel(c.1).accessibilityAddTraits(sel ? .isSelected : [])
+                }
+            }
+            ColorPicker("Outra cor", selection: Binding(get: { SuperTabela.cor(item.cor ?? "") ?? Color(red: 0.24, green: 0.39, blue: 0.87) }, set: { if let h = SuperTabela.hex($0) { item.cor = h } }), supportsOpacity: false)
+        }
+    }
+
+    // ---------- Meus botões: o ícone ----------
+    private var previa: some View {
+        VStack(spacing: 6) {
+            IconeSuper(b: itemFinal, tam: 76)
+            Text(item.rotulo?.isEmpty == false ? item.rotulo! : " ").font(.system(size: 13)).foregroundStyle(Color(white: 0.9)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity).padding(.top, 8).padding(.bottom, 8)
+        .background(Cor.fundo.opacity(0.97))
+        .overlay(alignment: .bottom) { Rectangle().fill(Cor.linha.opacity(0.6)).frame(height: 0.5) }
+    }
+    /// o botão como vai ficar (para a prévia: os comandos de agora)
+    private var itemFinal: ItemSuper {
+        var n = item
+        if varios, let c = cmds.first { n.aparelho = c.aparelho; n.tecla = c.tecla.isEmpty ? nil : c.tecla }
+        return n
+    }
+    @ViewBuilder private var secaoIcone: some View {
+        Section {
+            TextField("Nome embaixo do ícone (ex.: Globo, Netflix)", text: Binding(get: { item.rotulo ?? "" }, set: { item.rotulo = String($0.prefix(24)) }))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Símbolo no ícone (sem figura)").foregroundStyle(Cor.fraco)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
+                    ForEach([("", "Iniciais do nome")] + SuperTabela.simbolos, id: \.0) { s in
+                        let sel = (item.icone ?? "") == s.0
+                        Button { item.icone = s.0 } label: {
+                            Text(s.0.isEmpty ? "Aa" : s.0).font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 36)
+                                .background(sel ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(sel ? Cor.acento : Cor.linha))
+                        }.buttonStyle(.plain).accessibilityLabel(s.1)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Figura").foregroundStyle(Cor.fraco)
+                Spacer()
+                if enviandoFigura { ProgressView() }
+                PhotosPicker(selection: $foto, matching: .images) { Text(item.figura?.isEmpty == false ? "Trocar" : "Escolher imagem") }.buttonStyle(.bordered)
+                if item.figura?.isEmpty == false { Button("Tirar") { item.figura = nil; item.encaixe = nil }.buttonStyle(.bordered) }
+            }
+            if item.figura?.isEmpty == false {
+                Picker("Encaixe", selection: Binding(get: { item.encaixe == "inteira" }, set: { item.encaixe = $0 ? "inteira" : nil })) {
+                    Text("Preencher").tag(false); Text("Inteira, sobre a cor").tag(true)
+                }.pickerStyle(.segmented)
+            }
+            cores
+            Stepper("Posição: \(pos + 1)º", value: $pos, in: 0...max(0, emOrdem.count - (novo ? 0 : 1)))
+        } header: { Text("Ícone") } footer: {
+            Text("A figura (ex.: o logo do canal) preenche o ícone; com “Inteira”, fica inteira sobre a cor. Ela vale em todos os aparelhos: iPhone, iPad, box e computador.")
         }
     }
 
@@ -588,7 +744,7 @@ struct EditorBotao: View {
         guard !t.isEmpty, let i = novaTecla else { novaTecla = nil; return }
         if i < 0 {
             item.tecla = t
-            if simbolo { simbolo = false }
+            if simbolo && !ico { simbolo = false }
             if item.rotulo?.isEmpty != false { item.rotulo = String(nomeNovaTecla.trimmingCharacters(in: .whitespaces).prefix(24)) }
         } else if cmds.indices.contains(i) { cmds[i].tecla = t }
         novaTecla = nil
@@ -606,6 +762,7 @@ struct EditorBotao: View {
     // símbolo e cor sugeridos pela tecla (dá para trocar)
     private func sugerir(_ t: String) {
         guard !t.isEmpty else { return }
+        if ico { if let c = SuperTabela.corDaTecla[t], item.cor?.isEmpty != false { item.cor = c }; return }
         if let s = SuperTabela.simboloDaTecla[t], item.icone?.isEmpty != false || SuperTabela.simbolos.contains(where: { $0.0 == item.icone }) { item.icone = s }
         if SuperTabela.simboloDaTecla[t] == nil && simbolo && item.icone?.isEmpty != false { simbolo = false }
         if let c = SuperTabela.corDaTecla[t], item.cor?.isEmpty != false { item.cor = c }
@@ -617,6 +774,15 @@ struct EditorBotao: View {
             n.comandos = lista; n.modo = modo
             n.aparelho = lista[0].aparelho; n.tecla = lista[0].tecla
         } else { n.comandos = nil; n.modo = nil }
+        if ico { // ícones na ordem escolhida, 4 por linha na grade (a mesma ordem nos outros apps)
+            n.rotulo = (n.rotulo ?? "").trimmingCharacters(in: .whitespaces); n.icone = n.icone ?? ""; n.w = 1; n.h = 1
+            if n.figura?.isEmpty != false { n.figura = nil; n.encaixe = nil }
+            var lista = emOrdem.filter { $0.id != n.id }
+            lista.insert(n, at: max(0, min(lista.count, pos)))
+            for i in lista.indices { lista[i].x = Double(i % Int(SuperTabela.colunas)); lista[i].y = Double(i / Int(SuperTabela.colunas)) }
+            m.salvarSuper(sup, itens: lista + sup.itens.filter { !$0.botao })
+            fechar(); return
+        }
         if simbolo && n.icone?.isEmpty != false { simbolo = false }
         if simbolo { n.rotulo = "" } else { n.icone = ""; n.rotulo = (n.rotulo ?? "").trimmingCharacters(in: .whitespaces) }
         let outros = sup.itens.filter { $0.id != n.id }
@@ -624,5 +790,20 @@ struct EditorBotao: View {
         if novo || SuperTabela.sobrepoe(outros, n) { let l = SuperTabela.lugarLivre(outros, w: n.w ?? 1, h: n.h ?? 1); n.x = l.0; n.y = l.1 }
         m.salvarSuper(sup, itens: novo ? sup.itens + [n] : sup.itens.map { $0.id == n.id ? n : $0 })
         fechar()
+    }
+}
+
+/// 2.0.43: os ícones balançam no modo Editar, como na tela de início do iPhone
+struct Tremer: ViewModifier {
+    let ativo: Bool
+    @State private var lado = false
+    func body(content: Content) -> some View {
+        content.rotationEffect(.degrees(ativo ? (lado ? 1.6 : -1.6) : 0))
+            .onAppear { comecar() }
+            .onChange(of: ativo) { _, _ in comecar() }
+    }
+    private func comecar() {
+        guard ativo else { lado = false; return }
+        withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true).delay(Double.random(in: 0...0.1))) { lado = true }
     }
 }

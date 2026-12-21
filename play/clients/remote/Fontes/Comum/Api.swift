@@ -74,6 +74,8 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var modo: String?           // "sequencia" ou "junto"
     /// 2.0.42: figura por cima do botão (id da imagem guardada no servidor)
     var figura: String?
+    /// 2.0.43: "inteira" = a figura inteira sobre a cor do ícone (sem cortar logos largos); vazio = preenche
+    var encaixe: String?
     var botao: Bool { tipo == "botao" }
     var trackpad: Bool { tipo == "trackpad" }
     /// ocupa um pedaço da grade (botões e trackpads; a etiqueta fica solta por cima)
@@ -84,7 +86,7 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var json: [String: Any] {
         var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
         if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1
-            if let f = figura, !f.isEmpty { d["figura"] = f }
+            if let f = figura, !f.isEmpty { d["figura"] = f; if encaixe == "inteira" { d["encaixe"] = "inteira" } }
             if varios { d["comandos"] = comandos!.map { ["aparelho": $0.aparelho, "tecla": $0.tecla, "espera": $0.espera] }; d["modo"] = modo ?? "sequencia" } }
         else if trackpad { d["aparelho"] = aparelho ?? ""; d["w"] = w ?? 3; d["h"] = h ?? 3 }
         else { d["texto"] = texto ?? "" }

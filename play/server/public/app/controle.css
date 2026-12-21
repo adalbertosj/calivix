@@ -247,3 +247,36 @@
 .controle .ctlExtras .super{padding-bottom:0}
 .controle .ctlExtrasB{align-self:center;display:block;margin:10px auto 0;background:none;border:1px dashed var(--linha,#3a4466);color:var(--fraco,#94a3b8);border-radius:12px;padding:8px 16px;font-size:13px;cursor:pointer}
 .controle .ctlExtrasB:hover{color:#fff;border-color:#94a3b8}
+/* 2.0.43: Meus botões como ícones do iPhone (quadrado arredondado, figura preenchendo, nome embaixo) */
+.controle .super.icones .icoGrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:12px 6px;padding:8px 2px 4px;justify-items:center}
+.controle .ico{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;width:74px;background:none;border:0;padding:0;color:#fff;font:inherit;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.controle .icoQ{position:relative;width:60px;height:60px;border-radius:14px;overflow:hidden;display:grid;place-items:center;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c,#3a3f4b) 78%,#fff) 0%,var(--c,#3a3f4b) 55%,color-mix(in srgb,var(--c,#3a3f4b) 82%,#000) 100%);
+  box-shadow:0 2px 6px #0007,inset 0 0 0 .5px #ffffff30;transition:transform .08s,filter .08s}
+.controle .icoQ.escuro{color:#1a1205}
+.controle .icoQ.comFig{background:#0b0f1f}
+.controle .icoQ.comFig.inteira{background:linear-gradient(160deg,color-mix(in srgb,var(--c) 85%,#fff),var(--c))}
+.controle .icoQ.inteira img{width:84%;height:84%;object-fit:contain}
+.controle .icoQ img{width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.controle .icoT{font-size:24px;font-weight:700;line-height:1;text-shadow:0 1px 2px #0005;padding:0 4px;text-align:center}
+.controle .icoQ.escuro .icoT{text-shadow:none}
+.controle .icoT.longo{font-size:13px;font-weight:700;word-break:break-word}
+.controle .icoNome{font-size:11.5px;line-height:1.15;max-width:74px;min-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e6e9f2}
+.controle .ico.apertado .icoQ,.controle .ico:active .icoQ{transform:scale(.92);filter:brightness(.8)}
+.controle .ico.falta .icoQ{opacity:.5;outline:1.5px dashed #94a3b8;outline-offset:2px}
+.controle .icoQtd{position:absolute;top:-5px;right:2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#1b2242;border:1px solid #4a5578;color:#fff;font-size:11px;font-style:normal;font-weight:700;display:grid;place-items:center;box-shadow:0 1px 3px #0008}
+.controle .icoMais .icoQ{background:none;box-shadow:none;border:1.5px dashed #4a5578}
+.controle .icoMais .icoT{color:#94a3b8;text-shadow:none}
+.controle .icoMais .icoNome{color:#94a3b8}
+.controle .super.icones.montando .ico[data-item] .icoQ{animation:icoTreme .28s ease-in-out infinite alternate}
+.controle .super.icones.montando .ico .supTira{top:-6px;left:2px;right:auto}
+@keyframes icoTreme{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+.controle .icoPrevia{display:flex;justify-content:center;padding:8px 0 4px;position:sticky;top:-14px;z-index:3;background:#141a33;margin:0 -4px;border-bottom:1px solid #ffffff10}
+.controle .icoPrevia .ico{transform:scale(1.25);transform-origin:top center;margin-bottom:22px;cursor:default}
+.controle .supCores{flex-wrap:wrap;gap:6px}
+.controle .supCorLivre{position:relative;display:inline-grid;place-items:center;overflow:hidden;background:conic-gradient(#e5484d,#f5d90a,#30a46c,#05a2c2,#3e63dd,#8e4ec6,#e5484d)!important}
+.controle .controle .supCorLivre.sel,.controle .supCores .supCorLivre.sel{background:var(--cl,#3e63dd)!important}
+.controle .supCorLivre input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.controle .supCores .supCor{background:var(--sw,#1b2242)}
+.controle .supCores .supCor.sel{background:var(--sw,#f59e0b2e)!important;outline:2px solid #fff;outline-offset:2px}
+.controle .supCores .supCorLivre.sel{background:var(--cl,#3e63dd)!important}

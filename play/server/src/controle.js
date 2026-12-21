@@ -103,6 +103,7 @@ export function criarControle({ tvs, aoVivo, db, banco, dados = '.' }) {
       const w = passo(x.w ?? 1, 0.5, COLUNAS, 0.5), h = passo(x.h ?? 1, 0.5, 2, 0.5);
       const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 0.5), y: passo(x.y, 0, 80, 0.5), w, h };
       if (/^[0-9a-f]{16}$/.test(String(x.figura || ''))) b.figura = String(x.figura); // 2.0.42: figura por cima do botão
+      if (b.figura && x.encaixe === 'inteira') b.encaixe = 'inteira'; // 2.0.43: figura inteira sobre a cor (sem cortar logos largos)
       // 2.0.11: vários comandos num botão (em sequência, com espera antes de cada um, ou todos juntos).
       // aparelho/tecla repetem o primeiro, para os apps antigos.
       if (Array.isArray(x.comandos) && x.comandos.length >= 2) {

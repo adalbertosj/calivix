@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.42"
+version: "2.0.43"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: “＋ Botões” embaixo do controle de cada aparelho (a Claro TV, por exemplo) para pôr botões a mais: teclas que a tela não tinha, atalhos com vários comandos (como um canal: 1, 2 e OK) e, se quiser, uma figura por cima de qualquer botão (o logo do canal). A figura também vale nos botões dos super controles. No painel web, no app do iPhone e no Calivix Remote.
+  Meus botões do controle agora são ícones como os do iPhone, com o nome embaixo: a figura preenche o ícone (ou fica inteira sobre a cor), ou a cor com o símbolo ou as iniciais do nome, com prévia ao editar e posição escolhida. Muito mais cores (e qualquer outra), também nos super controles. A figura escolhida num aparelho aparece em todos, inclusive na box. No iPhone, as listas de teclas dos atalhos não pulam mais ao rolar.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

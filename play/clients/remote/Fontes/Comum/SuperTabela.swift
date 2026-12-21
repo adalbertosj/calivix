@@ -31,7 +31,31 @@ enum SuperTabela {
         return d
     }()
     static let corDaTecla = ["RED": "#e5484d", "GREEN": "#30a46c", "YELLOW": "#f5d90a", "BLUE": "#3e63dd", "POWER": "#e5484d"]
-    static let cores: [(String, String)] = [("", "Normal"), ("destaque", "Destaque"), ("#e5484d", "Vermelho"), ("#30a46c", "Verde"), ("#f5d90a", "Amarelo"), ("#3e63dd", "Azul")]
+    // 2.0.43: paleta maior (a mesma do painel web e do Feixe); dá para escolher qualquer outra
+    static let cores: [(String, String)] = [("", "Normal"), ("destaque", "Destaque"), ("#e5484d", "Vermelho"), ("#f76b15", "Laranja"), ("#ffb224", "Âmbar"), ("#f5d90a", "Amarelo"),
+        ("#99d52a", "Lima"), ("#30a46c", "Verde"), ("#12a594", "Verde-água"), ("#05a2c2", "Ciano"), ("#0090ff", "Azul-claro"), ("#3e63dd", "Azul"),
+        ("#5b5bd6", "Índigo"), ("#8e4ec6", "Roxo"), ("#ab4aba", "Lilás"), ("#d6409f", "Rosa"), ("#e93d82", "Framboesa"), ("#ad7f58", "Marrom"),
+        ("#8b8d98", "Cinza"), ("#3a3f4b", "Grafite"), ("#111318", "Preto"), ("#f0f0f3", "Branco")]
+    /// cor clara: o texto por cima fica escuro
+    static func claro(_ hex: String) -> Bool {
+        guard hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return false }
+        return 0.299 * Double(v >> 16) + 0.587 * Double((v >> 8) & 255) + 0.114 * Double(v & 255) > 165
+    }
+    /// Color → "#rrggbb" (a cor escolhida no seletor do sistema)
+    static func hex(_ c: Color) -> String? {
+        #if os(iOS)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        let n = { (x: CGFloat) in max(0, min(255, Int((x * 255).rounded()))) }
+        return String(format: "#%02x%02x%02x", n(r), n(g), n(b))
+        #else
+        return nil
+        #endif
+    }
+    /// iniciais do nome, para o ícone sem figura e sem símbolo ("Menu Claro" → MC)
+    static func sigla(_ t: String) -> String {
+        t.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
+    }
     static let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "DEL", "REWIND", "FORWARD"]
     /// as teclas na ordem de um controle: ligar primeiro, depois navegação, volume e canais, mídia, números e cores
     static let ordem: [String] = ["POWER", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "VOL_UP", "VOL_DOWN", "MUTE", "CH_UP", "CH_DOWN", "LAST",
