@@ -53,10 +53,99 @@ final class DelegadoMac: UIResponder, UIApplicationDelegate {
 
 // ---------- telas de vídeo ----------
 extension View {
-    /// Mac: mexer o mouse sobre o vídeo mostra os controles (no iPad é o toque).
-    func aoMexerOMouse(_ acao: @escaping () -> Void) -> some View {
-        onContinuousHover { if case .active = $0 { acao() } }
+    /// Mac: mexer o mouse mostra os controles, um clique só os mostra (eles somem sozinhos) e o clique duplo
+    /// põe a janela em tela cheia, como no QuickTime. No iPad, o toque mostra e esconde.
+    func aoTocarNoVideo(visiveis: Bool, ocultar: @escaping () -> Void, acordar: @escaping () -> Void) -> some View {
+        onTapGesture(count: 2) { JanelaMac.alternarTelaCheia(); acordar() }
+            .onTapGesture { acordar() }
+            .onContinuousHover { if case .active = $0 { acordar() } }
     }
+}
+
+/// Botão de tela cheia da janela (só no Mac; no iPad o vídeo já ocupa a tela).
+struct BotaoTelaCheia: View {
+    var aoApertar: () -> Void = {}
+    @State private var cheia = JanelaMac.emTelaCheia
+    var body: some View {
+        Button {
+            JanelaMac.alternarTelaCheia(); aoApertar()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { cheia = JanelaMac.emTelaCheia }
+        } label: {
+            BotaoImagem(icone: cheia ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+        }
+        .help(cheia ? "Sair da tela cheia" : "Tela cheia")
+        .onAppear { cheia = JanelaMac.emTelaCheia }
+    }
+}
+
+/// Janela flutuante do Mac: a miniatura do sistema (PiP) não aceita a imagem ao vivo do No Ar e do Na Mão no
+/// macOS (o AVPictureInPictureController diz que não é possível; com o player da biblioteca funciona). Então a
+/// própria janela do Calivix encolhe para 480×270 no canto da tela e fica por cima das outras; volta ao tamanho de
+/// antes pelo botão, pelo Esc ou ao fechar o vídeo.
+@MainActor
+final class Flutuante: ObservableObject {
+    static let shared = Flutuante()
+    @Published private(set) var ativo = false
+    private var antes: CGRect?
+
+    private var cena: UIWindowScene? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    }
+
+    func alternar() { ativo ? sair() : entrar() }
+
+    func entrar() {
+        guard !ativo, let cena else { return }
+        if JanelaMac.emTelaCheia {   // da tela cheia: sai dela primeiro (a animação leva ~1 s)
+            JanelaMac.alternarTelaCheia()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if !JanelaMac.emTelaCheia { self.entrar() } }
+            return
+        }
+        antes = cena.effectiveGeometry.systemFrame
+        cena.sizeRestrictions?.minimumSize = CGSize(width: 240, height: 135)
+        let t = cena.screen.bounds
+        cena.requestGeometryUpdate(.Mac(systemFrame: CGRect(x: t.maxX - 480 - 24, y: t.minY + 48, width: 480, height: 270)))
+        JanelaMac.nivel(3)   // NSFloatingWindowLevel: por cima das outras janelas
+        ativo = true
+    }
+
+    func sair() {
+        guard ativo, let cena else { ativo = false; return }
+        JanelaMac.nivel(0)
+        cena.sizeRestrictions?.minimumSize = CGSize(width: 520, height: 600)
+        if let a = antes { cena.requestGeometryUpdate(.Mac(systemFrame: a)) }
+        antes = nil
+        ativo = false
+    }
+}
+
+extension View {
+    /// Mac: na janela flutuante só fica a imagem e um botão para voltar ao tamanho normal; ao sair da tela, volta.
+    func janelaFlutuante(_ f: Flutuante) -> some View {
+        overlay(alignment: .topTrailing) {
+            if f.ativo {
+                Button { f.sair() } label: { BotaoImagem(icone: "pip.exit") }
+                    .help("Voltar ao tamanho normal").padding(8)
+            }
+        }
+        .onDisappear { f.sair() }
+    }
+}
+
+/// Botão da miniatura das telas ao vivo: no Mac abre a janela flutuante; no iPad, a miniatura do sistema.
+struct BotaoMiniatura: View {
+    let temPip: Bool
+    let alternarPip: () -> Void
+    var body: some View {
+        Button { Flutuante.shared.alternar() } label: { BotaoImagem(icone: "pip.enter") }
+            .help("Janela flutuante")
+    }
+}
+
+/// No Mac, o botão de preencher mostra a proporção (as setas ficam para a tela cheia).
+enum IconePreencher {
+    static func nome(_ preencher: Bool) -> String { preencher ? "aspectratio.fill" : "aspectratio" }
 }
 
 // ---------- janela ----------
@@ -67,6 +156,26 @@ enum JanelaMac {
             cena.sizeRestrictions?.minimumSize = CGSize(width: 520, height: 600)
             cena.titlebar?.titleVisibility = .hidden
         }
+    }
+
+    /// A janela do AppKit por trás da cena (o Catalyst não expõe o NSWindow; chega-se a ele pelo NSApplication).
+    private static var janela: NSObject? {
+        guard let app = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject
+        else { return nil }
+        if let k = app.value(forKey: "keyWindow") as? NSObject { return k }
+        return (app.value(forKey: "windows") as? [NSObject])?.first
+    }
+
+    static var emTelaCheia: Bool {
+        guard let m = janela?.value(forKey: "styleMask") as? UInt else { return false }
+        return m & (1 << 14) != 0   // NSWindowStyleMaskFullScreen
+    }
+
+    static func nivel(_ n: Int) { janela?.setValue(n, forKey: "level") }
+
+    static func alternarTelaCheia() {
+        let s = NSSelectorFromString("toggleFullScreen:")
+        if let j = janela, j.responds(to: s) { j.perform(s, with: nil) }
     }
 }
 
@@ -234,6 +343,29 @@ struct AvisoAtualizacao: ViewModifier {
 #else
 import SwiftUI
 extension View {
-    func aoMexerOMouse(_ acao: @escaping () -> Void) -> some View { self }
+    func aoTocarNoVideo(visiveis: Bool, ocultar: @escaping () -> Void, acordar: @escaping () -> Void) -> some View {
+        onTapGesture { visiveis ? ocultar() : acordar() }
+    }
+}
+struct BotaoTelaCheia: View {
+    var aoApertar: () -> Void = {}
+    var body: some View { EmptyView() }
+}
+@MainActor final class Flutuante: ObservableObject {
+    static let shared = Flutuante()
+    let ativo = false
+}
+extension View {
+    func janelaFlutuante(_ f: Flutuante) -> some View { self }
+}
+struct BotaoMiniatura: View {
+    let temPip: Bool
+    let alternarPip: () -> Void
+    var body: some View {
+        if temPip { Button { alternarPip() } label: { BotaoImagem(icone: "pip.enter") } }
+    }
+}
+enum IconePreencher {
+    static func nome(_ preencher: Bool) -> String { preencher ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right" }
 }
 #endif

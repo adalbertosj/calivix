@@ -16,8 +16,7 @@ struct TelaPlayer: View {
             Color.black.ignoresSafeArea()
             CamadaVideo(rep: rep).ignoresSafeArea()
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .onTapGesture { visiveis ? ocultar() : acordar() }
-                .aoMexerOMouse { acordar() }
+                .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
                 .gesture(MagnifyGesture().onEnded { g in withAnimation { rep.preencher = g.magnification > 1 } })
             legenda
             if let m = rep.mensagem {
@@ -124,8 +123,9 @@ struct TelaPlayer: View {
                     }
                 } label: { Pilula(icone: "slider.horizontal.3", texto: rep.nomeQualidade) }
                 Spacer(minLength: 0)
+                BotaoTelaCheia { acordar() }
                 Button { withAnimation { rep.preencher.toggle() }; acordar() } label: {
-                    BotaoImagem(icone: rep.preencher ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    BotaoImagem(icone: IconePreencher.nome(rep.preencher))
                 }
             }
         }

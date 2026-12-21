@@ -485,6 +485,7 @@ struct TelaNaMao: View {
     @ObservedObject var c: Captura
     @State private var visiveis = true
     @State private var esconder: Task<Void, Never>?
+    @ObservedObject private var flutuante = Flutuante.shared
     @State private var controle = false
     @StateObject private var botoes: BotoesNaTela
 
@@ -499,19 +500,19 @@ struct TelaNaMao: View {
             Color.black.ignoresSafeArea()
             CamadaCaptura(c: c).ignoresSafeArea()
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .onTapGesture { visiveis ? ocultar() : acordar() }
-                .aoMexerOMouse { acordar() }
+                .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
                 .gesture(MagnifyGesture().onEnded { g in withAnimation { c.preencher = g.magnification > 1 } })
             if let m = c.mensagem {
                 VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
                     .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(30)
             }
-            if visiveis { controles.transition(.opacity) }
+            if visiveis && !flutuante.ativo { controles.transition(.opacity) }
             if let a = c.aviso {
                 VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
             }
         }
+        .janelaFlutuante(flutuante)
         .foregroundStyle(.white)
         .animation(.easeOut(duration: 0.2), value: visiveis)
         .statusBarHidden(!visiveis)
@@ -540,7 +541,7 @@ struct TelaNaMao: View {
                     Text(detalhe).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if c.pip != nil { Button { c.alternarPip() } label: { BotaoImagem(icone: "pip.enter") } }
+                BotaoMiniatura(temPip: c.pip != nil) { c.alternarPip() }
             }
             if !controle && c.mensagem == nil {
                 CamadaBotoes(b: botoes) { acordar() }.padding(.vertical, 8)
@@ -560,8 +561,9 @@ struct TelaNaMao: View {
                 } label: { Pilula(icone: "slider.horizontal.3", texto: "Resolução") }
                 Button { controle = true } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") }
                 Spacer(minLength: 0)
+                BotaoTelaCheia { acordar() }
                 Button { withAnimation { c.preencher.toggle() }; acordar() } label: {
-                    BotaoImagem(icone: c.preencher ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    BotaoImagem(icone: IconePreencher.nome(c.preencher))
                 }
             }
         }
