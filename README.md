@@ -1,6 +1,6 @@
 # Calivix — seus vídeos, o Ao vivo das placas e as suas TVs
 
-Desde a **2.0.0** o Calivix e o Calivix Play são **um app só**, o Calivix (ícone em `marca/play/`):
+Desde a **2.0.0** o Calivix e o Calivix Play são **um app só**, o Calivix (ícone em `marca/play/`, gerado por `marca/identidade.py`):
 
 - **servidor** em `play/server` (Node puro + ffmpeg + go2rtc), pacote do Umbrel em `umbrel/adalberto-calivix-play`
   (o id ficou o do Play para a atualização não mexer nos vídeos e no Ao vivo), imagem `ghcr.io/adalbertosj/calivix-server`
@@ -50,7 +50,7 @@ O Calivix antigo (só das TVs, até a 1.0.14) saiu da loja do Umbrel e do reposi
 | `clients/desktop/` | app Electron (macOS universal, Windows x64); `npm run dist:mac` / `dist:win` |
 | `clients/mobile/` | app Capacitor (iOS/iPadOS/Android) com o plugin `CalivixRede` (`native/`) |
 | `umbrel/adalberto-calivix-play/` | app da loja do Umbrel (o Calivix; copiar para `benilab-umbrel-store` ao publicar) |
-| `marca/` | identidade visual (`python3 marca/gerar.py` gera tudo, inclusive ícones dos apps e o fundo do .dmg) |
+| `marca/` | identidade visual: `python3 marca/identidade.py --aplicar` gera os ícones do Calivix, Remote e Carro, o nome estilizado (`marca/nome`), o ícone e a janela dos instaladores e copia os ícones para os apps (`marca/gerar.py` é o kit antigo, do Calivix 1.x) |
 | `INSTALADORES/` | Mac `.dmg`, Windows `.exe`, Android `.apk` |
 
 ## Desenvolvimento
