@@ -17,6 +17,7 @@ import { Pareamento, ConexaoRemoto, novaChaveRemoto, TECLAS } from './remoto-v2.
 import { sondarPorta } from './transporte-node.js';
 import { procurar, Broadlink } from './broadlink.js';
 import { NuvemTuya, EmissorTuya, localizar as localizarTuya, REGIOES as REGIOES_TUYA } from './tuya.js';
+import { codigoPadrao, MODELOS_COM_CODIGOS } from './codigos-ir.js';
 
 const OCIOSO = 10 * 60000;
 
@@ -109,6 +110,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       tvId: tv ? id : null, tipo: ir ? 'ir' : (tv?.tipo || 'tv'),
       ir: ir ? { mac: f.mac || null, tipo: f.tipoBroadlink || null, emissor: f.emissor || 'broadlink', tuyaId: f.tuyaId || null } : null,
       emissor: ir ? f.emissor || 'broadlink' : undefined, layout: ir ? f.layout || 'receptor' : undefined,
+      // 2.0.47: nome ou ícone próprio de cada tecla ({ TECLA: { texto?, icone? } }) e se o modelo tem códigos prontos
+      rotulos: ir ? f.rotulos || {} : undefined, visual: f?.visual || null, codigosProntos: ir ? MODELOS_COM_CODIGOS[f.layout]?.nome || null : undefined,
       metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
       apps: ir ? [] : appsDe(tv), visto: tv?.visto || f?.visto || null, oculto: !!f?.oculto,
@@ -539,6 +542,37 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     banco.gravar(); mudou(id);
     return publico(id);
   }
+  // 2.0.47: códigos prontos do modelo do controle (TV LG), sem ensinar. Sem "teclas": todas as do modelo.
+  // Sem "substituir": só as teclas ainda sem código (as ensinadas ficam como estão).
+  function usarCodigosProntos(id, b = {}) {
+    const f = exigir(id);
+    if (!f.ir) throw erro(400, 'Só os aparelhos por infravermelho têm códigos');
+    const m = MODELOS_COM_CODIGOS[f.layout];
+    if (!m) throw erro(400, 'Este modelo de controle não tem códigos prontos: ensine as teclas com o controle original');
+    const teclas = Array.isArray(b.teclas) ? b.teclas.map(String) : Object.keys(m.tabela);
+    const c = (fichas[id].codigos ||= {});
+    let n = 0;
+    for (const t of teclas) {
+      if (!b.substituir && c[t]) continue;
+      const sinal = codigoPadrao(f.layout, f.ir.emissor, t);
+      if (sinal) { c[t] = sinal; n++; }
+    }
+    banco.gravar(); mudou(id);
+    return { ...publico(id), colocados: n };
+  }
+  // 2.0.47: nome ou ícone próprio de uma tecla; os dois vazios = volta ao padrão
+  function rotularTecla(id, tecla, b = {}) {
+    const f = exigir(id);
+    if (!f.ir) throw erro(400, 'Só os controles por infravermelho têm botões editáveis');
+    if (!TECLA_IR.test(tecla || '')) throw erro(400, 'Tecla inválida');
+    const texto = String(b.texto || '').trim().slice(0, 24), icone = String(b.icone || '').trim();
+    if (icone && !/^[a-zA-Z]{2,20}$/.test(icone)) throw erro(400, 'Ícone inválido');
+    const r = (fichas[id].rotulos ||= {});
+    if (!texto && !icone) delete r[tecla]; else r[tecla] = { ...(texto ? { texto } : {}), ...(icone ? { icone } : {}) };
+    if (!Object.keys(r).length) delete fichas[id].rotulos;
+    banco.gravar(); mudou(id);
+    return publico(id);
+  }
   function cadastrarIr(b) {
     const nome = String(b.nome || '').trim();
     if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
@@ -592,9 +626,27 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     banco.gravar(); mudou(id);
     return publico(id);
   }
+  // 2.0.47: o ícone do aparelho na escolha do controle, como os de "Meus botões": cor, símbolo e figura (com o ajuste)
+  function visualDe(v) {
+    if (!v || typeof v !== 'object') return undefined;
+    const r = {};
+    if (/^#[0-9a-f]{6}$/i.test(String(v.cor || '')) || v.cor === 'destaque') r.cor = String(v.cor);
+    const sim = String(v.simbolo || '').trim().slice(0, 8);
+    if (sim && !/[<>]/.test(sim)) r.simbolo = sim;
+    if (/^[0-9a-f]{16}$/.test(String(v.figura || ''))) {
+      r.figura = String(v.figura);
+      if (v.encaixe === 'inteira') r.encaixe = 'inteira';
+      if (/^[0-9a-f]{16}$/.test(String(v.figuraOrig || ''))) {
+        const aj = v.ajuste || {}, n = (x, a, z) => (Number.isFinite(+x) ? Math.max(a, Math.min(z, +x)) : 0);
+        r.figuraOrig = String(v.figuraOrig); r.ajuste = { z: n(aj.z, 0.01, 10) || 1, x: n(aj.x, -10, 10), y: n(aj.y, -10, 10) };
+      }
+    }
+    return Object.keys(r).length ? r : undefined;
+  }
   function alterar(id, b) {
     exigir(id);
     const f = (fichas[id] ||= {});
+    if (b.visual !== undefined) f.visual = visualDe(b.visual);
     if (b.metodo !== undefined) { if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
     if (b.layout !== undefined) { if (f.metodo !== 'ir' || !LAYOUTS.includes(b.layout)) throw erro(400, 'Modelo de controle inválido'); f.layout = b.layout; }
     if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
@@ -624,7 +676,12 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/ir/procurar', async (req) => procurarIr(await corpo(req)));
     rota('GET', '/api/controle/tuya', () => situacaoTuya());
     rota('PUT', '/api/controle/tuya', async (req) => guardarTuya(await corpo(req)));
-    rota('POST', '/api/controle', async (req) => cadastrar(await corpo(req)));
+    rota('POST', '/api/controle', async (req) => {
+      const b = await corpo(req), a = await cadastrar(b);
+      const v = visualDe(b.visual); // 2.0.47: o ícone escolhido já ao adicionar
+      if (v && a?.id && fichas[a.id]) { fichas[a.id].visual = v; banco.gravar(); mudou(a.id); return publico(a.id); }
+      return a;
+    });
     rota('GET', '/api/controle/:id', (req, s, { id }) => publico(exigir(id).id));
     rota('PATCH', '/api/controle/:id', async (req, s, { id }) => alterar(id, await corpo(req)));
     rota('DELETE', '/api/controle/:id', (req, s, { id }) => remover(id));
@@ -638,6 +695,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     rota('POST', '/api/controle/:id/aprender', async (req, s, { id }) => aprenderIr(id, String((await corpo(req)).tecla || '')));
     rota('DELETE', '/api/controle/:id/aprender', (req, s, { id }) => esquecerTecla(id, null)); // cancela o aprender
     rota('DELETE', '/api/controle/:id/teclas/:tecla', (req, s, { id, tecla }) => esquecerTecla(id, tecla));
+    rota('POST', '/api/controle/:id/codigos-prontos', async (req, s, { id }) => usarCodigosProntos(id, await corpo(req)));
+    rota('PUT', '/api/controle/:id/rotulos/:tecla', async (req, s, { id, tecla }) => rotularTecla(id, tecla, await corpo(req)));
   }
 
   return { rotas, lista, tecla, abrir, texto, mouse, publico, situacao, candidatos, tela };

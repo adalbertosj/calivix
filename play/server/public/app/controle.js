@@ -22,7 +22,16 @@ const Controle = (() => {
     seta: '<path d="M5 3l14 8-6 2-3 6z"/>',
     grade: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     teclado: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+    // 2.0.47: mais ícones para os botões editados à mão (os mesmos nomes no Calivix Remote)
+    tocar: '<path d="M7 5v14l11-7z"/>', pausa: '<path d="M8 5v14M16 5v14"/>', parar: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', lista: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    guia: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+    estrela: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
+    coracao: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   };
+  // os ícones que se pode pôr num botão do controle infravermelho (Editar)
+  const ICONES_TECLA = ['power', 'up', 'down', 'left', 'right', 'back', 'home', 'menu', 'mute', 'volUp', 'volDown', 'tocar', 'pausa', 'play', 'parar',
+    'rew', 'ff', 'input', 'settings', 'info', 'lista', 'guia', 'tv', 'estrela', 'coracao', 'fechar'];
   const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg>`;
   // teclas que repetem enquanto o dedo fica no botão
   const REPETE = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT', 'VOL_UP', 'VOL_DOWN', 'CH_UP', 'CH_DOWN', 'REWIND', 'FORWARD']);
@@ -514,19 +523,27 @@ const Controle = (() => {
     const ap = new Set(a.aprendidas || []);
     if (C.ensinando === undefined) C.ensinando = !ap.size;
     const marca = (t) => (ap.has(t) ? '' : ' falta') + (C.aprendendo === t ? ' aprendendo' : '');
-    const b = (t, icone, rotulo, extra = '') => btn(t, icone, rotulo, extra + marca(t));
-    const x = (t, texto, rotulo, extra = '') => `<button class="ctlB ${extra}${marca(t)}" data-t="${t}" aria-label="${h(rotulo)}" title="${h(rotulo)}">${texto}</button>`;
+    // 2.0.47: um botão pode ter nome ou ícone próprio (Editar); o ícone vale mais que o nome
+    const rot = a.rotulos || {};
+    const dentro = (t, padrao) => (rot[t]?.icone && ICONES[rot[t].icone] ? ic(rot[t].icone) : rot[t]?.texto ? h(rot[t].texto) : padrao);
+    const tecla = (t, conteudo, rotulo, extra) => { const r = rot[t]?.texto || rotulo;
+      return `<button class="ctlB ${extra}${marca(t)}${rot[t] ? ' editado' : ''}" data-t="${t}" aria-label="${h(r)}" title="${h(r)}">${dentro(t, conteudo)}</button>`; };
+    const b = (t, icone, rotulo, extra = '') => tecla(t, icone ? ic(icone) : h(rotulo), rotulo, extra);
+    const x = (t, texto, rotulo, extra = '') => tecla(t, texto, rotulo, extra);
     const outros = visiveis(C.sit).length > 1;
     const rotuloAprendendo = C.aprendendo && (ROTULOS_IR[C.aprendendo] || C.aprendendo);
+    const prontos = a.codigosProntos && !C.aprendendo ? `<button class="ctlB ctlEnsinarB ctlProntosB" data-prontos>Usar os códigos da ${h(a.codigosProntos)} nas teclas que faltam</button>` : '';
     const dica = C.ensinando ? `<div class="ctlEnsino">
         ${C.aprendendo ? `<b>Aperte agora a tecla “${h(rotuloAprendendo)}” no controle original</b>, apontado para o emissor infravermelho e bem perto dele (até 25 segundos).`
           : 'Toque numa tecla aqui, aponte o controle original para o emissor infravermelho, bem perto, e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas; tocar numa já ensinada ensina de novo.'}
-      </div>` : '';
+        ${prontos}
+      </div>` : C.editando ? `<div class="ctlEnsino">Toque num botão para trocar o nome ou o ícone, ou para esquecer o que foi ensinado nele.${prontos}</div>` : '';
     const dp = `<div class="ctlDpad">${b('UP', 'up', 'Cima', 'cima')}${b('LEFT', 'left', 'Esquerda', 'esq')}${x('OK', 'OK', 'OK', 'ok')}${b('RIGHT', 'right', 'Direita', 'dir')}${b('DOWN', 'down', 'Baixo', 'baixo')}</div>`;
     return `<div class="ctlAparelho">
         <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
         <div class="ctlSit fraco">${h(situacao(a))}</div>
-        <button class="ctlB ctlEnsinarB ${C.ensinando ? 'on' : ''}" data-ensinar title="Ensinar as teclas do controle original">${C.ensinando ? 'Concluir' : 'Ensinar teclas'}</button>
+        <span class="ctlModos">${C.editando ? '' : `<button class="ctlB ctlEnsinarB ${C.ensinando ? 'on' : ''}" data-ensinar title="Ensinar as teclas do controle original">${C.ensinando ? 'Concluir' : 'Ensinar teclas'}</button>`}
+        ${C.ensinando ? '' : `<button class="ctlB ctlEnsinarB ${C.editando ? 'on' : ''}" data-editar title="Trocar o nome ou o ícone de um botão, ou esquecer uma tecla ensinada">${C.editando ? 'Concluir' : 'Editar'}</button>`}</span>
         ${b('POWER', 'power', 'Liga/desliga', 'ctlPower')}
       </div>${dica}
       ${a.layout === 'tv-lg' ? corpoTvLg(b, x, dp) : `<div class="ctlP1">
@@ -562,7 +579,7 @@ const Controle = (() => {
           ${b('BACK', 'back', 'Voltar')}${x('EXIT', 'Sair', 'Sair')}
         </div></div>
       <div class="ctlCores">${x('RED', '', 'Vermelho', 'cor vermelho')}${x('GREEN', '', 'Verde', 'cor verde')}${x('YELLOW', '', 'Amarelo', 'cor amarelo')}${x('BLUE', '', 'Azul', 'cor azul')}</div>
-      <div class="ctlGrade ctlLgApps">${x('NETFLIX', 'NETFLIX', 'Netflix', 'ctlNetflix')}${x('PRIME', 'prime video', 'Prime Video', 'ctlPrime')}</div>
+      <div class="ctlGrade ctlLgApps">${x('NETFLIX', 'Netflix', 'Netflix', 'ctlNetflix')}${x('PRIME', 'Prime Video', 'Prime Video', 'ctlPrime')}</div>
       <div class="ctlGrade ctlLgMidia">${b('REWIND', 'rew', 'Voltar o vídeo')}${x('PLAY', '▶︎', 'Play')}${x('PAUSE', '❚❚', 'Pausa')}${x('STOP', '■', 'Parar')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`;
   }
   // Ajuda dos atalhos do teclado físico para o infravermelho (o mesmo mapa de TECLAS_IR_FISICAS; também no Remote do iPad)
@@ -587,6 +604,62 @@ const Controle = (() => {
     EXIT: 'Sair', HOME: 'Início', SETTINGS: 'Configurações', INPUT: 'Entradas', LIST: 'Lista de canais', NETFLIX: 'Netflix', PRIME: 'Prime Video',
     PLAY: 'Play', PAUSE: 'Pausa', STOP: 'Parar', RED: 'Vermelho', GREEN: 'Verde', YELLOW: 'Amarelo', BLUE: 'Azul', REWIND: 'Voltar o vídeo', PLAY_PAUSE: 'Play/pausa', FORWARD: 'Avançar o vídeo',
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
+  function trocarAparelho(n) {
+    const i = C?.sit.aparelhos.findIndex((x) => x.id === n.id);
+    if (i >= 0) C.sit.aparelhos[i] = n;
+  }
+  // 2.0.47: códigos prontos do modelo (TV LG) nas teclas sem código, ou numa tecla só (substitui o que foi ensinado)
+  async function usarProntos(tecla) {
+    const a = atual(); if (!a) return;
+    try {
+      const n = await api(`/api/controle/${a.id}/codigos-prontos`, 'POST', tecla ? { teclas: [tecla], substituir: true } : {});
+      trocarAparelho(n); desenhar();
+      aviso(tecla ? (n.colocados ? `Tecla “${ROTULOS_IR[tecla] || tecla}” com o código da ${a.codigosProntos}.` : `A ${a.codigosProntos} não tem código pronto para “${ROTULOS_IR[tecla] || tecla}”: ensine com o controle original.`)
+        : n.colocados ? `${n.colocados} ${n.colocados === 1 ? 'tecla recebeu' : 'teclas receberam'} o código da ${a.codigosProntos}.` : 'Todas as teclas já têm código.', 6000);
+    } catch (e) { aviso(e.message, 7000); }
+  }
+  // 2.0.47: editar um botão do controle infravermelho: nome, ícone, esquecer o que foi ensinado, voltar ao padrão
+  function editarTecla(t) {
+    const a = atual(); if (!a || !C) return;
+    const r = (a.rotulos || {})[t] || {}, padrao = ROTULOS_IR[t] || t, ensinada = (a.aprendidas || []).includes(t);
+    let icone = r.icone || '';
+    C.el.querySelector('.ctlAtalhos')?.remove();
+    const d = document.createElement('div');
+    d.className = 'ctlAtalhos ctlEditar';
+    const grade = () => `<button class="ctlIc ${icone ? '' : 'on'}" data-ic="" title="Sem ícone (mostra o nome)">Aa</button>`
+      + ICONES_TECLA.map((n) => `<button class="ctlIc ${icone === n ? 'on' : ''}" data-ic="${n}">${ic(n)}</button>`).join('');
+    d.innerHTML = `<div class="ctlAtalhosCx"><div class="ctlAtalhosTopo"><b>Botão “${h(padrao)}”</b><button class="icone" data-x aria-label="Fechar">${ic('fechar')}</button></div>
+      <label class="ctlEdRot">Nome<input maxlength="24" value="${h(r.texto || '')}" placeholder="${h(padrao)}"></label>
+      <div class="fraco ctlEdDica">Ícone (aparece no lugar do nome)</div>
+      <div class="ctlIcones">${grade()}</div>
+      <div class="ctlEdAcoes">
+        <button class="ctlB ctlEnsinarB on" data-guardar>Guardar</button>
+        ${a.rotulos?.[t] ? '<button class="ctlB ctlEnsinarB" data-padrao>Nome e ícone padrão</button>' : ''}
+      </div>
+      <div class="ctlEdAcoes">
+        ${ensinada ? '<button class="ctlB ctlEnsinarB ctlPerigo" data-esquecer>Esquecer o que foi ensinado</button>' : '<span class="fraco">Esta tecla ainda não foi ensinada.</span>'}
+        ${a.codigosProntos ? `<button class="ctlB ctlEnsinarB" data-pronto>Usar o código da ${h(a.codigosProntos)}</button>` : ''}
+      </div></div>`;
+    const fechar = () => d.remove();
+    const salvar = async (corpo) => {
+      try { trocarAparelho(await api(`/api/controle/${a.id}/rotulos/${t}`, 'PUT', corpo)); fechar(); desenhar(); }
+      catch (e) { aviso(e.message, 7000); }
+    };
+    d.onclick = async (e) => {
+      if (e.target === d || e.target.closest('[data-x]')) return fechar();
+      const bi = e.target.closest('[data-ic]');
+      if (bi) { icone = bi.dataset.ic; d.querySelectorAll('[data-ic]').forEach((x) => x.classList.toggle('on', x.dataset.ic === icone)); return; }
+      if (e.target.closest('[data-guardar]')) return salvar({ texto: d.querySelector('input').value, icone });
+      if (e.target.closest('[data-padrao]')) return salvar({});
+      if (e.target.closest('[data-pronto]')) { fechar(); return usarProntos(t); }
+      if (e.target.closest('[data-esquecer]')) {
+        try { trocarAparelho(await api(`/api/controle/${a.id}/teclas/${t}`, 'DELETE')); fechar(); desenhar(); aviso(`Tecla “${padrao}” esquecida: ensine de novo quando quiser.`, 6000); }
+        catch (er) { aviso(er.message, 7000); }
+      }
+    };
+    d.querySelector('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') salvar({ texto: e.target.value, icone }); });
+    C.el.appendChild(d);
+  }
   async function ensinar(t) {
     const a = atual(); if (!a) return;
     C.aprendendo = t; desenhar();
@@ -800,6 +873,7 @@ const Controle = (() => {
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('apertado');
         if (atual()?.ir && C.ensinando) { ensinar(t); return; }
+        if (atual()?.ir && C.editando) { parar(); editarTecla(t); return; }
         enviar(t);
         if (REPETE.has(t)) primeiro = setTimeout(() => { rep = setInterval(() => enviar(t), 140); }, 450);
       });
@@ -847,6 +921,8 @@ const Controle = (() => {
       if (!C.ensinando && C.aprendendo) { C.aprendendo = null; api(`/api/controle/${C.atual}/aprender`, 'DELETE').catch(() => {}); }
       desenhar();
     });
+    el.querySelector('[data-editar]')?.addEventListener('click', () => { C.editando = !C.editando; desenhar(); });
+    el.querySelector('[data-prontos]')?.addEventListener('click', () => usarProntos());
   }
 
   // Endereço de casa (192.168…) primeiro; o da Tailnet (100.…) só quando é o único.
@@ -868,7 +944,10 @@ const Controle = (() => {
             ${l.map((a) => `<option value="${a.id}" ${a.id === padrao ? 'selected' : ''}>${h(a.nome)}</option>`).join('')}
             ${livres().length ? `<optgroup label="Super controles">${livres().map((x) => `<option value="super:${x.id}" ${'super:' + x.id === padrao ? 'selected' : ''}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}</select></label>
         <p class="fraco">Ao abrir esta fonte, o controle já vem neste aparelho, em todos os apps.</p></div>` : '';
-    return blocoPadrao + `<div class="ctlLista">${l.map((a) => {
+    // 2.0.47: a escolha do controle como a tela de início do iPhone (o ícone se troca em "Ícone…" de cada aparelho)
+    const grade = `<div class="icoGrade ctlIcones">${l.filter(pronto).map((a) => `<button class="ico ${a.id === C.atual && !C.super ? 'atual' : ''}" data-usar="${a.id}" title="Controlar ${h(a.nome)}">${rostoAparelho(a.nome, a.visual)}<span class="icoNome">${h(a.nome)}</span></button>`).join('')}
+      ${livres().map((x) => `<button class="ico ${x.id === C.super ? 'atual' : ''}" data-super="${x.id}" title="Super controle ${h(x.nome)}">${rostoAparelho(x.nome, { cor: 'destaque', simbolo: '★' })}<span class="icoNome">${h(x.nome)}</span></button>`).join('')}</div>`;
+    return blocoPadrao + grade + `<div class="ctlLista">${l.map((a) => {
         const usar = pronto(a);
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
@@ -882,6 +961,7 @@ const Controle = (() => {
             ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV. ADB: pela depuração, para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : ''}
             ${a.ir ? `<select data-layout="${a.id}" title="Modelo do controle (os botões que aparecem)">${MODELOS_IR.map(([v, n]) => `<option value="${v}" ${(a.layout || 'receptor') === v ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>` : ''}
             <button class="b" data-renomear="${a.id}">Renomear</button>
+            <button class="b" data-icone="${a.id}" title="A cor, o símbolo ou uma figura do ícone deste aparelho">Ícone…</button>
             ${a.tvId ? `<button class="b x" data-esquecer="${a.id}" title="Some desta lista (a TV continua no Calivix). Dá para mostrar de novo embaixo.">Esquecer</button>` : `<button class="b x" data-tirar="${a.id}">Tirar</button>`}
           </div>
           <div class="ctlPareio" id="nome-${a.id}" hidden>
@@ -908,6 +988,7 @@ const Controle = (() => {
         <p class="fraco">Para Android TV / Google TV que não estão no Calivix. O "controle pelo celular" precisa estar ligado nele.</p>
         <label class="campo"><span>Nome</span><input id="novoNome" placeholder="TV do quarto"></label>
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
+        <div class="linha ctlIconeNovo" data-iconenovo="novo"></div>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
       <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho</summary>
         <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.</p>
@@ -915,6 +996,63 @@ const Controle = (() => {
         <div id="irAchados"></div>
         <details class="ctlNovo" id="tuyaConta"><summary>Conta Tuya (para os emissores Tuya / Smart Life)</summary><div id="tuyaCx"><p class="fraco">Carregando…</p></div></details></details>
       `;
+  }
+  // ---------- 2.0.47: ícones dos aparelhos ----------
+  const rostoAparelho = (nome, v) => SuperControle.rostoIcone({ rotulo: nome, icone: v?.simbolo || '', cor: v?.cor || '', figura: v?.figura, encaixe: v?.encaixe });
+  const SIMBOLOS_APARELHO = [['📺', 'TV'], ['📡', 'Receptor'], ['🔊', 'Som'], ['🎮', 'Videogame']];
+  // o ícone escolhido ao adicionar um aparelho (antes de ele existir): fica em C.visualNovo até o "Adicionar"
+  function ligarIconeNovo(raiz) {
+    raiz.querySelectorAll('[data-iconenovo]').forEach((cx) => {
+      const qual = cx.dataset.iconenovo, v = C.visualNovo?.[qual];
+      const nome = () => (raiz.querySelector(qual === 'ir' ? '#irNome' : '#novoNome')?.value || 'Aparelho');
+      cx.innerHTML = `<span class="ctlIcoMini">${rostoAparelho(nome(), v)}</span><button class="b" type="button">${v ? 'Trocar o ícone' : 'Escolher o ícone (opcional)'}</button>`;
+      cx.querySelector('button').onclick = () => editarIcone(nome(), v, (nv) => { (C.visualNovo ||= {})[qual] = nv; ligarIconeNovo(raiz); });
+    });
+  }
+  function editarIcone(nome, inicial, aoUsar) {
+    const SC = SuperControle, ctx = { el: C.el };
+    const f = { ...(inicial || {}) };
+    let j;
+    const desenharJ = () => {
+      const livre = f.cor && f.cor !== 'destaque' && !SC.CORES.some(([v]) => v === f.cor);
+      const html = `<h3>Ícone de ${h(nome)}</h3>
+        <div class="supPrevia icoPrevia"><span class="ico">${rostoAparelho(nome, f)}<span class="icoNome">${h(nome)}</span></span></div>
+        <div class="supRotulo">Símbolo no ícone (sem figura)</div>
+        <div class="supSimbolos"><button class="${!f.simbolo ? 'sel' : ''}" data-s="" title="Iniciais do nome">Aa</button>${[...SIMBOLOS_APARELHO, ...SC.SIMBOLOS].map(([x, n]) => `<button class="${f.simbolo === x ? 'sel' : ''}" data-s="${h(x)}" title="${h(n)}">${h(x)}</button>`).join('')}</div>
+        <div class="supLinha supFigLinha"><span>Figura</span><button class="ficha" data-fig>${f.figura ? 'Trocar' : 'Escolher imagem…'}</button>${f.figura ? '<button class="ficha" data-ajfig>Ajustar…</button><button class="ficha" data-semfig>Tirar</button>' : ''}<input type="file" accept="image/*" data-figarq hidden></div>
+        ${f.figura ? '' : '<p class="fraco supAjuda">Opcional: uma foto do aparelho ou o logo da marca, que preenche o ícone.</p>'}
+        <div class="supLinha supCores"><span>Cor</span>${SC.CORES.map(([v, n]) => `<button class="supCor ${(f.cor || '') === v ? 'sel' : ''}" data-cor="${v}" title="${n}" style="${v && v !== 'destaque' ? '--sw:' + v : ''}">${v === 'destaque' ? '★' : v ? '' : 'A'}</button>`).join('')}
+          <label class="supCor supCorLivre ${livre ? 'sel' : ''}" title="Outra cor" style="${livre ? '--cl:' + f.cor : ''}">…<input type="color" data-corlivre value="${/^#[0-9a-f]{6}$/i.test(f.cor || '') ? f.cor : '#3e63dd'}"></label></div>`;
+      const rolagem = j?.querySelector('.supCaixa')?.scrollTop || 0;
+      j = SC.janela(ctx, html, async () => {
+        const v = { ...(f.cor ? { cor: f.cor } : {}), ...(f.simbolo ? { simbolo: f.simbolo } : {}), ...(f.figura ? { figura: f.figura, ...(f.encaixe ? { encaixe: f.encaixe } : {}), ...(f.figuraOrig ? { figuraOrig: f.figuraOrig, ajuste: f.ajuste } : {}) } : {}) };
+        try { await aoUsar(Object.keys(v).length ? v : null); } catch (e) { aviso(e.message, 6000); return false; }
+      }, { ok: 'Usar' });
+      j.querySelector('.supCaixa').scrollTop = rolagem;
+      j.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { f.simbolo = b.dataset.s; desenharJ(); });
+      j.querySelectorAll('[data-cor]').forEach((b) => b.onclick = () => { f.cor = b.dataset.cor; desenharJ(); });
+      j.querySelector('[data-corlivre]').onchange = (e) => { f.cor = e.target.value; desenharJ(); };
+      const ajustar = async (orig, aj) => {
+        const cor = f.cor && f.cor !== 'destaque' ? f.cor : f.cor === 'destaque' ? 'var(--acento)' : '#3a3f4b';
+        const r = await SC.ajustarFigura(C.el, SC.urlFigura(orig), aj, cor);
+        if (!r) { if (!f.figura) { f.figura = orig; delete f.figuraOrig; delete f.ajuste; } return; }
+        f.figura = await SC.enviarFigura(r.blob); f.figuraOrig = orig; f.ajuste = r.ajuste; delete f.encaixe;
+      };
+      const arq = j.querySelector('[data-figarq]');
+      j.querySelector('[data-fig]').onclick = () => arq.click();
+      arq.onchange = async () => {
+        const x = arq.files?.[0]; if (!x) return;
+        const b = j.querySelector('[data-fig]'); b.textContent = 'Enviando…'; b.disabled = true;
+        try { await ajustar(await SC.enviarFigura(x), null); } catch (e) { aviso(e.message, 6000); }
+        desenharJ();
+      };
+      j.querySelector('[data-ajfig]')?.addEventListener('click', async () => {
+        try { await ajustar(f.figuraOrig || f.figura, f.figuraOrig ? f.ajuste : (f.encaixe === 'inteira' ? { z: 0 } : null)); } catch (e) { aviso(e.message, 6000); }
+        desenharJ();
+      });
+      j.querySelector('[data-semfig]')?.addEventListener('click', () => { delete f.figura; delete f.figuraOrig; delete f.ajuste; delete f.encaixe; desenharJ(); });
+    };
+    desenharJ();
   }
   function ligarAparelhos() {
     const el = C.el;
@@ -930,7 +1068,7 @@ const Controle = (() => {
     };
     el.querySelector('#superNovo').onclick = criarSuper;
     el.querySelector('#superNome').onkeydown = (e) => { if (e.key === 'Enter') criarSuper(); };
-    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.super = null; pref.set('controle.super', null); C.ensinando = undefined; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); ligarNaPlaca(C.atual); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
+    el.querySelectorAll('[data-usar]').forEach((b) => b.onclick = () => { C.super = null; pref.set('controle.super', null); C.ensinando = undefined;  C.editando = false; C.atual = b.dataset.usar; C.manual = true; pref.set('controle.aparelho', C.atual); C.aba = 'controle'; desenhar(); ligarNaPlaca(C.atual); api(`/api/controle/${C.atual}/conectar`, 'POST').then((a) => { const i = C?.sit.aparelhos.findIndex((x) => x.id === a.id); if (i >= 0) { C.sit.aparelhos[i] = a; desenharEstado(); } }).catch((e) => marcar(false, e.message)); });
     el.querySelectorAll('[data-parear]').forEach((b) => b.onclick = async () => {
       const id = b.dataset.parear, caixa = el.querySelector('#par-' + id);
       b.disabled = true; b.textContent = 'Pedindo o código…';
@@ -1009,15 +1147,17 @@ const Controle = (() => {
       achados.innerHTML = (opcoes.length ? opcoes.map(linha).join('')
           + `<label class="campo"><span>Nome do aparelho</span><input id="irNome" placeholder="TV LG do estúdio"></label>
              <label class="campo"><span>Modelo do controle</span><select id="irLayout">${MODELOS_IR.map(([v, n]) => `<option value="${v}">${h(n)}</option>`).join('')}</select></label>
+             <div class="linha ctlIconeNovo" data-iconenovo="ir"></div>
              <div class="erro" id="irErro"></div><button class="b p" id="irOk">Adicionar</button>`
         : '<p class="fraco">Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP de um Broadlink, procure direto:</p>')
         + avisoTuya
         + `<div class="linha"><input id="irIp" placeholder="IP do emissor (ex.: 192.168.0.103)" style="flex:1"><button class="b" id="irNoIp">Procurar neste IP</button></div>`;
       achados.querySelector('#irNoIp').onclick = () => procurarIr(achados.querySelector('#irIp').value.trim());
+      ligarIconeNovo(achados);
       const ok = achados.querySelector('#irOk');
       if (ok) ok.onclick = async () => {
         const o = opcoes[Number(achados.querySelector('input[name=irB]:checked')?.value || 0)];
-        const comum = { metodo: 'ir', nome: achados.querySelector('#irNome').value, layout: achados.querySelector('#irLayout').value };
+        const comum = { metodo: 'ir', nome: achados.querySelector('#irNome').value, layout: achados.querySelector('#irLayout').value, ...(C.visualNovo?.ir ? { visual: C.visualNovo.ir } : {}) };
         ok.disabled = true; if (o.tipo === 'tuya') ok.textContent = 'Procurando o emissor na rede de casa…';
         try {
           const a = await api('/api/controle', 'POST', o.tipo === 'tuya' ? { ...comum, emissor: 'tuya', tuyaId: o.x.id, ip: achados.querySelector('#irIp').value.trim() }
@@ -1047,12 +1187,17 @@ const Controle = (() => {
       if (!ev.target.open) return;
       try { desenharTuya(await api('/api/controle/tuya')); } catch (e) { tuyaCx.innerHTML = `<p class="erro">${h(e.message)}</p>`; }
     });
+    el.querySelectorAll('[data-icone]').forEach((b) => b.onclick = () => {
+      const a = (C.sit.aparelhos || []).find((x) => x.id === b.dataset.icone); if (!a) return;
+      editarIcone(a.nome, a.visual, async (v) => { await api('/api/controle/' + a.id, 'PATCH', { visual: v || {} }); await recarregar(); });
+    });
+    ligarIconeNovo(el);
     el.querySelectorAll('[data-layout]').forEach((sel) => sel.onchange = async () => {
       try { await api('/api/controle/' + sel.dataset.layout, 'PATCH', { layout: sel.value }); await recarregar(); } catch (e) { aviso(e.message); }
     });
     el.querySelector('#irProcurar').onclick = () => procurarIr();
     el.querySelector('#novoOk').onclick = async () => {
-      try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; C.manual = true; await recarregar(); }
+      try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value, ...(C.visualNovo?.novo ? { visual: C.visualNovo.novo } : {}) }); C.visualNovo = null; C.atual = a.id; C.manual = true; await recarregar(); }
       catch (e) { el.querySelector('#novoErro').textContent = e.message; }
     };
   }

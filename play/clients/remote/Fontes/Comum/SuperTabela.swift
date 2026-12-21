@@ -184,3 +184,16 @@ struct TrackpadView: View {
             }
     }
 }
+
+/// 2.0.47: os ícones que se pode pôr num botão do controle infravermelho (os mesmos nomes do painel web do Calivix)
+enum IconesTecla {
+    static let lista: [(nome: String, simbolo: String)] = [
+        ("power", "power"), ("up", "chevron.up"), ("down", "chevron.down"), ("left", "chevron.left"), ("right", "chevron.right"),
+        ("back", "arrow.uturn.backward"), ("home", "house"), ("menu", "line.3.horizontal"), ("mute", "speaker.slash"),
+        ("volUp", "speaker.plus"), ("volDown", "speaker.minus"), ("tocar", "play.fill"), ("pausa", "pause.fill"), ("play", "playpause"),
+        ("parar", "stop.fill"), ("rew", "backward.fill"), ("ff", "forward.fill"), ("input", "display"), ("settings", "gearshape"),
+        ("info", "info.circle"), ("lista", "list.bullet"), ("guia", "calendar"), ("tv", "tv"), ("estrela", "star"), ("coracao", "heart"),
+        ("fechar", "xmark"),
+    ]
+    static func simbolo(_ nome: String?) -> String? { nome.flatMap { n in lista.first { $0.nome == n }?.simbolo } }
+}

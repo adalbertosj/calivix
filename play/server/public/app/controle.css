@@ -297,6 +297,25 @@
 /* 2.0.45: controle da TV LG (aparelho infravermelho com o modelo "tv-lg") */
 .controle .ctlLgMeio{margin:10px 0}
 .controle .ctlLgApps{grid-template-columns:repeat(2,1fr);margin:10px 0}
-.controle .ctlLgApps .ctlNetflix{color:#e50914;font-weight:800;letter-spacing:.5px}
+.controle .ctlLgApps .ctlNetflix{color:#e50914;font-weight:800}
 .controle .ctlLgApps .ctlPrime{color:#00a8e1;font-weight:700}
 .controle .ctlLgMidia{grid-template-columns:repeat(5,1fr)}
+/* 2.0.47: editar os botões do controle infravermelho (nome, ícone, esquecer a tecla) e os códigos prontos da LG */
+.controle .ctlProntosB{display:block;margin-top:8px;height:auto;min-height:34px;white-space:normal}
+.controle .ctlB.editado{box-shadow:inset 0 0 0 1px #f59e0b55}
+.controle .ctlEditar .ctlEdRot{display:flex;flex-direction:column;gap:4px;font-size:13px;margin:10px 0}
+.controle .ctlEditar input{background:var(--cartao2,#1b2233);color:inherit;border:1px solid var(--linha);border-radius:10px;padding:9px 10px;font-size:15px}
+.controle .ctlEdDica{font-size:12.5px;margin-bottom:6px}
+.controle .ctlIcones{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px}
+.controle .ctlIc{height:40px;border-radius:10px;border:1px solid var(--linha);background:var(--cartao2,#1b2233);color:inherit;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer}
+.controle .ctlIc svg{width:20px;height:20px}
+.controle .ctlIc.on{border-color:var(--acento);color:var(--acento);background:#f59e0b22}
+.controle .ctlEdAcoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center;font-size:12.5px}
+.controle .ctlPerigo{color:#f87171;border-color:#f8717166}
+.controle .ctlAparelho .ctlModos{grid-row:1/3;grid-column:2;display:flex;gap:6px;align-items:center}
+/* 2.0.47: a escolha do controle em ícones, como a tela de início do iPhone */
+.controle .ctlIcones{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:14px 6px;padding:6px 2px 14px;justify-items:center;border-bottom:1px solid var(--linha);margin-bottom:10px}
+.controle .ctlIcones .ico.atual .icoQ{outline:2px solid var(--acento);outline-offset:2px}
+.controle .ctlIconeNovo{align-items:center;gap:10px;margin:6px 0}
+.controle .ctlIcoMini .icoQ{width:36px;height:36px;border-radius:9px}
+.controle .ctlIcoMini .icoT{font-size:14px}

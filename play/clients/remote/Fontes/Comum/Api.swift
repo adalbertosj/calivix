@@ -27,6 +27,25 @@ struct Aparelho: Codable, Identifiable, Equatable {
     /// 2.0.45: modelo do controle infravermelho ("receptor" ou "tv-lg") e o tipo de emissor ("broadlink" ou "tuya")
     var layout: String?
     var emissor: String?
+    /// 2.0.47: nome ou ícone próprio de cada botão do controle infravermelho e a marca com códigos prontos ("LG")
+    struct Rotulo: Codable, Equatable { var texto: String?; var icone: String? }
+    var rotulos: [String: Rotulo]?
+    var codigosProntos: String?
+    /// 2.0.47: o ícone do aparelho na escolha do controle (cor, símbolo e figura, como os de "Meus botões")
+    struct Visual: Codable, Equatable {
+        var cor: String?; var simbolo: String?; var figura: String?; var encaixe: String?; var figuraOrig: String?; var ajuste: AjusteFigura?
+        var json: [String: Any] {
+            var d: [String: Any] = [:]
+            if let c = cor, !c.isEmpty { d["cor"] = c }
+            if let s = simbolo, !s.isEmpty { d["simbolo"] = s }
+            if let f = figura, !f.isEmpty {
+                d["figura"] = f; if encaixe == "inteira" { d["encaixe"] = "inteira" }
+                if let o = figuraOrig, !o.isEmpty, let a = ajuste { d["figuraOrig"] = o; d["ajuste"] = ["z": a.z, "x": a.x, "y": a.y] }
+            }
+            return d
+        }
+    }
+    var visual: Visual?
     var infravermelho: Bool { metodo == "ir" }
     /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
     var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
@@ -222,6 +241,14 @@ final class Api {
     func esquecer(_ id: String, _ oculto: Bool) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["oculto": oculto]) }
     func aprender(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/aprender", ["tecla": tecla], espera: 40) }
     func cancelarAprender(_ id: String) async throws { let _: Aparelho = try await chamar("DELETE", "/api/controle/\(id)/aprender") }
+    /// 2.0.47: esquecer o que foi ensinado numa tecla, nome/ícone próprio de um botão e os códigos prontos do modelo (TV LG)
+    func esquecerTecla(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("DELETE", "/api/controle/\(id)/teclas/\(tecla)") }
+    func rotular(_ id: String, _ tecla: String, texto: String, icone: String) async throws -> Aparelho {
+        try await chamar("PUT", "/api/controle/\(id)/rotulos/\(tecla)", ["texto": texto, "icone": icone])
+    }
+    func usarCodigosProntos(_ id: String, tecla: String? = nil) async throws -> Aparelho {
+        try await chamar("POST", "/api/controle/\(id)/codigos-prontos", tecla.map { ["teclas": [$0], "substituir": true] } ?? [:])
+    }
     struct Emissor: Decodable, Identifiable, Hashable { let ip: String; let mac: String; let tipo: Int?; let travado: Bool?; let usadoPor: String?; var id: String { mac } }
     /// 2.0.45: emissores Tuya (Geonav, Smart Life) da conta Tuya guardada no servidor
     struct EmissorTuya: Decodable, Identifiable, Hashable { let id: String; let nome: String; let produto: String?; let categoria: String?; let online: Bool?; let ir: Bool?; let usadoPor: String? }
@@ -237,6 +264,7 @@ final class Api {
         try await chamar("PUT", "/api/controle/tuya", ["clientId": id, "clientSecret": segredo, "regiao": regiao], espera: 30)
     }
     func mudarLayout(_ id: String, _ layout: String) async throws -> Aparelho { try await chamar("PATCH", "/api/controle/\(id)", ["layout": layout]) }
+    func mudarVisual(_ id: String, _ v: Aparelho.Visual?) async throws -> Aparelho { try await chamar("PATCH", "/api/controle/\(id)", ["visual": v?.json ?? [:]]) }
     func adicionar(_ corpo: [String: Any], espera: TimeInterval = 15) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo, espera: espera) }
     func renomear(_ id: String, _ nome: String) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["nome": nome]) }
     /// Controle padrão de uma fonte (placa); vazio tira o padrão.

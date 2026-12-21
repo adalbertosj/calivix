@@ -614,5 +614,6 @@ const SuperControle = (() => {
     desenharJanela();
   }
 
-  return { tela, ligar, nomeTecla, urlFigura, teclasIr };
+  // 2.0.47: o ícone dos aparelhos na escolha do controle usa o mesmo quadrado, a mesma janela e o mesmo ajuste de figura
+  return { tela, ligar, nomeTecla, urlFigura, teclasIr, rostoIcone, janela, enviarFigura, ajustarFigura, SIMBOLOS, CORES };
 })();

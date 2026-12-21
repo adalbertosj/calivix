@@ -141,6 +141,7 @@ final class Modelo: ObservableObject {
     func usar(_ a: Aparelho?) {
         superEscolhido = nil; montando = false
         ensinando = a?.infravermelho == true && (a?.aprendidas ?? []).isEmpty
+        editandoBotoes = false
         escolhido = a?.id
         if let a { Task { if let n = try? await Api.shared.conectar(a.id) { trocar(n) } } }
     }
@@ -152,9 +153,32 @@ final class Modelo: ObservableObject {
     // ---------- infravermelho: ensinar as teclas ----------
     /// Com "Ensinar teclas" ligado, tocar num botão ensina essa tecla (aperta-se a mesma no controle original)
     @Published var ensinando = false {
-        didSet { if !ensinando, aprendendo != nil, let id = atual?.id { aprendendo = nil; Task { try? await Api.shared.cancelarAprender(id) } } }
+        didSet { if ensinando { editandoBotoes = false }; if !ensinando, aprendendo != nil, let id = atual?.id { aprendendo = nil; Task { try? await Api.shared.cancelarAprender(id) } } }
     }
     @Published var aprendendo: String?
+    /// 2.0.47: "Editar": tocar num botão abre a edição dele (nome, ícone, esquecer a tecla)
+    @Published var editandoBotoes = false { didSet { if editandoBotoes { ensinando = false } } }
+    @Published var teclaEditada: String?
+    func rotular(_ t: String, texto: String, icone: String) {
+        guard let a = atual else { return }
+        Task { do { trocar(try await Api.shared.rotular(a.id, t, texto: texto, icone: icone)) } catch { aviso = error.localizedDescription } }
+    }
+    func esquecerTecla(_ t: String) {
+        guard let a = atual else { return }
+        Task { do { trocar(try await Api.shared.esquecerTecla(a.id, t)); aviso = "Tecla esquecida: ensine de novo quando quiser." } catch { aviso = error.localizedDescription } }
+    }
+    /// códigos prontos do modelo: numa tecla só (substitui) ou em todas as que ainda não têm código
+    func usarCodigosProntos(_ t: String? = nil) {
+        guard let a = atual, let marca = a.codigosProntos else { return }
+        let antes = Set(a.aprendidas ?? [])
+        Task {
+            do {
+                let n = try await Api.shared.usarCodigosProntos(a.id, tecla: t); trocar(n)
+                let novas = Set(n.aprendidas ?? []).subtracting(antes).count
+                aviso = t != nil ? "Tecla com o código da \(marca)." : novas > 0 ? "\(novas) teclas receberam o código da \(marca)." : "Todas as teclas já têm código."
+            } catch { aviso = error.localizedDescription }
+        }
+    }
     func ensinar(_ t: String) {
         guard let a = atual, aprendendo != t else { return }
         aprendendo = t; tocar()
@@ -168,6 +192,7 @@ final class Modelo: ObservableObject {
     func tecla(_ t: String) {
         guard let a = atual else { return }
         if a.infravermelho && ensinando { ensinar(t); return }
+        if a.infravermelho && editandoBotoes { teclaEditada = t; return }
         naFila {
             do { try await Api.shared.tecla(a.id, t); if self.aviso != nil { self.aviso = nil } }
             catch { self.aviso = error.localizedDescription; await self.atualizar(silencioso: true) }

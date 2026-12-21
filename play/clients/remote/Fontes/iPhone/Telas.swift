@@ -119,12 +119,23 @@ struct ControleView: View {
             if m.superAtual != nil {
                 EmptyView()
             } else if let a = m.atual, a.pronto, a.infravermelho {
-                Button { m.ensinando.toggle() } label: {
-                    Text(m.ensinando ? "Concluir" : "Ensinar").font(.footnote.bold())
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(m.ensinando ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
-                        .overlay(Capsule().stroke(m.ensinando ? Cor.acento : Cor.linha))
-                }.buttonStyle(.plain).foregroundStyle(m.ensinando ? Cor.acento : Cor.fraco)
+                if !m.editandoBotoes {
+                    Button { m.ensinando.toggle() } label: {
+                        Text(m.ensinando ? "Concluir" : "Ensinar").font(.footnote.bold())
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(m.ensinando ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
+                            .overlay(Capsule().stroke(m.ensinando ? Cor.acento : Cor.linha))
+                    }.buttonStyle(.plain).foregroundStyle(m.ensinando ? Cor.acento : Cor.fraco)
+                }
+                if !m.ensinando {
+                    // 2.0.47: editar os botões (nome, ícone, esquecer a tecla ensinada)
+                    Button { m.editandoBotoes.toggle() } label: {
+                        Text(m.editandoBotoes ? "Concluir" : "Editar").font(.footnote.bold())
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(m.editandoBotoes ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
+                            .overlay(Capsule().stroke(m.editandoBotoes ? Cor.acento : Cor.linha))
+                    }.buttonStyle(.plain).foregroundStyle(m.editandoBotoes ? Cor.acento : Cor.fraco)
+                }
                 BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44).opacity(aprendida("POWER") ? 1 : 0.5) }
             } else if let a = m.atual, a.pronto {
                 Menu {
@@ -410,12 +421,22 @@ struct ControleView: View {
         ScrollView {
             VStack(spacing: 10) {
                 if m.ensinando {
-                    Group {
+                    VStack(alignment: .leading, spacing: 8) {
                         if let t = m.aprendendo {
                             Text("Aperte agora a tecla “\(Self.rotulosIr[t] ?? t)” no controle original, apontado para o emissor infravermelho e bem perto dele.").bold()
                         } else {
                             Text("Toque numa tecla aqui, aponte o controle original para o emissor infravermelho (bem perto) e aperte a mesma tecla nele. As tracejadas ainda não foram ensinadas.")
+                            botaoProntos(a)
                         }
+                    }
+                    .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(Cor.acento.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.acento.opacity(0.4)))
+                }
+                if m.editandoBotoes {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Toque num botão para trocar o nome ou o ícone, ou para esquecer o que foi ensinado nele.")
+                        botaoProntos(a)
                     }
                     .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                     .background(Cor.acento.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
@@ -432,7 +453,18 @@ struct ControleView: View {
             .padding(.horizontal, 16).padding(.bottom, 16)
         }
         .sheet(isPresented: $verAtalhos) { AtalhosIrView().presentationDetents([.medium, .large]) }
+        .sheet(item: Binding(get: { m.teclaEditada.map(TeclaEditada.init) }, set: { m.teclaEditada = $0?.id })) { e in
+            EditarTeclaView(tecla: e.id, padrao: Self.rotulosIr[e.id] ?? e.id).presentationDetents([.medium, .large])
+        }
     }
+    @ViewBuilder private func botaoProntos(_ a: Aparelho) -> some View {
+        if let marca = a.codigosProntos {
+            Button { m.usarCodigosProntos() } label: { Label("Usar os códigos da \(marca) nas teclas que faltam", systemImage: "wand.and.stars").font(.footnote.bold()) }
+                .buttonStyle(.bordered).tint(Cor.acento)
+        }
+    }
+    /// 2.0.47: o que um botão mostra: o ícone ou o nome escolhidos em "Editar", senão o padrão
+    private func rotulo(_ t: String) -> Aparelho.Rotulo? { m.atual?.rotulos?[t] }
     // os botões do receptor de TV a cabo (o modelo de sempre)
     @ViewBuilder private var teclasReceptor: some View {
         dpadIr.frame(maxWidth: 230)
@@ -462,7 +494,7 @@ struct ControleView: View {
         HStack(spacing: 8) {
             teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
         }
-        HStack(spacing: 8) { teclaIr("NETFLIX", "", texto: "NETFLIX"); teclaIr("PRIME", "", texto: "prime video") }
+        HStack(spacing: 8) { teclaIr("NETFLIX", "", texto: "Netflix"); teclaIr("PRIME", "", texto: "Prime Video") }
         HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY", "play"); teclaIr("PAUSE", "pause"); teclaIr("STOP", "stop"); teclaIr("FORWARD", "forward") }
     }
     // ---------- 2.0.42: botões extras do controle (teclas a mais, atalhos de vários comandos, figuras) ----------
@@ -498,7 +530,10 @@ struct ControleView: View {
                     HStack(spacing: 0) {
                         setaIr("LEFT", "chevron.left", t)
                         BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
-                            Text("OK").font(.system(size: t * 0.09, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
+                            Group {
+                                if let s = IconesTecla.simbolo(rotulo("OK")?.icone) { Image(systemName: s).font(.system(size: t * 0.09, weight: .bold)) }
+                                else { Text(rotulo("OK")?.texto ?? "OK").font(.system(size: t * 0.09, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5) }
+                            }.frame(width: t * 0.34, height: t * 0.34)
                                 .background(Cor.cartao2, in: Circle())
                                 .overlay(Circle().stroke(m.aprendendo == "OK" ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1.5, dash: aprendida("OK") ? [] : [5, 4])))
                         }
@@ -512,16 +547,21 @@ struct ControleView: View {
         .aspectRatio(1, contentMode: .fit)
     }
     private func setaIr(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
-        BotaoTecla(repete: !m.ensinando, acao: { m.tecla(t) }) {
-            Image(systemName: i).font(.system(size: tam * 0.1, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+        BotaoTecla(repete: !m.ensinando && !m.editandoBotoes, acao: { m.tecla(t) }) {
+            Group {
+                if let tx = rotulo(t)?.texto, IconesTecla.simbolo(rotulo(t)?.icone) == nil { Text(tx).font(.system(size: tam * 0.06, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5) }
+                else { Image(systemName: IconesTecla.simbolo(rotulo(t)?.icone) ?? i).font(.system(size: tam * 0.1, weight: .bold)) }
+            }.frame(width: tam * 0.33, height: tam * 0.33)
                 .foregroundStyle(m.aprendendo == t ? Cor.acento : aprendida(t) ? .white : Cor.fraco)
         }
     }
     private func teclaIr(_ t: String, _ i: String, texto: String? = nil, cor: Color? = nil) -> some View {
         let ok = aprendida(t), agora = m.aprendendo == t
-        return BotaoTecla(repete: repete.contains(t) && !m.ensinando, acao: { m.tecla(t) }) {
+        return BotaoTecla(repete: repete.contains(t) && !m.ensinando && !m.editandoBotoes, acao: { m.tecla(t) }) {
             Group {
-                if let texto { Text(texto).font(.subheadline.bold()) }
+                if let s = IconesTecla.simbolo(rotulo(t)?.icone) { Image(systemName: s).font(.system(size: 18, weight: .semibold)) }
+                else if let tx = rotulo(t)?.texto { Text(tx).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.6) }
+                else if let texto { Text(texto).font(.subheadline.bold()) }
                 else if !i.isEmpty { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
                 else { Color.clear }
             }
@@ -566,10 +606,18 @@ struct AparelhosView: View {
     @State private var renomeando: Aparelho?
     @State private var nomeSuper = ""
     @State private var novoNomeAparelho = ""
+    // 2.0.47: ícones dos aparelhos (o de um aparelho já adicionado e os escolhidos ao adicionar)
+    @State private var personalizando: Aparelho?
+    @State private var visualNovo: Aparelho.Visual?
+    @State private var visualIr: Aparelho.Visual?
+    @State private var escolhendoIcone: String? // "novo" ou "ir"
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    GradeControles(escolher: { fechar() }, personalizando: $personalizando)
+                } header: { Text("Controles") } footer: { Text("Toque num ícone para controlar. Tocar e segurar um aparelho troca o ícone dele (cor, símbolo ou uma figura).") }
                 if let p = m.noAr, let id = p.aparelho, let a = m.aparelhos.first(where: { $0.id == id }) {
                     Section("No ar agora") {
                         linha(a, detalhe: "Ligado na placa \(p.nome)")
@@ -596,6 +644,7 @@ struct AparelhosView: View {
                             }
                             .contextMenu {
                                 Button("Renomear", systemImage: "pencil") { renomear(a) }
+                                Button("Personalizar ícone", systemImage: "paintbrush") { personalizando = a }
                                 if a.infravermelho {
                                     Menu("Modelo do controle") {
                                         ForEach(Self.modelosIr, id: \.0) { v, n in
@@ -644,7 +693,8 @@ struct AparelhosView: View {
                         Text("Para Android TV / Google TV que não estão no Calivix. O \"controle pelo celular\" precisa estar ligado nele.").font(.footnote).foregroundStyle(Cor.fraco)
                         TextField("Nome (ex.: TV do quarto)", text: $novoNome)
                         TextField("Endereço (IP da rede de casa ou da Tailnet)", text: $novoIp).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Adicionar") { adicionar(["nome": novoNome, "ip": novoIp]) }.disabled(ocupado || novoNome.isEmpty || novoIp.isEmpty)
+                        botaoIcone("novo", nome: novoNome, visualNovo)
+                        Button("Adicionar") { adicionar(["nome": novoNome, "ip": novoIp].merging(visualNovo.map { ["visual": $0.json] } ?? [:]) { a, _ in a }) }.disabled(ocupado || novoNome.isEmpty || novoIp.isEmpty)
                     }
                     DisclosureGroup("Adicionar aparelho por infravermelho") {
                         Text("Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.").font(.footnote).foregroundStyle(Cor.fraco)
@@ -685,6 +735,7 @@ struct AparelhosView: View {
                             if !l.isEmpty || !ts.isEmpty {
                                 TextField("Nome do aparelho (ex.: TV LG do estúdio)", text: $irNome)
                                 Picker("Modelo do controle", selection: $irLayout) { ForEach(Self.modelosIr, id: \.0) { v, n in Text(n).tag(v) } }
+                                botaoIcone("ir", nome: irNome, visualIr)
                                 Button(ocupado && emissor?.hasPrefix("tuya:") == true ? "Procurando o emissor na rede…" : "Adicionar") { adicionarIr(l) }.disabled(ocupado || emissor == nil)
                             }
                             HStack {
@@ -715,6 +766,16 @@ struct AparelhosView: View {
             .scrollContentBackground(.hidden).background(Cor.fundo)
             .navigationTitle("Aparelhos").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { fechar() } } }
+            .sheet(item: $personalizando) { a in
+                EditarIconeAparelhoView(nome: a.nome, inicial: a.visual) { v in
+                    Task { do { _ = try await Api.shared.mudarVisual(a.id, v); await m.atualizar() } catch { erro = error.localizedDescription } }
+                }.environmentObject(m)
+            }
+            .sheet(item: Binding(get: { escolhendoIcone.map(TeclaEditada.init) }, set: { escolhendoIcone = $0?.id })) { e in
+                EditarIconeAparelhoView(nome: e.id == "ir" ? irNome : novoNome, inicial: e.id == "ir" ? visualIr : visualNovo) { v in
+                    if e.id == "ir" { visualIr = v } else { visualNovo = v }
+                }.environmentObject(m)
+            }
             .alert("Código da TV", isPresented: Binding(get: { pareando != nil }, set: { if !$0 { pareando = nil } })) {
                 TextField("A1B2C3", text: $codigo).textInputAutocapitalization(.characters).autocorrectionDisabled()
                 Button("Confirmar") { confirmar() }
@@ -771,14 +832,25 @@ struct AparelhosView: View {
             ocupado = false
         }
     }
+    /// 2.0.47: o ícone escolhido ao adicionar (prévia pequena e o botão que abre a escolha)
+    private func botaoIcone(_ qual: String, nome: String, _ v: Aparelho.Visual?) -> some View {
+        Button { escolhendoIcone = qual } label: {
+            HStack(spacing: 12) {
+                IconeSuper(b: (v ?? Aparelho.Visual()).item(nome: nome.isEmpty ? "Aparelho" : nome), tam: 36)
+                Text(v == nil ? "Escolher o ícone (opcional)" : "Trocar o ícone")
+            }
+        }
+    }
     private func adicionarIr(_ l: [Api.Emissor]) {
         if let e = emissor, e.hasPrefix("tuya:") {
             var c: [String: Any] = ["metodo": "ir", "emissor": "tuya", "tuyaId": String(e.dropFirst(5)), "nome": irNome, "layout": irLayout]
+            if let v = visualIr { c["visual"] = v.json }
             if !irIp.isEmpty { c["ip"] = irIp.trimmingCharacters(in: .whitespaces) }
             return adicionar(c, espera: true)
         }
         guard let x = l.first(where: { $0.mac == emissor }) else { return }
         var c: [String: Any] = ["metodo": "ir", "nome": irNome, "ip": x.ip, "mac": x.mac, "layout": irLayout]
+        if let v = visualIr { c["visual"] = v.json }
         if let t = x.tipo { c["tipo"] = t }
         adicionar(c)
     }
@@ -787,7 +859,7 @@ struct AparelhosView: View {
         Task {
             do {
                 let a = try await Api.shared.adicionar(corpo, espera: espera ? 90 : 15)
-                novoNome = ""; novoIp = ""; irNome = ""; achados = nil
+                novoNome = ""; novoIp = ""; irNome = ""; achados = nil; visualNovo = nil; visualIr = nil
                 await m.atualizar(); m.usar(m.aparelhos.first { $0.id == a.id } ?? a); fechar()
             } catch { erro = error.localizedDescription }
             ocupado = false
@@ -939,5 +1011,62 @@ struct AtalhosIrView: View {
             .navigationTitle("Atalhos do teclado").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { fechar() } } }
         }
+    }
+}
+
+// ---------- 2.0.47: editar um botão do controle infravermelho ----------
+struct TeclaEditada: Identifiable { let id: String }
+struct EditarTeclaView: View {
+    @EnvironmentObject var m: Modelo
+    @Environment(\.dismiss) private var fechar
+    let tecla: String
+    let padrao: String
+    @State private var texto = ""
+    @State private var icone = ""
+    @State private var confirmarEsquecer = false
+    private var a: Aparelho? { m.atual }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Nome") { TextField(padrao, text: $texto).textInputAutocapitalization(.sentences) }
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
+                        celula(nil, "textformat")
+                        ForEach(IconesTecla.lista, id: \.nome) { i in celula(i.nome, i.simbolo) }
+                    }.padding(.vertical, 4)
+                } header: { Text("Ícone") } footer: { Text("O ícone aparece no lugar do nome. O primeiro mostra o nome.") }
+                if a?.rotulos?[tecla] != nil {
+                    Section { Button("Nome e ícone padrão") { m.rotular(tecla, texto: "", icone: ""); fechar() } }
+                }
+                Section {
+                    if a?.aprendidas?.contains(tecla) == true {
+                        Button("Esquecer o que foi ensinado", role: .destructive) { confirmarEsquecer = true }
+                    } else {
+                        Text("Esta tecla ainda não foi ensinada.").foregroundStyle(.secondary)
+                    }
+                    if let marca = a?.codigosProntos {
+                        Button("Usar o código da \(marca)") { m.usarCodigosProntos(tecla); fechar() }
+                    }
+                } header: { Text("Tecla") }
+            }
+            .navigationTitle("Botão “\(padrao)”").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Guardar") { m.rotular(tecla, texto: texto.trimmingCharacters(in: .whitespaces), icone: icone); fechar() } }
+            }
+            .confirmationDialog("Esquecer a tecla “\(padrao)”?", isPresented: $confirmarEsquecer, titleVisibility: .visible) {
+                Button("Esquecer", role: .destructive) { m.esquecerTecla(tecla); fechar() }
+            } message: { Text("O botão volta a ficar tracejado; ensine de novo quando quiser.") }
+            .onAppear { texto = a?.rotulos?[tecla]?.texto ?? ""; icone = a?.rotulos?[tecla]?.icone ?? "" }
+        }
+    }
+    private func celula(_ nome: String?, _ simbolo: String) -> some View {
+        let on = icone == (nome ?? "")
+        return Button { icone = nome ?? "" } label: {
+            Image(systemName: simbolo).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
+                .background(on ? Cor.acento.opacity(0.2) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Cor.acento : Cor.linha))
+                .foregroundStyle(on ? Cor.acento : .primary)
+        }.buttonStyle(.plain)
     }
 }
