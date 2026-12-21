@@ -8,6 +8,7 @@ struct CalivixApp: App {
     @Environment(\.scenePhase) private var fase
     #if targetEnvironment(macCatalyst)
     @StateObject private var atualizacao = Atualizacao()
+    @UIApplicationDelegateAdaptor(DelegadoMac.self) private var delegado
     #endif
 
     init() {
@@ -67,7 +68,13 @@ struct Raiz: View {
         }
         .animation(.easeOut(duration: 0.2), value: estado.aviso)
         .fullScreenCover(isPresented: $estado.mostrarPlayer) {
-            if let r = estado.reprodutor { TelaPlayer(rep: r) } else if let t = estado.noAr { TelaNoAr(t: t) } else if let c = estado.naMao { TelaNaMao(c: c) }
+            Group {
+                if let r = estado.reprodutor { TelaPlayer(rep: r) } else if let t = estado.noAr { TelaNoAr(t: t) } else if let c = estado.naMao { TelaNaMao(c: c) }
+            }
+            #if targetEnvironment(macCatalyst)
+            // Mac: Esc fecha o vídeo (como a seta de voltar)
+            .background { Button("Fechar") { estado.fecharPlayer() }.keyboardShortcut(.cancelAction).opacity(0) }
+            #endif
         }
     }
 }

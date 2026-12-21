@@ -500,6 +500,7 @@ struct TelaNaMao: View {
             CamadaCaptura(c: c).ignoresSafeArea()
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
                 .onTapGesture { visiveis ? ocultar() : acordar() }
+                .aoMexerOMouse { acordar() }
                 .gesture(MagnifyGesture().onEnded { g in withAnimation { c.preencher = g.magnification > 1 } })
             if let m = c.mensagem {
                 VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }

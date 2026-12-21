@@ -263,6 +263,7 @@ struct TelaNoAr: View {
             CamadaImagem(t: t).ignoresSafeArea()
             Color.clear.contentShape(Rectangle()).ignoresSafeArea()
                 .onTapGesture { visiveis ? ocultar() : acordar() }
+                .aoMexerOMouse { acordar() }
                 .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
             if let m = t.mensagem {
                 VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }

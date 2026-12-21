@@ -41,6 +41,24 @@ struct MenusMac: Commands {
     }
 }
 
+/// Tira do menu Arquivo os itens de documento do UIKit (Duplicar, Mover, Renomear, Exportar Como…):
+/// o Calivix não abre arquivos, e o SwiftUI não alcança esse grupo.
+final class DelegadoMac: UIResponder, UIApplicationDelegate {
+    override func buildMenu(with b: UIMenuBuilder) {
+        super.buildMenu(with: b)
+        guard b.system == .main else { return }
+        b.remove(menu: .document)
+    }
+}
+
+// ---------- telas de vídeo ----------
+extension View {
+    /// Mac: mexer o mouse sobre o vídeo mostra os controles (no iPad é o toque).
+    func aoMexerOMouse(_ acao: @escaping () -> Void) -> some View {
+        onContinuousHover { if case .active = $0 { acao() } }
+    }
+}
+
 // ---------- janela ----------
 enum JanelaMac {
     /// Janela redimensionável, sem ficar pequena demais para o controle e a grade de vídeos.
@@ -212,5 +230,10 @@ struct AvisoAtualizacao: ViewModifier {
                 }
             }
     }
+}
+#else
+import SwiftUI
+extension View {
+    func aoMexerOMouse(_ acao: @escaping () -> Void) -> some View { self }
 }
 #endif

@@ -4,6 +4,8 @@
 name: Calivix
 options:
   bundleIdPrefix: app.calivix
+  # menus e janelas do sistema em português (no Mac, os menus Janela, Editar…; no iPhone/iPad, os textos do sistema)
+  developmentLanguage: pt-BR
   deploymentTarget:
     iOS: "17.0"
 # WebRTC do Google já compilado (github.com/stasel/WebRTC), para o Ao vivo › No Ar
@@ -59,6 +61,8 @@ targets:
     info:
       path: Recursos/Info.plist
       properties:
+        CFBundleLocalizations: [pt-BR]
+        CFBundleAllowMixedLocalizations: true
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         # som com a chave do silencioso ligada e vídeo continuando em segundo plano (miniatura e AirPlay)
