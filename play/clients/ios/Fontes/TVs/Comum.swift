@@ -57,6 +57,18 @@ extension ButtonStyle where Self == EstiloBotaoTV {
     static func tv(_ t: EstiloBotaoTV.Tipo = .comum, pequeno: Bool = false) -> EstiloBotaoTV { EstiloBotaoTV(tipo: t, pequeno: pequeno) }
 }
 
+/// Botões de sistema (bordered/borderedProminent): no iPhone/iPad ficam como estão; no Mac, o AppKit os desenha
+/// cinza-escuro sobre o fundo escuro (quase somem), então lá eles usam o mesmo desenho dos botões das TVs.
+extension View {
+    @ViewBuilder func botaoSistema(principal: Bool) -> some View {
+        #if targetEnvironment(macCatalyst)
+        buttonStyle(.tv(principal ? .pri : .comum, pequeno: true))
+        #else
+        if principal { buttonStyle(.borderedProminent).foregroundStyle(.black) } else { buttonStyle(.bordered) }
+        #endif
+    }
+}
+
 /// Escolha que liga e desliga (apps de um preset, apps da loja)
 struct Escolha: View {
     let texto: String

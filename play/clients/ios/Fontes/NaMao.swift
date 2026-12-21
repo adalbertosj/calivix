@@ -18,6 +18,8 @@ struct ModoPlaca: Hashable, Codable {
 enum PlacasLocais {
     /// Só o iPad (iPadOS 17 ou mais novo) e o Mac aceitam câmera externa
     static var disponivel: Bool { [.pad, .mac].contains(UIDevice.current.userInterfaceIdiom) }
+    static var ehMac: Bool { UIDevice.current.userInterfaceIdiom == .mac }
+    static var aparelho: String { ehMac ? "Mac" : "iPad" }
 
     static func lista() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified).devices
@@ -129,7 +131,7 @@ final class Captura: NSObject, ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, !self.pipAtivo else { return }
                 let r = (n.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int).flatMap(AVCaptureSession.InterruptionReason.init)
-                self.mensagem = r == .videoDeviceInUseByAnotherClient ? "A placa está sendo usada por outro app. Feche-o e volte aqui." : "Imagem pausada pelo iPadOS."
+                self.mensagem = r == .videoDeviceInUseByAnotherClient ? "A placa está sendo usada por outro app. Feche-o e volte aqui." : "Imagem pausada pelo \(PlacasLocais.ehMac ? "macOS" : "iPadOS")."
             }
         })
         notifs.append(nc.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: sessao, queue: .main) { [weak self] _ in
@@ -384,9 +386,9 @@ struct AbaNaMao: View {
             switch permissao {
             case .notDetermined:
                 VStack(spacing: 14) {
-                    Text("Ligue a placa de captura no USB-C do iPad para ver e ouvir a fonte ligada a ela (videogame, câmera, outro computador…).")
+                    Text("Ligue a placa de captura no USB\(PlacasLocais.ehMac ? "" : "-C") do \(PlacasLocais.aparelho) para ver e ouvir a fonte ligada a ela (videogame, câmera, outro computador…).")
                         .multilineTextAlignment(.center)
-                    Text("O iPad vai pedir permissão para usar a câmera e o microfone: é assim que ele chama a placa de captura.")
+                    Text("O \(PlacasLocais.aparelho) vai pedir permissão para usar a câmera e o microfone: é assim que ele chama a placa de captura.")
                         .font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
                     Button("Procurar placa de captura") {
                         Task {
@@ -395,14 +397,14 @@ struct AbaNaMao: View {
                             atualizar()
                         }
                     }
-                    .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    .botaoSistema(principal: true)
                 }
                 .padding(.vertical, 30).padding(.horizontal, 20)
             case .denied, .restricted:
                 #if targetEnvironment(macCatalyst)
                 Vazio(texto: "Sem permissão para usar a placa de captura.", detalhe: "Libere o Calivix em Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone.")
                 Button("Abrir os Ajustes do Sistema") { if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { UIApplication.shared.open(u) } }
-                    .buttonStyle(.bordered)
+                    .botaoSistema(principal: false)
                 #else
                 Vazio(texto: "Sem permissão para usar a placa de captura.", detalhe: "Libere em Ajustes › Calivix › Câmera e Microfone.")
                 Button("Abrir os Ajustes") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
@@ -410,7 +412,7 @@ struct AbaNaMao: View {
                 #endif
             default:
                 if placas.isEmpty {
-                    Vazio(texto: "Nenhuma placa de captura encontrada.", detalhe: "Ligue a placa no USB-C do iPad: ela aparece aqui sozinha.")
+                    Vazio(texto: "Nenhuma placa de captura encontrada.", detalhe: "Ligue a placa no USB\(PlacasLocais.ehMac ? "" : "-C") do \(PlacasLocais.aparelho): ela aparece aqui sozinha.")
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
                         ForEach(placas, id: \.uniqueID) { p in cartao(p) }

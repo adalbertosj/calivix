@@ -17,6 +17,7 @@ struct AbaAoVivo: View {
                 .pickerStyle(.segmented).frame(maxWidth: 360)
                 if sub == "mao" { AbaNaMao() } else { AbaNoAr() }
             }
+            .frame(maxWidth: .infinity)
         } else {
             AbaNoAr()
         }
@@ -61,7 +62,11 @@ struct AbaNoAr: View {
                         Button { adicionar = true } label: {
                             Label("Adicionar placa (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
+                        #if targetEnvironment(macCatalyst)
+                        .buttonStyle(.tv(naLista.isEmpty ? .pri : .comum, pequeno: true))
+                        #else
                         .buttonStyle(.bordered).tint(naLista.isEmpty ? Cor.acento : .white)
+                        #endif
                     }
                     Text("A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.")
                         .font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
@@ -168,7 +173,7 @@ struct AbaNoAr: View {
                                     .font(.caption).foregroundStyle(Cor.fraco)
                             }
                             Spacer()
-                            if !f.ocupada { Button("Adicionar") { guardar(escolhidas + [f.id]) }.buttonStyle(.borderedProminent).foregroundStyle(.black) }
+                            if !f.ocupada { Button("Adicionar") { guardar(escolhidas + [f.id]) }.botaoSistema(principal: true) }
                         }
                         .opacity(f.ocupada ? 0.6 : 1)
                     }

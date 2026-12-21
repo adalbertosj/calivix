@@ -132,7 +132,7 @@ struct AgoraEmOutro: View {
                 }
                 Spacer(minLength: 4)
                 Button("Continuar aqui") { estado.tocar(v, de: p.posicao) }
-                    .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    .botaoSistema(principal: true)
             }
             .padding(10).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))

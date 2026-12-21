@@ -62,7 +62,7 @@ final class Atualizacao: ObservableObject {
     @Published var mensagem: String?
     private var ultimaVez: Date?
 
-    static var versaoAtual: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    nonisolated static var versaoAtual: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
     static func maisNova(_ a: String, _ b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
@@ -114,39 +114,79 @@ final class Atualizacao: ObservableObject {
             let dados = try Data(contentsOf: dmg, options: .mappedIfSafe)
             let h = SHA256.hash(data: dados).map { String(format: "%02x", $0) }.joined()
             guard h == soma else { throw ErroApi(mensagem: "O arquivo baixado veio diferente do esperado", status: 0) }
-            try trocar(atual: atual, dmg: dmg, dir: dir)
+            // montar o .dmg e copiar o app leva alguns segundos: fora da linha principal (a janela não trava)
+            try await Task.detached { try Self.trocar(atual: atual, dmg: dmg, dir: dir) }.value
         } catch { mensagem = "A atualização falhou: \(error.localizedDescription)" }
     }
 
-    private func trocar(atual: URL, dmg: URL, dir: URL) throws {
+    /// Prepara o app novo ao lado do atual (antes de fechar) e deixa com o launchd um script curto que, quando
+    /// este app fecha, só renomeia (instantâneo) e abre o novo.
+    ///
+    /// Por que assim: um processo filho do app morre junto quando o app fecha, e mesmo uma tarefa do launchd
+    /// criada pelo app recebe o sinal de encerrar e, uns 20 s depois, é morta à força. Montar o .dmg e copiar o
+    /// app levava esse tempo; agora isso acontece com o app ainda aberto, e o que sobra leva 1 a 2 s.
+    nonisolated private static func trocar(atual: URL, dmg: URL, dir: URL) throws {
+        let fm = FileManager.default
+        let pasta = atual.deletingLastPathComponent()
+        let novo = pasta.appendingPathComponent(".Calivix-atualizacao.app")
+        let antigo = pasta.appendingPathComponent(".Calivix-antigo.app")
+        let ponto = dir.appendingPathComponent("disco", isDirectory: true)
+        try? fm.removeItem(at: novo)
+        try fm.createDirectory(at: ponto, withIntermediateDirectories: true)
+        guard Self.rodar(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", ponto.path, dmg.path]) == 0 else {
+            throw ErroApi(mensagem: "não deu para abrir o \(dmg.lastPathComponent)", status: 0)
+        }
+        defer { _ = Self.rodar(["/usr/bin/hdiutil", "detach", "-quiet", ponto.path]) }
+        guard let app = (try fm.contentsOfDirectory(at: ponto, includingPropertiesForKeys: nil)).first(where: { $0.pathExtension == "app" }),
+              Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
+            throw ErroApi(mensagem: "o \(dmg.lastPathComponent) não tem o Calivix", status: 0)
+        }
+        guard Self.rodar(["/usr/bin/ditto", app.path, novo.path]) == 0 else {
+            try? fm.removeItem(at: novo)
+            throw ErroApi(mensagem: "não deu para copiar o app novo para \(pasta.path)", status: 0)
+        }
+
         let q = { (u: URL) in "'" + u.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let antigo = URL(fileURLWithPath: atual.path + ".antigo")
+        let registro = dir.deletingLastPathComponent().appendingPathComponent("calivix-atualizacao.log")
         let script = dir.appendingPathComponent("trocar.sh")
-        // mesmo roteiro do app Electron: espera fechar, troca pelo app do .dmg (volta o antigo se falhar) e abre
         try """
         #!/bin/bash
-        while kill -0 \(getpid()) 2>/dev/null; do sleep 0.3; done
-        PONTO="$(mktemp -d)"
-        hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$PONTO" \(q(dmg)) || { open \(q(atual)); exit 1; }
-        NOVO="$(ls -d "$PONTO"/*.app | head -1)"
-        if [ -d "$NOVO" ]; then
-          rm -rf \(q(antigo)) && mv \(q(atual)) \(q(antigo)) && ditto "$NOVO" \(q(atual)) && rm -rf \(q(antigo)) || { rm -rf \(q(atual)); mv \(q(antigo)) \(q(atual)); }
+        exec >>\(q(registro)) 2>&1
+        # o macOS manda encerrar a tarefa quando o app fecha: anota e segue (o que falta leva 1 a 2 s)
+        for s in HUP INT TERM; do trap "echo sinal $s ignorado" $s; done
+        # a tarefa do launchd ("submit") volta a rodar se o script sair: ao sair, por qualquer caminho, ela é tirada
+        trap 'launchctl remove \(Self.tarefa)' EXIT
+        echo "$(date): trocando \(Atualizacao.versaoAtual) pelo app de \(dmg.lastPathComponent)"
+        while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done
+        if [ -d \(q(novo)) ]; then
+          rm -rf \(q(antigo)) && mv \(q(atual)) \(q(antigo)) && mv \(q(novo)) \(q(atual)) && echo "$(date): app trocado" \\
+            || { echo "a troca falhou: volta o antigo"; [ -d \(q(atual)) ] || mv \(q(antigo)) \(q(atual)); }
         fi
-        hdiutil detach -quiet "$PONTO"
-        open \(q(atual))
-        rm -rf \(q(dir))
+        open -n \(q(atual)) || { sleep 1; open -n \(q(atual)); }
+        echo "$(date): aberto"
+        rm -rf \(q(antigo)) \(q(novo)) \(q(dir))
         """.write(to: script, atomically: true, encoding: .utf8)
-        // o Mac Catalyst não tem Process: o script sai do app por posix_spawn, numa sessão própria
+        // O Mac Catalyst não tem Process: o launchctl sai por posix_spawn.
+        _ = Self.rodar(["/bin/launchctl", "remove", Self.tarefa])
+        guard Self.rodar(["/bin/launchctl", "submit", "-l", Self.tarefa, "--", "/bin/bash", script.path]) == 0 else {
+            try? fm.removeItem(at: novo)
+            throw ErroApi(mensagem: "não deu para iniciar a troca", status: 0)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+    }
+}
+
+extension Atualizacao {
+    nonisolated static let tarefa = "app.calivix.play.atualizacao"
+    /// Roda um programa e espera ele terminar (devolve o código de saída, ou -1).
+    nonisolated static func rodar(_ args: [String]) -> Int32 {
         var pid: pid_t = 0
-        var atributos: posix_spawnattr_t?
-        posix_spawnattr_init(&atributos)
-        posix_spawnattr_setflags(&atributos, Int16(POSIX_SPAWN_SETSID))
-        defer { posix_spawnattr_destroy(&atributos) }
-        var cargs: [UnsafeMutablePointer<CChar>?] = ["/bin/bash", script.path].map { strdup($0) } + [nil]
+        var cargs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
         defer { cargs.forEach { free($0) } }
-        let r = posix_spawn(&pid, "/bin/bash", nil, &atributos, &cargs, environ)
-        guard r == 0 else { throw ErroApi(mensagem: "não deu para iniciar a troca (\(r))", status: 0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(0) }
+        guard posix_spawn(&pid, args[0], nil, nil, &cargs, environ) == 0 else { return -1 }
+        var st: Int32 = 0
+        guard waitpid(pid, &st, 0) == pid else { return -1 }
+        return (st & 0x7f) == 0 ? (st >> 8) & 0xff : -1
     }
 }
 
@@ -166,7 +206,7 @@ struct AvisoAtualizacao: ViewModifier {
             }
             .overlay(alignment: .top) {
                 if a.ocupado {
-                    HStack(spacing: 10) { ProgressView(); Text("Baixando a versão nova…") }
+                    HStack(spacing: 10) { ProgressView(); Text("Baixando e instalando a versão nova…") }
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha)).padding(.top, 12)
                 }
