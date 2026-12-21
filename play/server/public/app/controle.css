@@ -280,3 +280,17 @@
 .controle .supCores .supCor{background:var(--sw,#1b2242)}
 .controle .supCores .supCor.sel{background:var(--sw,#f59e0b2e)!important;outline:2px solid #fff;outline-offset:2px}
 .controle .supCores .supCorLivre.sel{background:var(--cl,#3e63dd)!important}
+/* 2.0.44: ajuste da figura no ícone (como a foto de perfil) */
+.controle .ajFig{position:absolute;inset:0;z-index:30;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
+.controle .ajCaixa{width:100%;max-width:420px;background:#141a33;border:1px solid var(--linha,#26304f);border-radius:16px;padding:14px}
+.controle .ajCaixa h3{margin:0 0 6px;font-size:16px}
+.controle .ajCaixa .fraco{margin:0 0 10px;font-size:13px}
+.controle .ajArea{position:relative;width:min(100%,280px);aspect-ratio:1;margin:0 auto;overflow:hidden;touch-action:none;cursor:grab;border-radius:12px;
+  background:repeating-conic-gradient(#ffffff14 0 25%,transparent 0 50%) 0 0/20px 20px,#0b1020}
+.controle .ajArea:active{cursor:grabbing}
+.controle .ajArea img{position:absolute;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none}
+/* o molde do ícone: dentro, a cor do ícone por trás da figura; fora, escurecido */
+.controle .ajMolde{position:absolute;inset:10%;border-radius:22.37%;box-shadow:0 0 0 999px #000a;outline:2px solid #fff8;pointer-events:none}
+.controle .ajArea::before{content:"";position:absolute;inset:10%;border-radius:22.37%;background:var(--c)}
+.controle .ajZoom{display:flex;align-items:center;gap:8px;margin:12px 0 4px}
+.controle .ajZoom input{flex:1}

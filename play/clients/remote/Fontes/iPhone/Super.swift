@@ -476,6 +476,7 @@ struct EditorBotao: View {
     @State private var modo = "sequencia"
     @State private var foto: PhotosPickerItem?
     @State private var enviandoFigura = false
+    @State private var ajustando: AjusteAberto? // 2.0.44: a tela de ajuste da figura no ícone
     @State private var novaTecla: Int? // -1: a tecla do botão de um comando; 0…: a do comando i
     @State private var nomeNovaTecla = ""
     @State private var pos = 0 // Meus botões: a posição do ícone (0 = o primeiro)
@@ -517,6 +518,9 @@ struct EditorBotao: View {
                 Button("Cancelar", role: .cancel) {}
             } message: { Text("Uma tecla que o controle original tem e esta tela não. Depois, ensine-a no controle do aparelho (Ensinar).") }
             .onChange(of: foto) { _, f in if let f { carregarFigura(f) } }
+            .sheet(item: $ajustando) { a in
+                AjusteFiguraView(orig: a.orig, inicial: a.ajuste, cor: corDoIcone) { r in usarAjuste(a.orig, r) }
+            }
             .navigationTitle(novo ? "Novo botão" : "Botão").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
@@ -706,17 +710,15 @@ struct EditorBotao: View {
                 Spacer()
                 if enviandoFigura { ProgressView() }
                 PhotosPicker(selection: $foto, matching: .images) { Text(item.figura?.isEmpty == false ? "Trocar" : "Escolher imagem") }.buttonStyle(.bordered)
-                if item.figura?.isEmpty == false { Button("Tirar") { item.figura = nil; item.encaixe = nil }.buttonStyle(.bordered) }
+                if item.figura?.isEmpty == false { Button("Tirar") { item.figura = nil; item.encaixe = nil; item.figuraOrig = nil; item.ajuste = nil }.buttonStyle(.bordered) }
             }
-            if item.figura?.isEmpty == false {
-                Picker("Encaixe", selection: Binding(get: { item.encaixe == "inteira" }, set: { item.encaixe = $0 ? "inteira" : nil })) {
-                    Text("Preencher").tag(false); Text("Inteira, sobre a cor").tag(true)
-                }.pickerStyle(.segmented)
+            if let f = item.figura, !f.isEmpty {
+                Button { abrirAjuste() } label: { Label("Ajustar a figura no ícone", systemImage: "crop") }
             }
             cores
             Stepper("Posição: \(pos + 1)º", value: $pos, in: 0...max(0, emOrdem.count - (novo ? 0 : 1)))
         } header: { Text("Ícone") } footer: {
-            Text("A figura (ex.: o logo do canal) preenche o ícone; com “Inteira”, fica inteira sobre a cor. Ela vale em todos os aparelhos: iPhone, iPad, box e computador.")
+            Text("A figura (ex.: o logo do canal) preenche o ícone; em “Ajustar”, arraste e aproxime para encaixá-la como quiser, com a cor do ícone em volta. Ela vale em todos os aparelhos: iPhone, iPad, relógio, box e computador.")
         }
     }
 
@@ -755,7 +757,29 @@ struct EditorBotao: View {
             defer { enviandoFigura = false; foto = nil }
             do {
                 guard let d = try await f.loadTransferable(type: Data.self), let png = FiguraView.preparar(d) else { m.aviso = "Não deu para abrir essa imagem."; return }
-                item.figura = try await Api.shared.enviarFigura(png, tipo: "image/png")
+                let id = try await Api.shared.enviarFigura(png, tipo: "image/png")
+                if ico { if item.figura?.isEmpty != false { item.figura = id; item.figuraOrig = nil; item.ajuste = nil }; ajustando = AjusteAberto(orig: id, ajuste: nil) }
+                else { item.figura = id }
+            } catch { m.aviso = error.localizedDescription }
+        }
+    }
+    /// 2.0.44: reabre o ajuste sobre a figura original, no ponto em que ficou
+    private func abrirAjuste() {
+        guard let f = item.figura else { return }
+        if let o = item.figuraOrig, !o.isEmpty { ajustando = AjusteAberto(orig: o, ajuste: item.ajuste) }
+        else { ajustando = AjusteAberto(orig: f, ajuste: item.encaixe == "inteira" ? AjusteFigura(z: 0, x: 0, y: 0) : nil) }
+    }
+    private var corDoIcone: Color {
+        let c = item.cor ?? ""
+        return c == "destaque" ? Cor.acento : SuperTabela.cor(c) ?? Color(red: 0.23, green: 0.25, blue: 0.29)
+    }
+    private func usarAjuste(_ orig: String, _ r: (Data, AjusteFigura)) {
+        enviandoFigura = true
+        Task {
+            defer { enviandoFigura = false }
+            do {
+                item.figura = try await Api.shared.enviarFigura(r.0, tipo: "image/png")
+                item.figuraOrig = orig; item.ajuste = r.1; item.encaixe = nil
             } catch { m.aviso = error.localizedDescription }
         }
     }
@@ -776,7 +800,7 @@ struct EditorBotao: View {
         } else { n.comandos = nil; n.modo = nil }
         if ico { // ícones na ordem escolhida, 4 por linha na grade (a mesma ordem nos outros apps)
             n.rotulo = (n.rotulo ?? "").trimmingCharacters(in: .whitespaces); n.icone = n.icone ?? ""; n.w = 1; n.h = 1
-            if n.figura?.isEmpty != false { n.figura = nil; n.encaixe = nil }
+            if n.figura?.isEmpty != false { n.figura = nil; n.encaixe = nil; n.figuraOrig = nil; n.ajuste = nil }
             var lista = emOrdem.filter { $0.id != n.id }
             lista.insert(n, at: max(0, min(lista.count, pos)))
             for i in lista.indices { lista[i].x = Double(i % Int(SuperTabela.colunas)); lista[i].y = Double(i / Int(SuperTabela.colunas)) }
@@ -805,5 +829,105 @@ struct Tremer: ViewModifier {
     private func comecar() {
         guard ativo else { lado = false; return }
         withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true).delay(Double.random(in: 0...0.1))) { lado = true }
+    }
+}
+
+
+// ---------- 2.0.44: ajuste da figura no ícone ----------
+struct AjusteAberto: Identifiable { let orig: String; let ajuste: AjusteFigura?; var id: String { orig } }
+
+/// Encaixar a figura no ícone como a foto de perfil: arrastar para posicionar e aproximar ou afastar (com dois dedos ou
+/// a barra) até caber inteira; a sobra aparece escurecida fora do molde e, dentro dele, a cor do ícone fica por trás.
+/// “Usar” devolve o quadrado pronto (PNG 512×512, transparente onde não há figura) e o ajuste.
+struct AjusteFiguraView: View {
+    let orig: String
+    let inicial: AjusteFigura?
+    let cor: Color
+    let pronto: ((Data, AjusteFigura)) -> Void
+    @Environment(\.dismiss) private var fechar
+    @State private var img: UIImage?
+    @State private var z = 1.0
+    @State private var x = 0.0
+    @State private var y = 0.0
+    @State private var inicio: (z: Double, x: Double, y: Double)?
+    private let zMax = 5.0
+    private var zMin: Double { guard let i = img else { return 0.2 }; return Double(min(i.size.width, i.size.height) / max(i.size.width, i.size.height)) }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Text("Arraste para posicionar; aproxime ou afaste com dois dedos ou com a barra.").font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
+                GeometryReader { g in
+                    let A = min(g.size.width, g.size.height), L = A * 0.8
+                    ZStack {
+                        Color(white: 0.06)
+                        RoundedRectangle(cornerRadius: L * 0.2237, style: .continuous).fill(cor).frame(width: L, height: L)
+                        if let i = img {
+                            let esc = L / min(i.size.width, i.size.height) * z
+                            Image(uiImage: i).resizable().frame(width: i.size.width * esc, height: i.size.height * esc)
+                                .position(x: A / 2 + x * L, y: A / 2 + y * L)
+                        } else { ProgressView() }
+                        // fora do molde, escurecido; o contorno do ícone por cima
+                        Rectangle().fill(.black.opacity(0.6))
+                            .mask(Rectangle().overlay(RoundedRectangle(cornerRadius: L * 0.2237, style: .continuous).frame(width: L, height: L).blendMode(.destinationOut)).compositingGroup())
+                            .allowsHitTesting(false)
+                        RoundedRectangle(cornerRadius: L * 0.2237, style: .continuous).stroke(.white.opacity(0.6), lineWidth: 1.5).frame(width: L, height: L).allowsHitTesting(false)
+                    }
+                    .frame(width: A, height: A).clipShape(RoundedRectangle(cornerRadius: 14)).contentShape(Rectangle())
+                    .gesture(SimultaneousGesture(
+                        DragGesture().onChanged { v in
+                            let i = inicio ?? (z, x, y); if inicio == nil { inicio = i }
+                            x = i.x + v.translation.width / L; y = i.y + v.translation.height / L; limitar()
+                        }.onEnded { _ in inicio = nil },
+                        MagnifyGesture().onChanged { v in
+                            let i = inicio ?? (z, x, y); if inicio == nil { inicio = i }
+                            z = i.z * v.magnification; limitar()
+                        }.onEnded { _ in inicio = nil }))
+                    .frame(maxWidth: .infinity)
+                }
+                .aspectRatio(1, contentMode: .fit).frame(maxWidth: 420)
+                HStack {
+                    Image(systemName: "minus.magnifyingglass").foregroundStyle(Cor.fraco)
+                    Slider(value: Binding(get: { log(z / zMin) / log(zMax / zMin) }, set: { z = zMin * pow(zMax / zMin, $0); limitar() }), in: 0...1)
+                    Image(systemName: "plus.magnifyingglass").foregroundStyle(Cor.fraco)
+                }.frame(maxWidth: 420)
+                HStack {
+                    Button("Centralizar") { x = 0; y = 0 }.buttonStyle(.bordered)
+                    Button("Inteira") { x = 0; y = 0; z = zMin }.buttonStyle(.bordered)
+                }
+                Spacer()
+            }
+            .padding()
+            .background(Cor.fundo)
+            .navigationTitle("Ajustar a figura").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Usar") { usar() }.disabled(img == nil) }
+            }
+            .task {
+                if let d = try? await Api.shared.figura(orig), let i = UIImage(data: d) {
+                    img = i
+                    if let a = inicial { z = a.z; x = a.x; y = a.y } else { z = 1; x = 0; y = 0 }
+                    limitar()
+                }
+            }
+        }
+    }
+    private func limitar() {
+        z = min(zMax, max(zMin, z))
+        guard let i = img else { return }
+        let m = 0.5 + 0.5 * z * Double(max(i.size.width, i.size.height) / min(i.size.width, i.size.height))
+        x = max(-m, min(m, x)); y = max(-m, min(m, y))
+    }
+    private func usar() {
+        guard let i = img else { return }
+        let L: CGFloat = 512, esc = L / min(i.size.width, i.size.height) * z
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false
+        let png = UIGraphicsImageRenderer(size: CGSize(width: L, height: L), format: f).pngData { _ in
+            let w = i.size.width * esc, h = i.size.height * esc
+            i.draw(in: CGRect(x: L / 2 + x * L - w / 2, y: L / 2 + y * L - h / 2, width: w, height: h))
+        }
+        pronto((png, AjusteFigura(z: (z * 10000).rounded() / 10000, x: (x * 10000).rounded() / 10000, y: (y * 10000).rounded() / 10000)))
+        fechar()
     }
 }

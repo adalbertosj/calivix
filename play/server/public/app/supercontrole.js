@@ -311,6 +311,72 @@ const SuperControle = (() => {
   }
 
   // janela simples sobre o painel; aoOk devolve false para continuar aberta
+  // 2.0.44: ajuste manual da figura no ícone, como a foto de perfil: arrastar para posicionar, aproximar ou afastar
+  // (até caber inteira, sobrando a cor do ícone em volta). Devolve o quadrado pronto (PNG 512×512) e o ajuste usado,
+  // guardado no botão para reabrir no mesmo ponto. z: 1 = cobre o quadrado; x, y: centro da figura, em frações do lado.
+  function ajustarFigura(el, url, ajuste, cor) {
+    return new Promise((pronto) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth, hh = img.naturalHeight;
+        const zMin = Math.min(w, hh) / Math.max(w, hh), zMax = 5;
+        let z = Math.min(zMax, Math.max(zMin, ajuste?.z ?? 1)), x = ajuste?.x ?? 0, y = ajuste?.y ?? 0;
+        const o = document.createElement('div');
+        o.className = 'ajFig';
+        o.innerHTML = `<div class="ajCaixa"><h3>Ajustar a figura</h3>
+          <p class="fraco">Arraste para posicionar; aproxime ou afaste com a barra, a rodinha do mouse ou dois dedos.</p>
+          <div class="ajArea" style="--c:${cor || '#3a3f4b'}"><img alt="" draggable="false"><div class="ajMolde"></div></div>
+          <div class="ajZoom"><span>－</span><input type="range" min="0" max="1000" aria-label="Aproximar"><span>＋</span></div>
+          <div class="supAcoes"><button class="b" data-aj="centro">Centralizar</button><button class="b" data-aj="inteira">Inteira</button><span class="espaco"></span>
+            <button class="b" data-aj="cancelar">Cancelar</button><button class="b p" data-aj="ok">Usar</button></div></div>`;
+        el.appendChild(o);
+        const area = o.querySelector('.ajArea'), im = o.querySelector('.ajArea img'), barra = o.querySelector('input');
+        im.src = url;
+        const lado = () => area.clientWidth * 0.8; // o molde do ícone ocupa 80% da área (o resto mostra a sobra, escurecida)
+        const meio = () => area.clientWidth / 2;
+        // posição em escala logarítmica na barra: o meio do caminho fica natural
+        const zDe = (v) => zMin * Math.pow(zMax / zMin, v / 1000), vDe = (zz) => Math.round(1000 * Math.log(zz / zMin) / Math.log(zMax / zMin));
+        const limitar = () => { z = Math.min(zMax, Math.max(zMin, z)); const m = 0.5 + 0.5 * z * Math.max(w, hh) / Math.min(w, hh); x = Math.max(-m, Math.min(m, x)); y = Math.max(-m, Math.min(m, y)); };
+        const desenhar = () => {
+          limitar();
+          const L = lado(), esc = (L / Math.min(w, hh)) * z;
+          Object.assign(im.style, { width: w * esc + 'px', height: hh * esc + 'px', left: meio() + x * L - (w * esc) / 2 + 'px', top: meio() + y * L - (hh * esc) / 2 + 'px' });
+          barra.value = vDe(z);
+        };
+        barra.oninput = () => { z = zDe(+barra.value); desenhar(); };
+        const dedos = new Map(); let ini = null;
+        area.addEventListener('pointerdown', (e) => {
+          area.setPointerCapture(e.pointerId); dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          ini = { x, y, z, d: dedos.size === 2 ? dist() : 0, p: { x: e.clientX, y: e.clientY } };
+        });
+        const dist = () => { const [a, b] = [...dedos.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+        area.addEventListener('pointermove', (e) => {
+          if (!dedos.has(e.pointerId) || !ini) return;
+          dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (dedos.size >= 2 && ini.d) { z = ini.z * dist() / ini.d; }
+          else if (dedos.size === 1) { x = ini.x + (e.clientX - ini.p.x) / lado(); y = ini.y + (e.clientY - ini.p.y) / lado(); }
+          desenhar();
+        });
+        const soltar = (e) => { dedos.delete(e.pointerId); const r = [...dedos.values()][0]; ini = r ? { x, y, z, d: 0, p: r } : null; };
+        area.addEventListener('pointerup', soltar); area.addEventListener('pointercancel', soltar);
+        area.addEventListener('wheel', (e) => { e.preventDefault(); z *= Math.exp(-e.deltaY / 400); desenhar(); }, { passive: false });
+        const fim = (v) => { o.remove(); pronto(v); };
+        o.querySelector('[data-aj=centro]').onclick = () => { x = 0; y = 0; desenhar(); };
+        o.querySelector('[data-aj=inteira]').onclick = () => { x = 0; y = 0; z = zMin; desenhar(); };
+        o.querySelector('[data-aj=cancelar]').onclick = () => fim(null);
+        o.querySelector('[data-aj=ok]').onclick = () => {
+          const L = 512, c = document.createElement('canvas'); c.width = c.height = L;
+          const esc = (L / Math.min(w, hh)) * z;
+          c.getContext('2d').drawImage(img, L / 2 + x * L - (w * esc) / 2, L / 2 + y * L - (hh * esc) / 2, w * esc, hh * esc);
+          c.toBlob((b) => fim(b ? { blob: b, ajuste: { z: +z.toFixed(4), x: +x.toFixed(4), y: +y.toFixed(4) } } : null), 'image/png');
+        };
+        requestAnimationFrame(desenhar);
+      };
+      img.onerror = () => pronto(null);
+      img.src = url;
+    });
+  }
+
   function janela(ctx, html, aoOk, extra) {
     ctx.el.querySelector('.supJanela')?.remove();
     const j = document.createElement('div');
@@ -434,8 +500,7 @@ const SuperControle = (() => {
         <div class="supLinha"><span>Mostrar</span><button class="ficha ${f.forma === 'simbolo' ? 'sel' : ''}" data-forma="simbolo">Símbolo</button><button class="ficha ${f.forma === 'nome' ? 'sel' : ''}" data-forma="nome">Nome</button></div>
         ${f.forma === 'simbolo' ? `<div class="supSimbolos">${SIMBOLOS.map(([x, n]) => `<button class="${f.icone === x ? 'sel' : ''}" data-s="${h(x)}" title="${h(n)}">${h(x)}</button>`).join('')}</div>`
           : `<label class="campo"><span>Nome no botão</span><input id="supR" maxlength="24" value="${h(f.rotulo)}" placeholder="Ex.: Volume da TV"></label>`}`}
-        <div class="supLinha supFigLinha"><span>Figura</span>${f.figura ? figuraHtml(f.figura) : ''}<button class="ficha" data-fig>${f.figura ? 'Trocar' : 'Escolher imagem…'}</button>${f.figura ? '<button class="ficha" data-semfig>Tirar</button>' : ''}<input type="file" accept="image/*" data-figarq hidden></div>
-        ${ico && f.figura ? `<div class="supLinha"><span>Encaixe</span><button class="ficha ${f.encaixe !== 'inteira' ? 'sel' : ''}" data-enc="">Preencher</button><button class="ficha ${f.encaixe === 'inteira' ? 'sel' : ''}" data-enc="inteira">Inteira, sobre a cor</button></div>` : ''}
+        <div class="supLinha supFigLinha"><span>Figura</span>${f.figura ? figuraHtml(f.figura) : ''}<button class="ficha" data-fig>${f.figura ? 'Trocar' : 'Escolher imagem…'}</button>${ico && f.figura ? '<button class="ficha" data-ajfig>Ajustar…</button>' : ''}${f.figura ? '<button class="ficha" data-semfig>Tirar</button>' : ''}<input type="file" accept="image/*" data-figarq hidden></div>
         ${f.figura ? '' : `<p class="fraco supAjuda">Opcional: ${ico ? 'uma imagem que preenche o ícone' : 'uma imagem por cima do botão para reconhecê-lo'} (ex.: o logo do canal). Vale em todos os aparelhos.</p>`}
         <div class="supLinha supCores"><span>Cor</span>${CORES.map(([v, n]) => `<button class="supCor ${f.cor === v ? 'sel' : ''}" data-cor="${v}" title="${n}" style="${v && v !== 'destaque' ? '--sw:' + v : ''}">${v === 'destaque' ? '★' : v ? '' : 'A'}</button>`).join('')}
           <label class="supCor supCorLivre ${f.cor && f.cor !== 'destaque' && !CORES.some(([v]) => v === f.cor) ? 'sel' : ''}" title="Outra cor" style="${f.cor && f.cor !== 'destaque' && !CORES.some(([v]) => v === f.cor) ? '--cl:' + f.cor : ''}">…<input type="color" data-corlivre value="${/^#[0-9a-f]{6}$/i.test(f.cor || '') ? f.cor : '#3e63dd'}"></label></div>
@@ -456,7 +521,7 @@ const SuperControle = (() => {
         if (ico) {
           const novo = { id: item?.id || novoId(), tipo: 'botao', aparelho: f.aparelho, tecla: f.tecla,
             ...(f.multi ? { comandos: f.comandos.map((c, i) => ({ aparelho: c.aparelho, tecla: c.tecla, espera: i ? c.espera : 0 })), modo: f.modo } : {}),
-            rotulo: (f.rotulo || '').trim(), icone: f.icone || '', cor: f.cor, w: 1, h: 1, x: 0, y: 0, ...(f.figura ? { figura: f.figura, ...(f.encaixe === 'inteira' ? { encaixe: 'inteira' } : {}) } : {}) };
+            rotulo: (f.rotulo || '').trim(), icone: f.icone || '', cor: f.cor, w: 1, h: 1, x: 0, y: 0, ...(f.figura ? { figura: f.figura, ...(f.encaixe === 'inteira' ? { encaixe: 'inteira' } : {}), ...(f.figuraOrig ? { figuraOrig: f.figuraOrig, ajuste: f.ajuste } : {}) } : {}) };
           const lista = botoesEmOrdem(s).filter((b) => b.id !== novo.id);
           lista.splice(Math.max(0, Math.min(lista.length, f.pos)), 0, novo);
           ordenarIcones(lista);
@@ -498,10 +563,25 @@ const SuperControle = (() => {
         const x = arq.files?.[0]; if (!x) return;
         lerNome();
         const b = j.querySelector('[data-fig]'); b.textContent = 'Enviando…'; b.disabled = true;
-        try { f.figura = await enviarFigura(x); } catch (e) { ctx.aviso(e.message, 6000); }
+        try {
+          const id = await enviarFigura(x);
+          if (ico) await ajustar(id, null); else f.figura = id;
+        } catch (e) { ctx.aviso(e.message, 6000); }
         desenharJanela();
       };
-      j.querySelector('[data-semfig]')?.addEventListener('click', () => { lerNome(); delete f.figura; desenharJanela(); });
+      // 2.0.44: ícone com figura: abre o ajuste (a original fica guardada para reajustar depois sem perder qualidade)
+      const ajustar = async (orig, aj) => {
+        const cor = f.cor && f.cor !== 'destaque' ? f.cor : f.cor === 'destaque' ? 'var(--acento)' : '#3a3f4b';
+        const r = await ajustarFigura(ctx.el, urlFigura(orig), aj, cor);
+        if (!r) { if (!f.figura) { f.figura = orig; delete f.figuraOrig; delete f.ajuste; } return; }
+        f.figura = await enviarFigura(r.blob); f.figuraOrig = orig; f.ajuste = r.ajuste; delete f.encaixe;
+      };
+      j.querySelector('[data-ajfig]')?.addEventListener('click', async () => {
+        lerNome();
+        try { await ajustar(f.figuraOrig || f.figura, f.figuraOrig ? f.ajuste : (f.encaixe === 'inteira' ? { z: 0 } : null)); } catch (e) { ctx.aviso(e.message, 6000); }
+        desenharJanela();
+      });
+      j.querySelector('[data-semfig]')?.addEventListener('click', () => { lerNome(); delete f.figura; delete f.figuraOrig; delete f.ajuste; desenharJanela(); });
       j.querySelectorAll('[data-em],[data-ep]').forEach((x) => x.onclick = () => { lerNome(); const c = f.comandos[+(x.dataset.em ?? x.dataset.ep)]; c.espera = passoEspera(c.espera, x.dataset.ep !== undefined ? 1 : -1); desenharJanela(); });
       const trocar = (i, k) => { lerNome(); [f.comandos[i], f.comandos[k]] = [f.comandos[k], f.comandos[i]]; if (!i || !k) sugerir(f.comandos[0].tecla); desenharJanela(); };
       j.querySelectorAll('[data-sobe]').forEach((x) => x.onclick = () => trocar(+x.dataset.sobe, +x.dataset.sobe - 1));

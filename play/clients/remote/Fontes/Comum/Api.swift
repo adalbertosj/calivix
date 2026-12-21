@@ -57,6 +57,10 @@ struct ComandoSuper: Codable, Equatable {
     var tecla: String
     var espera: Double
 }
+/// 2.0.44: o ajuste da figura no ícone. z: 1 = cobre o quadrado (menor = afasta, até caber inteira); x, y: o centro
+/// da figura, em frações do lado do ícone (0, 0 = no meio). O mesmo formato na web e no Feixe.
+struct AjusteFigura: Codable, Equatable { var z: Double; var x: Double; var y: Double }
+
 struct ItemSuper: Codable, Identifiable, Equatable {
     var id: String
     var tipo: String            // "botao", "etiqueta" ou "trackpad" (2.0.13)
@@ -76,6 +80,9 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var figura: String?
     /// 2.0.43: "inteira" = a figura inteira sobre a cor do ícone (sem cortar logos largos); vazio = preenche
     var encaixe: String?
+    /// 2.0.44: figura ajustada à mão no ícone: a original (para reajustar sem perder qualidade) e o zoom e a posição
+    var figuraOrig: String?
+    var ajuste: AjusteFigura?
     var botao: Bool { tipo == "botao" }
     var trackpad: Bool { tipo == "trackpad" }
     /// ocupa um pedaço da grade (botões e trackpads; a etiqueta fica solta por cima)
@@ -86,7 +93,8 @@ struct ItemSuper: Codable, Identifiable, Equatable {
     var json: [String: Any] {
         var d: [String: Any] = ["id": id, "tipo": tipo, "x": x, "y": y]
         if botao { d["aparelho"] = aparelho ?? ""; d["tecla"] = tecla ?? ""; d["rotulo"] = rotulo ?? ""; d["icone"] = icone ?? ""; d["cor"] = cor ?? ""; d["w"] = w ?? 1; d["h"] = h ?? 1
-            if let f = figura, !f.isEmpty { d["figura"] = f; if encaixe == "inteira" { d["encaixe"] = "inteira" } }
+            if let f = figura, !f.isEmpty { d["figura"] = f; if encaixe == "inteira" { d["encaixe"] = "inteira" }
+                if let o = figuraOrig, !o.isEmpty, let a = ajuste { d["figuraOrig"] = o; d["ajuste"] = ["z": a.z, "x": a.x, "y": a.y] } }
             if varios { d["comandos"] = comandos!.map { ["aparelho": $0.aparelho, "tecla": $0.tecla, "espera": $0.espera] }; d["modo"] = modo ?? "sequencia" } }
         else if trackpad { d["aparelho"] = aparelho ?? ""; d["w"] = w ?? 3; d["h"] = h ?? 3 }
         else { d["texto"] = texto ?? "" }

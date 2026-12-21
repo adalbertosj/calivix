@@ -39,10 +39,10 @@ function correlacao(a, ma, b, mb) {
 const CAMERA = /webcam|c[aâ]mera|\bcam\b/i;
 const comTempo = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), ms))]);
 
-// 2.0.42: figura (logo de canal, foto…) por cima de um botão. A imagem enviada é reduzida a no máximo 256×256 (PNG,
+// 2.0.42: figura (logo de canal, foto…) por cima de um botão. A imagem enviada é reduzida a no máximo 512×512 (256 até a 2.0.43) (PNG,
 // guarda a transparência dos logos) e fica em <dados>/figuras/<id>.png; o id é a impressão do PNG (a mesma imagem
 // enviada duas vezes vira um arquivo só) e nunca muda de conteúdo, então os apps guardam em cache para sempre.
-const FIGURA_MAX = 8 * 1024 * 1024, FIGURA_LADO = 256;
+const FIGURA_MAX = 8 * 1024 * 1024, FIGURA_LADO = 512; // 2.0.44: 512 (era 256) para aproximar no ajuste sem borrar
 function reduzirFigura(img) {
   return new Promise((ok, falha) => {
     const p = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', `scale='min(${FIGURA_LADO},iw)':'min(${FIGURA_LADO},ih)':force_original_aspect_ratio=decrease,format=rgba`,
@@ -104,6 +104,11 @@ export function criarControle({ tvs, aoVivo, db, banco, dados = '.' }) {
       const b = { id, tipo: 'botao', aparelho, tecla, rotulo, icone, cor, x: passo(x.x, 0, COLUNAS - w, 0.5), y: passo(x.y, 0, 80, 0.5), w, h };
       if (/^[0-9a-f]{16}$/.test(String(x.figura || ''))) b.figura = String(x.figura); // 2.0.42: figura por cima do botão
       if (b.figura && x.encaixe === 'inteira') b.encaixe = 'inteira'; // 2.0.43: figura inteira sobre a cor (sem cortar logos largos)
+      // 2.0.44: figura ajustada à mão no ícone: a original e o ajuste (zoom e posição) para reabrir no mesmo ponto
+      if (b.figura && /^[0-9a-f]{16}$/.test(String(x.figuraOrig || ''))) {
+        const aj = x.ajuste || {}, n = (v, a, z) => (Number.isFinite(+v) ? Math.max(a, Math.min(z, +v)) : 0);
+        b.figuraOrig = String(x.figuraOrig); b.ajuste = { z: n(aj.z, 0.01, 10) || 1, x: n(aj.x, -10, 10), y: n(aj.y, -10, 10) };
+      }
       // 2.0.11: vários comandos num botão (em sequência, com espera antes de cada um, ou todos juntos).
       // aparelho/tecla repetem o primeiro, para os apps antigos.
       if (Array.isArray(x.comandos) && x.comandos.length >= 2) {
