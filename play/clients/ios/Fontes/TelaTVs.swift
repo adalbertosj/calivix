@@ -61,6 +61,10 @@ struct AbaTVs: View {
         }
         .padding(.top, 6)
         .onAppear { g.iniciar(); Task { await g.atualizar() } }
+        #if DEBUG
+        // testes sem mexer na tela: CALIVIX_ABRIR_CONTROLE=1 abre o controle remoto direto (só nas compilações Debug)
+        .onAppear { if ProcessInfo.processInfo.environment["CALIVIX_ABRIR_CONTROLE"] != nil { controle = true } }
+        #endif
         .sheet(isPresented: $adicionarNova) { JanelaAdicionarTV(pre: nil) }
         .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d) }
         .fullScreenCover(isPresented: $controle) {

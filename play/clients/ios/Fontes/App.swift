@@ -6,6 +6,9 @@ import AVFoundation
 struct CalivixApp: App {
     @StateObject private var estado = Estado()
     @Environment(\.scenePhase) private var fase
+    #if targetEnvironment(macCatalyst)
+    @StateObject private var atualizacao = Atualizacao()
+    #endif
 
     init() {
         // som com a chave do silencioso ligada, continuando em segundo plano (miniatura e AirPlay)
@@ -19,11 +22,25 @@ struct CalivixApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Cor.acento)
                 .task { await estado.iniciar() }
+                #if targetEnvironment(macCatalyst)
+                // Mac: botões sem a moldura cinza do AppKit (o desenho é o mesmo do iPad), janela com tamanho mínimo
+                // e aviso de versão nova (ao entrar no servidor e a cada 6 h)
+                .buttonStyle(.borderless)
+                .modifier(AvisoAtualizacao(a: atualizacao))
+                .onAppear { JanelaMac.ajustar() }
+                .task(id: estado.tela) { if estado.tela == .biblioteca { await atualizacao.verificar() } }
+                #endif
         }
         .onChange(of: fase) { _, f in
             // voltou para o app: catálogo e progresso novos (como a página faz no visibilitychange)
             if f == .active && !estado.mostrarPlayer { Task { await estado.recarregar() } }
+            #if targetEnvironment(macCatalyst)
+            if f == .active { Task { await atualizacao.verificar() } }
+            #endif
         }
+        #if targetEnvironment(macCatalyst)
+        .commands { MenusMac(estado: estado, atualizacao: atualizacao) }
+        #endif
     }
 }
 

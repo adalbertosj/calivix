@@ -19,6 +19,11 @@ public struct TelaControleRemoto: View {
         ControleView()
             .environmentObject(m)
             .tint(Cor.acento)
+            #if targetEnvironment(macCatalyst)
+            // Mac: a janela pode ficar bem larga; o controle fica do tamanho de um controle, no meio
+            .frame(maxWidth: 620).frame(maxWidth: .infinity)
+            .background(Cor.fundo.ignoresSafeArea())
+            #endif
             .onAppear {
                 if seguirNoAr { m.escolhido = nil; m.superEscolhido = nil }
                 m.recebeu(servidor: servidor, token: token, casa: nil)
@@ -26,5 +31,15 @@ public struct TelaControleRemoto: View {
             }
             .onDisappear { m.parar() }
             .onChange(of: fase) { _, f in if f == .active { m.iniciar() } else if f == .background { m.parar() } }
+            // menu Controle do Mac (e atalhos ⌘↑, ⌘↓…): a tecla vai para o aparelho escolhido neste controle
+            .onReceive(NotificationCenter.default.publisher(for: ComandoControle.aviso)) { n in
+                if let t = n.object as? String { m.tecla(t) }
+            }
     }
+}
+
+/// Teclas mandadas de fora da tela do controle (menu Controle do Mac). Só um controle fica aberto por vez.
+public enum ComandoControle {
+    static let aviso = Notification.Name("calivix.controle.tecla")
+    public static func enviar(_ tecla: String) { NotificationCenter.default.post(name: aviso, object: tecla) }
 }

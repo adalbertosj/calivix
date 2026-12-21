@@ -5,6 +5,7 @@
 // miniatura (PiP), inclusive automática ao sair do app. O som sai por um "aparelho de áudio" próprio, só de saída:
 // o padrão do WebRTC abre o microfone (modo de chamada de voz), pede permissão e piora o som.
 import AVKit
+import CoreAudio
 import MediaPlayer
 import SwiftUI
 import WebRTC

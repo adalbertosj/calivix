@@ -22,6 +22,8 @@ targets:
   Calivix:
     type: application
     platform: iOS
+    # O mesmo app roda no Mac pelo Mac Catalyst (Calivix do Mac, no lugar da janela Electron; o Windows continua no Electron)
+    supportedDestinations: [iOS, macCatalyst]
     # Estilo.swift (cores) é o mesmo do Calivix Remote
     sources:
       - path: Fontes
@@ -47,6 +49,13 @@ targets:
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Falar com o servidor do Calivix e procurar as suas TVs na rede.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        # Mac: mesmo identificador do app Electron (app.calivix.play), então o .dmg novo substitui o antigo no lugar;
+        # interface "do Mac" (texto nítido, sem a escala de 77% do iPad)
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
+        "TARGETED_DEVICE_FAMILY[sdk=macosx*]": "6"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Recursos/Mac.entitlements
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
     info:
       path: Recursos/Info.plist
       properties:
@@ -59,6 +68,7 @@ targets:
   ControleRemoto:
     type: framework
     platform: iOS
+    supportedDestinations: [iOS, macCatalyst]
     sources:
       - ../remote/Fontes/Comum
       - path: ../remote/Fontes/iPhone

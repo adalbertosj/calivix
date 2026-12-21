@@ -77,6 +77,22 @@ struct ErroApi: LocalizedError { let mensagem: String; let status: Int; var erro
 // ---------- token guardado no Keychain ----------
 enum Chaveiro {
     private static let servico = "app.calivix.play.sessao"
+    #if targetEnvironment(macCatalyst)
+    // Mac: o app vai assinado com Developer ID, fora da App Store e sem perfil de provisionamento, então não tem o
+    // chaveiro "moderno" (o do iPhone); o antigo pede a senha do Mac a cada versão nova do app. A sessão fica num
+    // arquivo só do usuário (0600) em ~/Library/Application Support/Calivix, como no app Electron.
+    private static var arquivo: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Calivix", isDirectory: true).appendingPathComponent("sessao-nativo")
+    }
+    static func ler() -> String { (try? String(contentsOf: arquivo, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    static func gravar(_ t: String) {
+        let fm = FileManager.default
+        guard !t.isEmpty else { try? fm.removeItem(at: arquivo); return }
+        try? fm.createDirectory(at: arquivo.deletingLastPathComponent(), withIntermediateDirectories: true)
+        fm.createFile(atPath: arquivo.path, contents: Data(t.utf8), attributes: [.posixPermissions: 0o600])
+    }
+    #else
     static func ler() -> String {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: servico, kSecReturnData as String: true]
         var r: AnyObject?
@@ -92,6 +108,7 @@ enum Chaveiro {
         novo[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(novo as CFDictionary, nil)
     }
+    #endif
 }
 
 final class Api {
@@ -121,7 +138,16 @@ final class Api {
         didSet { Chaveiro.gravar(token); gravarCookie() }
     }
 
-    static var nomeAparelho: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+    static var nomeAparelho: String {
+        #if targetEnvironment(macCatalyst)
+        // nome do computador (como o app Electron): "MacBook-Pro-de-Fulano.local" → "MacBook Pro de Fulano"
+        let n = ProcessInfo.processInfo.hostName.replacingOccurrences(of: ".local", with: "")
+            .replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+        return n.isEmpty || n == "localhost" ? "Mac" : n
+        #else
+        return UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
+    }
 
     /// Endereço digitado do jeito que vier (mesmas regras da antiga moldura Capacitor).
     static func normalizar(_ s: String) throws -> String {

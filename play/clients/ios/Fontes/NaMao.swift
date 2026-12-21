@@ -16,8 +16,8 @@ struct ModoPlaca: Hashable, Codable {
 }
 
 enum PlacasLocais {
-    /// Só o iPad (iPadOS 17 ou mais novo) aceita câmera externa
-    static var disponivel: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// Só o iPad (iPadOS 17 ou mais novo) e o Mac aceitam câmera externa
+    static var disponivel: Bool { [.pad, .mac].contains(UIDevice.current.userInterfaceIdiom) }
 
     static func lista() -> [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified).devices
@@ -157,7 +157,9 @@ final class Captura: NSObject, ObservableObject {
             s.beginConfiguration()
             s.automaticallyConfiguresApplicationAudioSession = false
             s.sessionPreset = .inputPriority
+            #if !targetEnvironment(macCatalyst)
             if s.isMultitaskingCameraAccessSupported { s.isMultitaskingCameraAccessEnabled = true }
+            #endif
             s.inputs.forEach(s.removeInput)
             s.outputs.forEach(s.removeOutput)
             var erro: String?
@@ -397,9 +399,15 @@ struct AbaNaMao: View {
                 }
                 .padding(.vertical, 30).padding(.horizontal, 20)
             case .denied, .restricted:
+                #if targetEnvironment(macCatalyst)
+                Vazio(texto: "Sem permissão para usar a placa de captura.", detalhe: "Libere o Calivix em Ajustes do Sistema › Privacidade e Segurança › Câmera e Microfone.")
+                Button("Abrir os Ajustes do Sistema") { if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") { UIApplication.shared.open(u) } }
+                    .buttonStyle(.bordered)
+                #else
                 Vazio(texto: "Sem permissão para usar a placa de captura.", detalhe: "Libere em Ajustes › Calivix › Câmera e Microfone.")
                 Button("Abrir os Ajustes") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
                     .buttonStyle(.bordered)
+                #endif
             default:
                 if placas.isEmpty {
                     Vazio(texto: "Nenhuma placa de captura encontrada.", detalhe: "Ligue a placa no USB-C do iPad: ela aparece aqui sozinha.")

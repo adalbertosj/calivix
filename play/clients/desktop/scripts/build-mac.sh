@@ -2,15 +2,22 @@
 # Gera o Calivix.app (Apple Silicon e Intel), assina (Developer ID + notarização) e cria
 # o instalador Calivix-<versão>.dmg — mesmo padrão do Calivix, Benilab e OmniView: janela com a arte
 # (marca/play/dmg/fundo.png), ícones grandes, seta para Aplicativos e ícone próprio do disco.
+# Desde a 2.0.44 o app do Mac é o nativo (play/clients/ios pelo Mac Catalyst): play/clients/ios/gerar-mac.sh
+# compila o app e chama este script com APP_NATIVO=<caminho do .app>. Sem APP_NATIVO, sai o app Electron antigo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 RAIZ="$(cd ../../.. && pwd)"
 VERSAO="$(node -p "require('./package.json').version")"
 NOME="Calivix"; ARQ="Calivix"; CONFIG=(); DIST="dist.nosync"; MARCA_DMG="$RAIZ/marca/play/dmg"
 
-npx electron-builder --mac ${CONFIG[@]+"${CONFIG[@]}"}
-APP_ORIG="$DIST/mac-universal/$NOME.app"
-[ -d "$APP_ORIG" ] || APP_ORIG="$(ls -d "$DIST"/mac*/"$NOME.app" | head -1)"
+if [ -n "${APP_NATIVO:-}" ]; then
+  APP_ORIG="$APP_NATIVO"
+  VERSAO="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_ORIG/Contents/Info.plist")"
+else
+  npx electron-builder --mac ${CONFIG[@]+"${CONFIG[@]}"}
+  APP_ORIG="$DIST/mac-universal/$NOME.app"
+  [ -d "$APP_ORIG" ] || APP_ORIG="$(ls -d "$DIST"/mac*/"$NOME.app" | head -1)"
+fi
 
 # Developer ID (conta paga): abre em qualquer Mac sem aviso, depois de notarizado pela Apple.
 # Sem ele, Apple Development (só nos Macs da equipe) ou assinatura local.
@@ -25,7 +32,12 @@ WORK="$HOME/Library/Developer/$ARQ-desktop-build"
 rm -rf "$WORK" && mkdir -p "$WORK/palco"
 APP="$WORK/palco/$NOME.app"
 ditto --norsrc --noextattr --noqtn "$APP_ORIG" "$APP"
-if [ "$TIPO" = "Developer ID" ]; then
+if [ "$TIPO" = "Developer ID" ] && [ -n "${APP_NATIVO:-}" ]; then
+  # app nativo: os frameworks (WebRTC, ControleRemoto) e depois o app, com o hardened runtime
+  ASSINA=(codesign --force --options runtime --timestamp --sign "$IDENTITY")
+  for f in "$APP"/Contents/Frameworks/*.framework; do [ -d "$f" ] && "${ASSINA[@]}" "$f" >/dev/null; done
+  "${ASSINA[@]}" --entitlements "$RAIZ/play/clients/ios/Recursos/Mac.entitlements" "$APP"
+elif [ "$TIPO" = "Developer ID" ]; then
   # De dentro para fora (o --deep não alcança todas as bibliotecas do Electron, e a notarização
   # exige assinatura com carimbo de tempo em cada binário): binários soltos, frameworks,
   # apps auxiliares e, por último, o próprio app.

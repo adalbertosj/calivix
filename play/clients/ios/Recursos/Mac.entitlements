@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Calivix do Mac (Mac Catalyst), fora da App Store: assinado com Developer ID e notarizado, com o
+     "hardened runtime". Sem sandbox, para poder se trocar pela versão nova na pasta Aplicativos.
+     Câmera e microfone: placa de captura USB (Ao vivo › Na Mão). -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.camera</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
+  <key>com.apple.security.network.client</key><true/>
+</dict>
+</plist>
