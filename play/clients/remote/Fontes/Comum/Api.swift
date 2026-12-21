@@ -24,6 +24,9 @@ struct Aparelho: Codable, Identifiable, Equatable {
     /// Infravermelho (Broadlink): as teclas já ensinadas com o controle original e a que está sendo ensinada
     var aprendidas: [String]?
     var aprendendo: String?
+    /// 2.0.45: modelo do controle infravermelho ("receptor" ou "tv-lg") e o tipo de emissor ("broadlink" ou "tuya")
+    var layout: String?
+    var emissor: String?
     var infravermelho: Bool { metodo == "ir" }
     /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
     var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
@@ -220,11 +223,21 @@ final class Api {
     func aprender(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/aprender", ["tecla": tecla], espera: 40) }
     func cancelarAprender(_ id: String) async throws { let _: Aparelho = try await chamar("DELETE", "/api/controle/\(id)/aprender") }
     struct Emissor: Decodable, Identifiable, Hashable { let ip: String; let mac: String; let tipo: Int?; let travado: Bool?; let usadoPor: String?; var id: String { mac } }
-    struct Emissores: Decodable { let broadlinks: [Emissor] }
-    func procurarIr(ip: String? = nil) async throws -> [Emissor] {
-        let r: Emissores = try await chamar("POST", "/api/controle/ir/procurar", ip.map { ["ip": $0] } ?? [:], espera: 30); return r.broadlinks
+    /// 2.0.45: emissores Tuya (Geonav, Smart Life) da conta Tuya guardada no servidor
+    struct EmissorTuya: Decodable, Identifiable, Hashable { let id: String; let nome: String; let produto: String?; let categoria: String?; let online: Bool?; let ir: Bool?; let usadoPor: String? }
+    struct ListaTuya: Decodable { let configurada: Bool; let aparelhos: [EmissorTuya]; let erro: String? }
+    struct Emissores: Decodable { let broadlinks: [Emissor]; let tuya: ListaTuya? }
+    func procurarIr(ip: String? = nil) async throws -> [Emissor] { try await procurarEmissores(ip: ip).broadlinks }
+    func procurarEmissores(ip: String? = nil) async throws -> Emissores {
+        try await chamar("POST", "/api/controle/ir/procurar", ip.map { ["ip": $0] } ?? [:], espera: 60)
     }
-    func adicionar(_ corpo: [String: Any]) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo) }
+    struct ContaTuya: Decodable { let configurada: Bool; let regiao: String?; let clientId: String?; let regioes: [String: String]? }
+    func contaTuya() async throws -> ContaTuya { try await chamar("GET", "/api/controle/tuya") }
+    func guardarContaTuya(id: String, segredo: String, regiao: String) async throws -> ContaTuya {
+        try await chamar("PUT", "/api/controle/tuya", ["clientId": id, "clientSecret": segredo, "regiao": regiao], espera: 30)
+    }
+    func mudarLayout(_ id: String, _ layout: String) async throws -> Aparelho { try await chamar("PATCH", "/api/controle/\(id)", ["layout": layout]) }
+    func adicionar(_ corpo: [String: Any], espera: TimeInterval = 15) async throws -> Aparelho { try await chamar("POST", "/api/controle", corpo, espera: espera) }
     func renomear(_ id: String, _ nome: String) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["nome": nome]) }
     /// Controle padrão de uma fonte (placa); vazio tira o padrão.
     func padrao(fonte: String, nome: String, aparelho: String?) async throws { let _: Ok = try await chamar("PUT", "/api/controle/padrao", ["fonte": fonte, "nome": nome, "aparelho": aparelho ?? ""]) }

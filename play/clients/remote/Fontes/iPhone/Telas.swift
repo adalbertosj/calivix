@@ -421,18 +421,7 @@ struct ControleView: View {
                     .background(Cor.acento.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.acento.opacity(0.4)))
                 }
-                dpadIr.frame(maxWidth: 230)
-                HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
-                HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
-                HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
-                ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
-                    HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
-                }
-                HStack(spacing: 8) { teclaIr("LAST", "arrow.counterclockwise"); teclaIr("NUM_0", "", texto: "0"); teclaIr("EXIT", "", texto: "Sair") }
-                HStack(spacing: 8) {
-                    teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
-                }
-                HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+                if a.layout == "tv-lg" { teclasLg } else { teclasReceptor }
                 extras(a)
                 if UIDevice.current.userInterfaceIdiom == .pad || m.tecladoFisico {
                     // discreto: só interessa a quem tem teclado ligado no iPad
@@ -443,6 +432,38 @@ struct ControleView: View {
             .padding(.horizontal, 16).padding(.bottom, 16)
         }
         .sheet(isPresented: $verAtalhos) { AtalhosIrView().presentationDetents([.medium, .large]) }
+    }
+    // os botões do receptor de TV a cabo (o modelo de sempre)
+    @ViewBuilder private var teclasReceptor: some View {
+        dpadIr.frame(maxWidth: 230)
+        HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
+        HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
+        HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
+        ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
+            HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
+        }
+        HStack(spacing: 8) { teclaIr("LAST", "arrow.counterclockwise"); teclaIr("NUM_0", "", texto: "0"); teclaIr("EXIT", "", texto: "Sair") }
+        HStack(spacing: 8) {
+            teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
+        }
+        HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+    }
+    // 2.0.45: o controle da TV LG (OLED CX e as da mesma linha), na ordem do controle original
+    @ViewBuilder private var teclasLg: some View {
+        HStack(spacing: 8) { teclaIr("INPUT", "", texto: "Entradas"); teclaIr("SETTINGS", "gearshape") }
+        ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
+            HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
+        }
+        HStack(spacing: 8) { teclaIr("LIST", "", texto: "Lista"); teclaIr("NUM_0", "", texto: "0"); teclaIr("GUIDE", "", texto: "Guia") }
+        HStack(spacing: 8) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("HOME", "house"); teclaIr("CH_UP", "", texto: "CH+") }
+        HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("CH_DOWN", "", texto: "CH−") }
+        dpadIr.frame(maxWidth: 230)
+        HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("EXIT", "", texto: "Sair") }
+        HStack(spacing: 8) {
+            teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
+        }
+        HStack(spacing: 8) { teclaIr("NETFLIX", "", texto: "NETFLIX"); teclaIr("PRIME", "", texto: "prime video") }
+        HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY", "play"); teclaIr("PAUSE", "pause"); teclaIr("STOP", "stop"); teclaIr("FORWARD", "forward") }
     }
     // ---------- 2.0.42: botões extras do controle (teclas a mais, atalhos de vários comandos, figuras) ----------
     @ViewBuilder private func extras(_ a: Aparelho) -> some View {
@@ -461,7 +482,9 @@ struct ControleView: View {
         var r = ["UP": "Cima", "DOWN": "Baixo", "LEFT": "Esquerda", "RIGHT": "Direita", "OK": "OK", "POWER": "Liga/desliga", "BACK": "Voltar",
                  "MENU": "Menu", "GUIDE": "Guia", "VOL_DOWN": "Volume −", "VOL_UP": "Volume +", "MUTE": "Mudo", "CH_DOWN": "Canal −", "CH_UP": "Canal +",
                  "INFO": "Info", "LAST": "Canal anterior", "EXIT": "Sair", "RED": "Vermelho", "GREEN": "Verde", "YELLOW": "Amarelo", "BLUE": "Azul",
-                 "REWIND": "Voltar o vídeo", "PLAY_PAUSE": "Play/pausa", "FORWARD": "Avançar o vídeo"]
+                 "REWIND": "Voltar o vídeo", "PLAY_PAUSE": "Play/pausa", "FORWARD": "Avançar o vídeo",
+                 "HOME": "Início", "SETTINGS": "Configurações", "INPUT": "Entradas", "LIST": "Lista de canais", "NETFLIX": "Netflix", "PRIME": "Prime Video",
+                 "PLAY": "Play", "PAUSE": "Pausa", "STOP": "Parar"]
         for n in 0...9 { r["NUM_\(n)"] = "\(n)" }
         return r
     }()
@@ -529,6 +552,13 @@ struct AparelhosView: View {
     @State private var novoNome = ""
     @State private var novoIp = ""
     @State private var achados: [Api.Emissor]?
+    @State private var tuyas: Api.ListaTuya?
+    @State private var irLayout = "receptor"
+    @State private var conta: Api.ContaTuya?
+    @State private var contaId = ""
+    @State private var contaSegredo = ""
+    @State private var contaRegiao = "us"
+    /// o emissor escolhido: o MAC de um Broadlink ou "tuya:<id>"
     @State private var emissor: String?
     @State private var irNome = ""
     @State private var irIp = ""
@@ -558,7 +588,7 @@ struct AparelhosView: View {
                 }
                 Section {
                     ForEach(m.aparelhos) { a in
-                        linha(a, detalhe: [a.local, a.modelo ?? (a.infravermelho ? "Infravermelho" : nil), a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                        linha(a, detalhe: [a.local, a.modelo ?? (a.infravermelho ? (a.emissor == "tuya" ? "Infravermelho (emissor Tuya)" : "Infravermelho (Broadlink)") : nil), a.endereco].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
                             .swipeActions(edge: .leading) { Button("Renomear") { renomear(a) }.tint(Cor.acento) }
                             .swipeActions {
                                 if a.tvId == nil { Button("Tirar", role: .destructive) { tirar(a) } }
@@ -566,6 +596,13 @@ struct AparelhosView: View {
                             }
                             .contextMenu {
                                 Button("Renomear", systemImage: "pencil") { renomear(a) }
+                                if a.infravermelho {
+                                    Menu("Modelo do controle") {
+                                        ForEach(Self.modelosIr, id: \.0) { v, n in
+                                            Button { mudarLayout(a, v) } label: { if (a.layout ?? "receptor") == v { Label(n, systemImage: "checkmark") } else { Text(n) } }
+                                        }
+                                    }
+                                }
                                 if a.tvId == nil { Button("Tirar do controle", systemImage: "trash", role: .destructive) { tirar(a) } }
                                 else { Button("Esquecer", systemImage: "eye.slash", role: .destructive) { m.esquecer(a, true) } }
                             }
@@ -610,10 +647,11 @@ struct AparelhosView: View {
                         Button("Adicionar") { adicionar(["nome": novoNome, "ip": novoIp]) }.disabled(ocupado || novoNome.isEmpty || novoIp.isEmpty)
                     }
                     DisclosureGroup("Adicionar aparelho por infravermelho") {
-                        Text("Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (hoje funcionam os da linha Broadlink, como RM Mini 3 e RM4). Depois de adicionar, ensine as teclas com o controle original.").font(.footnote).foregroundStyle(Cor.fraco)
-                        Button(procurando ? "Procurando…" : "Procurar emissor na rede") { procurar(nil) }.disabled(procurando)
+                        Text("Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.").font(.footnote).foregroundStyle(Cor.fraco)
+                        Button(procurando ? "Procurando…" : "Procurar emissor") { procurar(nil) }.disabled(procurando)
                         if let l = achados {
-                            if l.isEmpty {
+                            let ts = tuyas?.aparelhos ?? []
+                            if l.isEmpty && ts.isEmpty {
                                 Text("Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:").font(.footnote).foregroundStyle(Cor.fraco)
                             }
                             ForEach(l) { x in
@@ -628,9 +666,26 @@ struct AparelhosView: View {
                                     }
                                 }
                             }
-                            if !l.isEmpty {
-                                TextField("Nome do aparelho (ex.: Receptor da Claro)", text: $irNome)
-                                Button("Adicionar") { adicionarIr(l) }.disabled(ocupado || emissor == nil)
+                            ForEach(ts) { x in
+                                Button { emissor = "tuya:" + x.id } label: {
+                                    HStack {
+                                        Image(systemName: emissor == "tuya:" + x.id ? "largecircle.fill.circle" : "circle").foregroundStyle(Cor.acento)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(x.nome).foregroundStyle(.white)
+                                            Text("Tuya · \(x.produto ?? x.categoria ?? "")" + (x.ir == true ? "" : " (não parece um emissor infravermelho)") + (x.online == false ? " · fora do ar" : "") + (x.usadoPor.map { " · já usado por \($0)" } ?? "")).font(.caption).foregroundStyle(Cor.fraco)
+                                        }
+                                    }
+                                }
+                            }
+                            if let t = tuyas {
+                                if !t.configurada { Text("Emissores Tuya (Geonav, Smart Life): coloque a conta Tuya logo abaixo para eles aparecerem aqui.").font(.footnote).foregroundStyle(Cor.fraco) }
+                                else if let e = t.erro { Text("Conta Tuya: \(e)").font(.footnote).foregroundStyle(Cor.vermelho) }
+                                else if ts.isEmpty { Text("A conta Tuya não tem aparelhos. O emissor precisa estar no app Smart Life, na conta ligada ao projeto da Tuya.").font(.footnote).foregroundStyle(Cor.fraco) }
+                            }
+                            if !l.isEmpty || !ts.isEmpty {
+                                TextField("Nome do aparelho (ex.: TV LG do estúdio)", text: $irNome)
+                                Picker("Modelo do controle", selection: $irLayout) { ForEach(Self.modelosIr, id: \.0) { v, n in Text(n).tag(v) } }
+                                Button(ocupado && emissor?.hasPrefix("tuya:") == true ? "Procurando o emissor na rede…" : "Adicionar") { adicionarIr(l) }.disabled(ocupado || emissor == nil)
                             }
                             HStack {
                                 TextField("IP do emissor (ex.: 192.168.0.103)", text: $irIp).keyboardType(.numbersAndPunctuation).autocorrectionDisabled()
@@ -638,6 +693,17 @@ struct AparelhosView: View {
                             }
                         }
                     }
+                    DisclosureGroup("Conta Tuya (emissores Tuya / Smart Life)") {
+                        Text(conta?.configurada == true ? "Conta guardada (Access ID \(conta?.clientId ?? "")). Para trocar, preencha de novo."
+                             : "No site iot.tuya.com, abra o projeto (Cloud › Development), ligue a conta do app Smart Life a ele (Devices › Link App Account) e copie o Access ID e o Access Secret. O Calivix usa a nuvem da Tuya só para achar o emissor e pegar a chave dele; as teclas vão direto pela rede de casa.").font(.footnote).foregroundStyle(Cor.fraco)
+                        TextField("Access ID / Client ID", text: $contaId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Access Secret / Client Secret", text: $contaSegredo)
+                        Picker("Centro de dados", selection: $contaRegiao) {
+                            ForEach((conta?.regioes ?? ["us": "América Ocidental (Brasil e EUA)"]).sorted(by: { $0.key < $1.key }), id: \.key) { k, n in Text(n).tag(k) }
+                        }
+                        Button("Guardar") { guardarConta() }.disabled(ocupado || contaId.isEmpty || contaSegredo.isEmpty)
+                    }
+                    .task { if conta == nil { conta = try? await Api.shared.contaTuya(); contaRegiao = conta?.regiao ?? "us" } }
                 }
                 if m.escolhido != nil {
                     Section { Button("Seguir o que está no ar") { m.usar(nil); fechar() } }
@@ -682,22 +748,45 @@ struct AparelhosView: View {
     private func procurar(_ ip: String?) {
         procurando = true
         Task {
-            do { let l = try await Api.shared.procurarIr(ip: ip); achados = l; if emissor == nil || !l.contains(where: { $0.mac == emissor }) { emissor = l.first?.mac } }
+            do {
+                let r = try await Api.shared.procurarEmissores(ip: ip)
+                let l = r.broadlinks, ts = r.tuya?.aparelhos ?? []
+                achados = l; tuyas = r.tuya
+                let ids = l.map(\.mac) + ts.map { "tuya:" + $0.id }
+                if emissor == nil || !ids.contains(emissor!) { emissor = ts.first(where: { $0.ir == true }).map { "tuya:" + $0.id } ?? ids.first }
+            }
             catch { erro = error.localizedDescription }
             procurando = false
         }
     }
+    static let modelosIr = [("receptor", "Receptor de TV a cabo"), ("tv-lg", "TV LG (OLED, NanoCell, UHD)")]
+    private func mudarLayout(_ a: Aparelho, _ layout: String) {
+        Task { do { _ = try await Api.shared.mudarLayout(a.id, layout); await m.atualizar() } catch { erro = error.localizedDescription } }
+    }
+    private func guardarConta() {
+        ocupado = true
+        Task {
+            do { conta = try await Api.shared.guardarContaTuya(id: contaId.trimmingCharacters(in: .whitespaces), segredo: contaSegredo.trimmingCharacters(in: .whitespaces), regiao: contaRegiao); contaSegredo = ""; procurar(nil) }
+            catch { erro = error.localizedDescription }
+            ocupado = false
+        }
+    }
     private func adicionarIr(_ l: [Api.Emissor]) {
+        if let e = emissor, e.hasPrefix("tuya:") {
+            var c: [String: Any] = ["metodo": "ir", "emissor": "tuya", "tuyaId": String(e.dropFirst(5)), "nome": irNome, "layout": irLayout]
+            if !irIp.isEmpty { c["ip"] = irIp.trimmingCharacters(in: .whitespaces) }
+            return adicionar(c, espera: true)
+        }
         guard let x = l.first(where: { $0.mac == emissor }) else { return }
-        var c: [String: Any] = ["metodo": "ir", "nome": irNome, "ip": x.ip, "mac": x.mac]
+        var c: [String: Any] = ["metodo": "ir", "nome": irNome, "ip": x.ip, "mac": x.mac, "layout": irLayout]
         if let t = x.tipo { c["tipo"] = t }
         adicionar(c)
     }
-    private func adicionar(_ corpo: [String: Any]) {
+    private func adicionar(_ corpo: [String: Any], espera: Bool = false) {
         ocupado = true
         Task {
             do {
-                let a = try await Api.shared.adicionar(corpo)
+                let a = try await Api.shared.adicionar(corpo, espera: espera ? 90 : 15)
                 novoNome = ""; novoIp = ""; irNome = ""; achados = nil
                 await m.atualizar(); m.usar(m.aparelhos.first { $0.id == a.id } ?? a); fechar()
             } catch { erro = error.localizedDescription }

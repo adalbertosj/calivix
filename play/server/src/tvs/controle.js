@@ -4,7 +4,9 @@
 //   - método "v2" (Android TV Remote, o do app Google TV: pareamento por código e resposta na hora) ou
 //     "adb" (input keyevent pela depuração, para aparelhos sem o serviço de controle; mais lento) ou
 //     "ir" (infravermelho por um Broadlink na rede de casa: receptor de TV a cabo e outros aparelhos sem rede;
-//     cada tecla é ensinada uma vez com o controle original e o Broadlink repete o sinal).
+//     cada tecla é ensinada uma vez com o controle original e o Broadlink repete o sinal). 2.0.45: o emissor
+//     também pode ser um Tuya (Geonav, Smart Life), pela rede de casa (ver tuya.js); e o controle de um aparelho
+//     infravermelho tem um modelo de botões ("layout"): receptor de TV a cabo ou TV LG.
 // As conexões ficam abertas enquanto alguém usa o controle e fecham sozinhas depois de 10 min parado.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -14,6 +16,7 @@ import { credenciais } from './adb-tls.js';
 import { Pareamento, ConexaoRemoto, novaChaveRemoto, TECLAS } from './remoto-v2.js';
 import { sondarPorta } from './transporte-node.js';
 import { procurar, Broadlink } from './broadlink.js';
+import { NuvemTuya, EmissorTuya, localizar as localizarTuya, REGIOES as REGIOES_TUYA } from './tuya.js';
 
 const OCIOSO = 10 * 60000;
 
@@ -67,6 +70,8 @@ function teclasDe(ch) {
 const NOME_V = /^[\w .\-()À-ÿ]{1,60}$/;
 // Infravermelho: além das teclas do Android, as comuns nos controles de receptor (sair, cores, canal anterior…)
 const TECLA_IR = /^[A-Z][A-Z0-9_]{0,19}$/;
+// Modelos de controle dos aparelhos infravermelho (os apps desenham os botões de cada um)
+const LAYOUTS = ['receptor', 'tv-lg'];
 const PACOTE_RE = /^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/;
 
 // Atalhos de apps (o painel mostra só os instalados, quando o Calivix conhece o inventário do aparelho).
@@ -101,7 +106,9 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     return {
       id, nome: f?.nome || tv?.nome || 'Aparelho', local: tv?.local || f?.local || '',
       hosts: [...new Set([tv?.tailnetIp, tv?.ip, f?.tailnetIp, f?.ip].filter(Boolean))],
-      tvId: tv ? id : null, tipo: ir ? 'ir' : (tv?.tipo || 'tv'), ir: ir ? { mac: f.mac, tipo: f.tipoBroadlink } : null,
+      tvId: tv ? id : null, tipo: ir ? 'ir' : (tv?.tipo || 'tv'),
+      ir: ir ? { mac: f.mac || null, tipo: f.tipoBroadlink || null, emissor: f.emissor || 'broadlink', tuyaId: f.tuyaId || null } : null,
+      emissor: ir ? f.emissor || 'broadlink' : undefined, layout: ir ? f.layout || 'receptor' : undefined,
       metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
       apps: ir ? [] : appsDe(tv), visto: tv?.visto || f?.visto || null, oculto: !!f?.oculto,
@@ -398,18 +405,82 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   async function procurarIr(b = {}) {
     const ips = /^[\d.]{7,15}$/.test(String(b.ip || '')) ? [String(b.ip)] : [];
     const l = await procurar({ redes: redes(), ips });
-    const usados = new Map(Object.entries(fichas).filter(([, f]) => f.metodo === 'ir').map(([id, f]) => [f.mac, f.nome]));
-    return { broadlinks: l.map((x) => ({ ...x, usadoPor: usados.get(x.mac) || null })) };
+    const usados = new Map(Object.entries(fichas).filter(([, f]) => f.metodo === 'ir').map(([id, f]) => [f.emissor === 'tuya' ? 'tuya:' + f.tuyaId : f.mac, f.nome]));
+    const tuya = await listaTuya(usados);
+    return { broadlinks: l.map((x) => ({ ...x, usadoPor: usados.get(x.mac) || null })), tuya };
   }
+  // ---------- emissores Tuya (conta da nuvem Tuya, só para achar o emissor e pegar a chave local) ----------
+  const contaTuya = () => db.controle.tuya?.clientId && db.controle.tuya?.clientSecret ? db.controle.tuya : null;
+  let nuvem = null;
+  function nuvemTuya() {
+    const c = contaTuya();
+    if (!c) throw erro(409, 'Coloque antes a conta Tuya (Access ID e Access Secret do projeto) em Aparelhos › Emissor Tuya');
+    if (!nuvem || nuvem.clientId !== c.clientId || nuvem.clientSecret !== c.clientSecret || nuvem.regiao !== c.regiao) nuvem = new NuvemTuya(c);
+    return nuvem;
+  }
+  async function listaTuya(usados = new Map()) {
+    const c = contaTuya();
+    if (!c) return { configurada: false, aparelhos: [] };
+    try {
+      const l = await nuvemTuya().aparelhos();
+      // primeiro os emissores infravermelho; os outros aparelhos da conta vêm depois (caso a categoria seja outra)
+      const ord = l.sort((a, b) => (b.ir - a.ir) || a.nome.localeCompare(b.nome, 'pt'));
+      return { configurada: true, regiao: c.regiao, aparelhos: ord.map((x) => ({ ...x, usadoPor: usados.get('tuya:' + x.id) || null })) };
+    } catch (e) { return { configurada: true, regiao: c.regiao, aparelhos: [], erro: e.message }; }
+  }
+  function situacaoTuya() {
+    const c = contaTuya();
+    return { configurada: !!c, regiao: c?.regiao || 'us', clientId: c ? c.clientId.slice(0, 4) + '…' : '', regioes: Object.fromEntries(Object.entries(REGIOES_TUYA).map(([k, v]) => [k, v.nome])) };
+  }
+  // O Access Secret nunca volta para os apps; vazio = apaga a conta
+  async function guardarTuya(b) {
+    const clientId = String(b.clientId || '').trim(), clientSecret = String(b.clientSecret || '').trim(), regiao = String(b.regiao || 'us');
+    if (!clientId && !clientSecret) { delete db.controle.tuya; nuvem = null; banco.gravar(); return situacaoTuya(); }
+    if (!REGIOES_TUYA[regiao]) throw erro(400, 'Centro de dados da Tuya inválido');
+    if (!/^[a-z0-9]{10,64}$/i.test(clientId) || !/^[a-z0-9]{16,64}$/i.test(clientSecret)) throw erro(400, 'Access ID ou Access Secret em formato inválido (copie os dois da página do projeto em iot.tuya.com)');
+    const n = new NuvemTuya({ regiao, clientId, clientSecret });
+    try { await n.garanteToken(); } catch (e) { throw erro(400, e.message); }
+    db.controle.tuya = { regiao, clientId, clientSecret, em: new Date().toISOString() };
+    nuvem = n; banco.gravar();
+    return situacaoTuya();
+  }
+  async function cadastrarTuya(b, nome) {
+    const tuyaId = String(b.tuyaId || '').trim();
+    if (!/^[\w-]{6,40}$/.test(tuyaId)) throw erro(400, 'Emissor Tuya inválido');
+    let d;
+    try { d = await nuvemTuya().detalhe(tuyaId); } catch (e) { throw erro(502, `Conta Tuya: ${e.message}`); }
+    if (!d.chave) throw erro(502, 'A Tuya não informou a chave local deste emissor');
+    const ipDado = /^[\d.]{7,15}$/.test(String(b.ip || '')) ? String(b.ip) : null;
+    const ip = await localizarTuya({ id: tuyaId, chave: d.chave, redes: redes(), ips: ipDado ? [ipDado] : [] });
+    if (!ip) throw erro(502, `${d.nome || 'O emissor'} não respondeu na rede de casa. Ele está ligado e no mesmo Wi-Fi do servidor? Se souber o IP dele (no roteador), informe.`);
+    const id = crypto.randomBytes(8).toString('hex');
+    fichas[id] = { nome, metodo: 'ir', emissor: 'tuya', tuyaId, chaveLocal: d.chave, jeitoTuya: d.jeito || undefined, ip, layout: layoutDe(b.layout),
+      local: String(b.local || '').slice(0, 60), codigos: {}, pareadoEm: new Date().toISOString(), criadoEm: new Date().toISOString() };
+    banco.gravar(); mudou(id);
+    return publico(id);
+  }
+  const layoutDe = (l) => (LAYOUTS.includes(l) ? l : 'receptor');
   function emissor(id) {
     let e = emissores.get(id);
     const f = fichas[id];
-    if (!e || e.ip !== f.ip) { e?.fechar(); e = new Broadlink({ ip: f.ip, mac: f.mac, tipo: f.tipoBroadlink }); emissores.set(id, e); }
+    if (!e || e.ip !== f.ip) {
+      e?.fechar();
+      e = f.emissor === 'tuya' ? new EmissorTuya({ ip: f.ip, id: f.tuyaId, chave: f.chaveLocal, jeito: f.jeitoTuya })
+        : new Broadlink({ ip: f.ip, mac: f.mac, tipo: f.tipoBroadlink });
+      emissores.set(id, e);
+    }
     return e;
   }
   // Não respondeu: o Broadlink pode ter ganhado outro IP do roteador. Procura pelo MAC e guarda o endereço novo.
   async function reencontrar(id) {
     const f = fichas[id];
+    if (f.emissor === 'tuya') {
+      const ip = await localizarTuya({ id: f.tuyaId, chave: f.chaveLocal, redes: redes(), ips: [f.ip] });
+      if (!ip) return false;
+      if (ip !== f.ip) { console.log(`[controle] ${f.nome}: emissor Tuya mudou de ${f.ip} para ${ip}`); f.ip = ip; banco.gravar(); }
+      emissores.get(id)?.fechar(); emissores.delete(id);
+      return true;
+    }
     const achado = (await procurar({ redes: redes(), ips: [f.ip] })).find((x) => x.mac === f.mac);
     if (!achado) return false;
     if (achado.ip !== f.ip) { console.log(`[controle] ${f.nome}: Broadlink mudou de ${f.ip} para ${achado.ip}`); f.ip = achado.ip; banco.gravar(); }
@@ -430,6 +501,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     if (!sinal) throw erro(404, `A tecla ${nome} ainda não foi ensinada: toque em "Ensinar teclas" e aperte essa tecla no controle original`);
     return naFila(id, async () => {
       await comEmissor(id, (e) => e.enviar(sinal));
+      guardarJeito(id);
       fichas[id].visto = new Date().toISOString();
       return { ok: true };
     });
@@ -448,10 +520,16 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       if (cancelado) throw erro(409, 'Cancelado');
       if (!sinal) throw erro(408, 'Nenhuma tecla chegou ao emissor infravermelho. Aponte o controle original para ele, bem perto, e tente de novo.');
       (fichas[id].codigos ||= {})[nome] = sinal;
+      guardarJeito(id);
       fichas[id].visto = new Date().toISOString();
       banco.gravar();
       return publico(id);
     } finally { if (aprendendo.get(id) === vez) aprendendo.delete(id); mudou(id); }
+  }
+  // Tuya: o jeito do emissor (pontos novos ou antigos) fica guardado depois da primeira conversa
+  function guardarJeito(id) {
+    const f = fichas[id], e = emissores.get(id);
+    if (f?.emissor === 'tuya' && e?.jeito && f.jeitoTuya !== e.jeito) { f.jeitoTuya = e.jeito; banco.gravar(); }
   }
   function esquecerTecla(id, nome) {
     const f = exigir(id);
@@ -464,12 +542,13 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   function cadastrarIr(b) {
     const nome = String(b.nome || '').trim();
     if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
+    if (b.emissor === 'tuya') return cadastrarTuya(b, nome);
     const ip = String(b.ip || '').trim(), mac = String(b.mac || '').trim().toLowerCase();
     if (!/^[\d.]{7,15}$/.test(ip)) throw erro(400, 'Endereço do emissor infravermelho inválido');
     if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw erro(400, 'MAC do emissor infravermelho inválido');
     const id = crypto.randomBytes(8).toString('hex');
     // "pareadoEm" já preenchido: para os apps, o aparelho está pronto para usar (não há pareamento)
-    fichas[id] = { nome, metodo: 'ir', ip, mac, tipoBroadlink: Number(b.tipo) || 0x2737, local: String(b.local || '').slice(0, 60),
+    fichas[id] = { nome, metodo: 'ir', ip, mac, tipoBroadlink: Number(b.tipo) || 0x2737, layout: layoutDe(b.layout), local: String(b.local || '').slice(0, 60),
       codigos: {}, pareadoEm: new Date().toISOString(), criadoEm: new Date().toISOString() };
     banco.gravar(); mudou(id);
     return publico(id);
@@ -517,6 +596,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     exigir(id);
     const f = (fichas[id] ||= {});
     if (b.metodo !== undefined) { if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
+    if (b.layout !== undefined) { if (f.metodo !== 'ir' || !LAYOUTS.includes(b.layout)) throw erro(400, 'Modelo de controle inválido'); f.layout = b.layout; }
     if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
     if (b.nome !== undefined) { // apelido no controle; numa TV do Calivix, nome vazio volta ao nome da TV
       const nome = String(b.nome).trim();
@@ -542,6 +622,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
   function rotas(rota, corpo) {
     rota('GET', '/api/controle', () => situacao());
     rota('POST', '/api/controle/ir/procurar', async (req) => procurarIr(await corpo(req)));
+    rota('GET', '/api/controle/tuya', () => situacaoTuya());
+    rota('PUT', '/api/controle/tuya', async (req) => guardarTuya(await corpo(req)));
     rota('POST', '/api/controle', async (req) => cadastrar(await corpo(req)));
     rota('GET', '/api/controle/:id', (req, s, { id }) => publico(exigir(id).id));
     rota('PATCH', '/api/controle/:id', async (req, s, { id }) => alterar(id, await corpo(req)));

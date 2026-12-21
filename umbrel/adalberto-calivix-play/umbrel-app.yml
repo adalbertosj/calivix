@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.44"
+version: "2.0.45"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Meus botões: a figura de um ícone agora se ajusta à mão, como a foto de perfil — arraste para posicionar e aproxime ou afaste até encaixar como quiser (a cor do ícone aparece em volta); “Ajustar…” reabre no mesmo ponto, sem perder qualidade. No Apple Watch, os Meus botões do aparelho aparecem como ícones em Mais, e as figuras aparecem nos super controles.
+  Controle remoto: novo emissor infravermelho Tuya (Geonav e outros do app Smart Life), ao lado do Broadlink — coloque a conta Tuya (Access ID e Access Secret do projeto) em Aparelhos › Adicionar aparelho por infravermelho, escolha o emissor e ensine as teclas; elas vão direto pela rede de casa. E um modelo de controle novo, TV LG (OLED, NanoCell, UHD), com entradas, números, volume, canais, setas, cores, Netflix, Prime Video e mídia, além dos Meus botões. O modelo de cada aparelho infravermelho se troca em Aparelhos.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

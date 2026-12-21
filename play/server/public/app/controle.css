@@ -294,3 +294,9 @@
 .controle .ajArea::before{content:"";position:absolute;inset:10%;border-radius:22.37%;background:var(--c)}
 .controle .ajZoom{display:flex;align-items:center;gap:8px;margin:12px 0 4px}
 .controle .ajZoom input{flex:1}
+/* 2.0.45: controle da TV LG (aparelho infravermelho com o modelo "tv-lg") */
+.controle .ctlLgMeio{margin:10px 0}
+.controle .ctlLgApps{grid-template-columns:repeat(2,1fr);margin:10px 0}
+.controle .ctlLgApps .ctlNetflix{color:#e50914;font-weight:800;letter-spacing:.5px}
+.controle .ctlLgApps .ctlPrime{color:#00a8e1;font-weight:700}
+.controle .ctlLgMidia{grid-template-columns:repeat(5,1fr)}

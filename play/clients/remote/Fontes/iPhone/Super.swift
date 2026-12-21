@@ -724,7 +724,7 @@ struct EditorBotao: View {
 
     private func teclas(_ ap: Aparelho?) -> [String] {
         if ap?.infravermelho == true { // as de sempre e as que o usuário criou e ensinou (2.0.42)
-            var l = SuperTabela.teclasIr
+            var l = SuperTabela.teclasIr(ap?.layout)
             for t in ap?.aprendidas ?? [] where !l.contains(t) { l.append(t) }
             if ap?.id == item.aparelho, let t = item.tecla, !l.contains(t) { l.append(t) }
             return SuperTabela.ordenar(l)

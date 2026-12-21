@@ -26,12 +26,19 @@ const SuperControle = (() => {
     PLAY_PAUSE: 'Tocar/pausar', STOP: 'Parar', NEXT: 'Próximo', PREV: 'Anterior', REWIND: 'Voltar o vídeo', FORWARD: 'Avançar o vídeo',
     GUIDE: 'Guia', INFO: 'Info', INPUT: 'Entrada', SEARCH: 'Buscar', ASSIST: 'Assistente', CAPTIONS: 'Legendas', DEL: 'Apagar', ENTER: 'Enter',
     LAST: 'Canal anterior', EXIT: 'Sair', RED: 'Vermelho', GREEN: 'Verde', YELLOW: 'Amarelo', BLUE: 'Azul',
+    NETFLIX: 'Netflix', PRIME: 'Prime Video', LIST: 'Lista de canais', PLAY: 'Play', PAUSE: 'Pausa',
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
   const TECLAS_IR = ['POWER', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'OK', 'BACK', 'MENU', 'GUIDE', 'VOL_UP', 'VOL_DOWN', 'MUTE', 'CH_UP', 'CH_DOWN', 'INFO', 'LAST', 'EXIT',
     'RED', 'GREEN', 'YELLOW', 'BLUE', 'REWIND', 'PLAY_PAUSE', 'FORWARD', ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => 'NUM_' + n)];
+  // 2.0.45: as teclas do controle da TV LG (modelo "tv-lg" de um aparelho infravermelho)
+  const TECLAS_LG = ['POWER', 'INPUT', 'SETTINGS', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'OK', 'BACK', 'HOME', 'EXIT', 'GUIDE', 'VOL_UP', 'VOL_DOWN', 'MUTE',
+    'CH_UP', 'CH_DOWN', 'LIST', 'NETFLIX', 'PRIME', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'REWIND', 'PLAY', 'PAUSE', 'STOP', 'FORWARD',
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => 'NUM_' + n)];
+  const teclasIr = (layout) => (layout === 'tv-lg' ? TECLAS_LG : TECLAS_IR);
   const SIMBOLO_DA_TECLA = { POWER: '⏻', UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶', OK: 'OK', BACK: '↩︎', HOME: '⌂', MENU: '☰', SETTINGS: '⚙︎',
     VOL_UP: 'VOL+', VOL_DOWN: 'VOL−', MUTE: 'MUDO', CH_UP: 'CH+', CH_DOWN: 'CH−', PLAY_PAUSE: '⏯︎', STOP: '⏹︎', NEXT: '⏭︎', PREV: '⏮︎',
     REWIND: '⏪︎', FORWARD: '⏩︎', GUIDE: '▦', INFO: 'ⓘ', INPUT: '⇄', SEARCH: '⌕', ASSIST: '🎤', CAPTIONS: 'CC', LAST: '↺', EXIT: '✕',
+    NETFLIX: 'N', PRIME: 'prime', LIST: 'LIST', PLAY: '▶︎', PAUSE: '⏸︎',
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
   const COR_DA_TECLA = { RED: '#e5484d', GREEN: '#30a46c', YELLOW: '#f5d90a', BLUE: '#3e63dd', POWER: '#e5484d' };
   // 2.0.43: paleta maior (e “Outra cor…” para qualquer uma)
@@ -47,11 +54,11 @@ const SuperControle = (() => {
   const novoId = () => Math.random().toString(36).slice(2, 10);
   // as teclas na ordem de um controle: ligar primeiro, depois navegação, volume e canais, mídia, números e cores
   const ORDEM = ['POWER', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'OK', 'BACK', 'HOME', 'MENU', 'SETTINGS', 'VOL_UP', 'VOL_DOWN', 'MUTE', 'CH_UP', 'CH_DOWN', 'LAST',
-    'GUIDE', 'INFO', 'EXIT', 'INPUT', 'PLAY_PAUSE', 'STOP', 'REWIND', 'FORWARD', 'PREV', 'NEXT', 'SEARCH', 'ASSIST', 'CAPTIONS',
+    'GUIDE', 'INFO', 'EXIT', 'INPUT', 'LIST', 'NETFLIX', 'PRIME', 'PLAY_PAUSE', 'PLAY', 'PAUSE', 'STOP', 'REWIND', 'FORWARD', 'PREV', 'NEXT', 'SEARCH', 'ASSIST', 'CAPTIONS',
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => 'NUM_' + n), 'RED', 'GREEN', 'YELLOW', 'BLUE', 'DEL', 'ENTER'];
   const ordenar = (l) => [...l].sort((a, b) => (ORDEM.indexOf(a) + 1 || 99) - (ORDEM.indexOf(b) + 1 || 99));
   // infravermelho: as teclas de sempre e as que o usuário criou e ensinou (2.0.42)
-  const teclasDe = (a, todas) => ordenar(a?.ir ? [...new Set([...TECLAS_IR, ...(a.aprendidas || [])])] : (todas || []).filter((t) => NOMES[t]));
+  const teclasDe = (a, todas) => ordenar(a?.ir ? [...new Set([...teclasIr(a.layout), ...(a.aprendidas || [])])] : (todas || []).filter((t) => NOMES[t]));
   // 2.0.42: figura por cima do botão (logo do canal…), guardada no servidor
   // a página do controle da box não tem cookie: a sessão vai no endereço (?t=), senão a figura não aparece lá
   const sessao = () => (typeof TOKEN === 'string' && TOKEN ? TOKEN : '');
@@ -607,5 +614,5 @@ const SuperControle = (() => {
     desenharJanela();
   }
 
-  return { tela, ligar, nomeTecla, urlFigura };
+  return { tela, ligar, nomeTecla, urlFigura, teclasIr };
 })();

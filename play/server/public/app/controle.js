@@ -529,7 +529,7 @@ const Controle = (() => {
         <button class="ctlB ctlEnsinarB ${C.ensinando ? 'on' : ''}" data-ensinar title="Ensinar as teclas do controle original">${C.ensinando ? 'Concluir' : 'Ensinar teclas'}</button>
         ${b('POWER', 'power', 'Liga/desliga', 'ctlPower')}
       </div>${dica}
-      <div class="ctlP1">
+      ${a.layout === 'tv-lg' ? corpoTvLg(b, x, dp) : `<div class="ctlP1">
         <div class="ctlP1Dpad">${dp}</div>
         <div class="ctlGrade">
           ${b('BACK', 'back', 'Voltar')}${b('MENU', 'menu', 'Menu')}${x('GUIDE', 'Guia', 'Guia de programação')}
@@ -541,8 +541,29 @@ const Controle = (() => {
         ${x('LAST', '↺', 'Canal anterior')}${x('NUM_0', '0', 'Número 0')}${x('EXIT', 'Sair', 'Sair')}
       </div>
       <div class="ctlCores">${x('RED', '', 'Vermelho', 'cor vermelho')}${x('GREEN', '', 'Verde', 'cor verde')}${x('YELLOW', '', 'Amarelo', 'cor amarelo')}${x('BLUE', '', 'Azul', 'cor azul')}</div>
-      <div class="ctlGrade">${b('REWIND', 'rew', 'Voltar o vídeo')}${b('PLAY_PAUSE', 'play', 'Play/pausa')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>
+      <div class="ctlGrade">${b('REWIND', 'rew', 'Voltar o vídeo')}${b('PLAY_PAUSE', 'play', 'Play/pausa')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`}
       <button class="ctlAtalhosB" data-atalhos title="Teclas do teclado do computador ou do iPad para este controle">⌨︎ Atalhos do teclado</button>`;
+  }
+  // 2.0.45: o controle da TV LG (OLED CX e as da mesma linha), na ordem do controle original: entradas e números em
+  // cima, volume e canais dos lados do Início, setas com Voltar/Ajustes/Sair/Guia, cores, Netflix/Prime e mídia.
+  function corpoTvLg(b, x, dp) {
+    return `<div class="ctlGrade ctlLgApps">${x('INPUT', 'Entradas', 'Entradas (HDMI)')}${b('SETTINGS', 'settings', 'Configurações')}</div>
+      <div class="ctlGrade">
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => x('NUM_' + n, n, 'Número ' + n)).join('')}
+        ${x('LIST', 'Lista', 'Lista de canais')}${x('NUM_0', '0', 'Número 0')}${x('GUIDE', 'Guia', 'Guia de programação')}
+      </div>
+      <div class="ctlGrade ctlLgMeio">
+        ${b('VOL_UP', 'volUp', 'Volume +')}${b('HOME', 'home', 'Início')}${x('CH_UP', 'CH+', 'Canal +')}
+        ${b('VOL_DOWN', 'volDown', 'Volume −')}${b('MUTE', 'mute', 'Mudo')}${x('CH_DOWN', 'CH−', 'Canal −')}
+      </div>
+      <div class="ctlP1">
+        <div class="ctlP1Dpad">${dp}</div>
+        <div class="ctlGrade">
+          ${b('BACK', 'back', 'Voltar')}${x('EXIT', 'Sair', 'Sair')}
+        </div></div>
+      <div class="ctlCores">${x('RED', '', 'Vermelho', 'cor vermelho')}${x('GREEN', '', 'Verde', 'cor verde')}${x('YELLOW', '', 'Amarelo', 'cor amarelo')}${x('BLUE', '', 'Azul', 'cor azul')}</div>
+      <div class="ctlGrade ctlLgApps">${x('NETFLIX', 'NETFLIX', 'Netflix', 'ctlNetflix')}${x('PRIME', 'prime video', 'Prime Video', 'ctlPrime')}</div>
+      <div class="ctlGrade ctlLgMidia">${b('REWIND', 'rew', 'Voltar o vídeo')}${x('PLAY', '▶︎', 'Play')}${x('PAUSE', '❚❚', 'Pausa')}${x('STOP', '■', 'Parar')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`;
   }
   // Ajuda dos atalhos do teclado físico para o infravermelho (o mesmo mapa de TECLAS_IR_FISICAS; também no Remote do iPad)
   const AJUDA_ATALHOS_IR = [['Setas, Enter', 'Setas, OK'], ['Esc ou Apagar', 'Voltar'], ['0 a 9', 'Números'], ['] e [ (ou Page Up e Page Down)', 'Canal + e −'],
@@ -559,9 +580,12 @@ const Controle = (() => {
     d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); };
     C.el.appendChild(d);
   }
+  // 2.0.45: modelos de controle de um aparelho infravermelho (os botões que aparecem)
+  const MODELOS_IR = [['receptor', 'Receptor de TV a cabo'], ['tv-lg', 'TV LG (OLED, NanoCell, UHD)']];
   const ROTULOS_IR = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', POWER: 'Liga/desliga', BACK: 'Voltar', MENU: 'Menu',
     GUIDE: 'Guia', VOL_DOWN: 'Volume −', VOL_UP: 'Volume +', MUTE: 'Mudo', CH_DOWN: 'Canal −', CH_UP: 'Canal +', INFO: 'Info', LAST: 'Canal anterior',
-    EXIT: 'Sair', RED: 'Vermelho', GREEN: 'Verde', YELLOW: 'Amarelo', BLUE: 'Azul', REWIND: 'Voltar o vídeo', PLAY_PAUSE: 'Play/pausa', FORWARD: 'Avançar o vídeo',
+    EXIT: 'Sair', HOME: 'Início', SETTINGS: 'Configurações', INPUT: 'Entradas', LIST: 'Lista de canais', NETFLIX: 'Netflix', PRIME: 'Prime Video',
+    PLAY: 'Play', PAUSE: 'Pausa', STOP: 'Parar', RED: 'Vermelho', GREEN: 'Verde', YELLOW: 'Amarelo', BLUE: 'Azul', REWIND: 'Voltar o vídeo', PLAY_PAUSE: 'Play/pausa', FORWARD: 'Avançar o vídeo',
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
   async function ensinar(t) {
     const a = atual(); if (!a) return;
@@ -848,7 +872,7 @@ const Controle = (() => {
         const usar = pronto(a);
         return `<div class="ctlItem ${a.id === C.atual ? 'on' : ''}">
           <div class="ctlItemT"><b>${h(a.nome)}</b>${daPlaca?.aparelho === a.id ? ' <span class="ctlEtiqueta">nesta placa</span>' : ''}
-            <div class="fraco">${h([a.local, a.modelo || (a.ir ? 'Infravermelho' : '')].filter(Boolean).join(' · '))}</div>
+            <div class="fraco">${h([a.local, a.modelo || (a.ir ? `Infravermelho (${a.emissor === 'tuya' ? 'emissor Tuya' : 'Broadlink'})` : '')].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h([enderecoDe(a), a.visto ? 'visto ' + quando(a.visto) : ''].filter(Boolean).join(' · '))}</div>
             <div class="fraco">${h(situacao(a))}</div></div>
           <div class="linha">
@@ -856,6 +880,7 @@ const Controle = (() => {
             ${a.metodo === 'v2' ? `<button class="b" data-parear="${a.id}">${a.pareadoEm ? 'Parear de novo' : 'Parear'}</button>` : ''}
             ${daPlaca && daPlaca.aparelho !== a.id ? `<button class="b" data-placa="${a.id}" title="O aparelho ligado no HDMI da placa ${h(daPlaca.nome)}">Ligado nesta placa</button>` : ''}
             ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV. ADB: pela depuração, para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : ''}
+            ${a.ir ? `<select data-layout="${a.id}" title="Modelo do controle (os botões que aparecem)">${MODELOS_IR.map(([v, n]) => `<option value="${v}" ${(a.layout || 'receptor') === v ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>` : ''}
             <button class="b" data-renomear="${a.id}">Renomear</button>
             ${a.tvId ? `<button class="b x" data-esquecer="${a.id}" title="Some desta lista (a TV continua no Calivix). Dá para mostrar de novo embaixo.">Esquecer</button>` : `<button class="b x" data-tirar="${a.id}">Tirar</button>`}
           </div>
@@ -885,9 +910,10 @@ const Controle = (() => {
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
       <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho</summary>
-        <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (hoje funcionam os da linha Broadlink, como RM Mini 3 e RM4). Depois de adicionar, ensine as teclas com o controle original.</p>
-        <button class="b" id="irProcurar">Procurar emissor na rede</button>
-        <div id="irAchados"></div></details>
+        <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.</p>
+        <button class="b" id="irProcurar">Procurar emissor</button>
+        <div id="irAchados"></div>
+        <details class="ctlNovo" id="tuyaConta"><summary>Conta Tuya (para os emissores Tuya / Smart Life)</summary><div id="tuyaCx"><p class="fraco">Carregando…</p></div></details></details>
       `;
   }
   function ligarAparelhos() {
@@ -967,26 +993,63 @@ const Controle = (() => {
     const achados = el.querySelector('#irAchados');
     const procurarIr = async (ip) => {
       achados.innerHTML = '<p class="fraco">Procurando…</p>';
-      let l;
-      try { l = (await api('/api/controle/ir/procurar', 'POST', ip ? { ip } : {})).broadlinks; }
+      let l, tuya;
+      try { const r = await api('/api/controle/ir/procurar', 'POST', ip ? { ip } : {}); l = r.broadlinks; tuya = r.tuya || { configurada: false, aparelhos: [] }; }
       catch (e) { achados.innerHTML = `<p class="erro">${h(e.message)}</p>`; return; }
-      achados.innerHTML = (l.length ? l.map((x, i) => `<label class="ctlEscolha"><input type="radio" name="irB" value="${i}" ${i ? '' : 'checked'}>
-          <span>Emissor ${h(x.ip)} <span class="fraco">Broadlink · ${h(x.mac)}${x.usadoPor ? ' · já usado por ' + h(x.usadoPor) : ''}</span>
-          ${x.travado ? '<br><span class="erro">Bloqueado: desligue "Bloquear dispositivo" no app BroadLink</span>' : ''}</span></label>`).join('')
-          + `<label class="campo"><span>Nome do aparelho</span><input id="irNome" placeholder="Receptor da Claro"></label><div class="erro" id="irErro"></div><button class="b p" id="irOk">Adicionar</button>`
-        : '<p class="fraco">Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP dele, procure direto:</p>')
+      const opcoes = [...l.map((x) => ({ tipo: 'broadlink', x })), ...tuya.aparelhos.map((x) => ({ tipo: 'tuya', x }))];
+      const linha = (o, i) => o.tipo === 'broadlink'
+        ? `<label class="ctlEscolha"><input type="radio" name="irB" value="${i}" ${i ? '' : 'checked'}>
+          <span>Emissor ${h(o.x.ip)} <span class="fraco">Broadlink · ${h(o.x.mac)}${o.x.usadoPor ? ' · já usado por ' + h(o.x.usadoPor) : ''}</span>
+          ${o.x.travado ? '<br><span class="erro">Bloqueado: desligue "Bloquear dispositivo" no app BroadLink</span>' : ''}</span></label>`
+        : `<label class="ctlEscolha"><input type="radio" name="irB" value="${i}" ${i ? '' : 'checked'}>
+          <span>${h(o.x.nome)} <span class="fraco">Tuya · ${h(o.x.produto || o.x.categoria)}${o.x.ir ? '' : ' (não parece um emissor infravermelho)'}${o.x.online ? '' : ' · fora do ar'}${o.x.usadoPor ? ' · já usado por ' + h(o.x.usadoPor) : ''}</span></span></label>`;
+      const avisoTuya = !tuya.configurada ? '<p class="fraco">Emissores Tuya (Geonav, Smart Life): coloque a conta Tuya logo abaixo para eles aparecerem aqui.</p>'
+        : tuya.erro ? `<p class="erro">Conta Tuya: ${h(tuya.erro)}</p>`
+        : !tuya.aparelhos.length ? '<p class="fraco">A conta Tuya não tem aparelhos. O emissor precisa estar no app Smart Life, na conta ligada ao projeto da Tuya.</p>' : '';
+      achados.innerHTML = (opcoes.length ? opcoes.map(linha).join('')
+          + `<label class="campo"><span>Nome do aparelho</span><input id="irNome" placeholder="TV LG do estúdio"></label>
+             <label class="campo"><span>Modelo do controle</span><select id="irLayout">${MODELOS_IR.map(([v, n]) => `<option value="${v}">${h(n)}</option>`).join('')}</select></label>
+             <div class="erro" id="irErro"></div><button class="b p" id="irOk">Adicionar</button>`
+        : '<p class="fraco">Nenhum emissor infravermelho respondeu. Confira se ele está na tomada e no Wi-Fi de casa (2,4 GHz). Se souber o IP de um Broadlink, procure direto:</p>')
+        + avisoTuya
         + `<div class="linha"><input id="irIp" placeholder="IP do emissor (ex.: 192.168.0.103)" style="flex:1"><button class="b" id="irNoIp">Procurar neste IP</button></div>`;
       achados.querySelector('#irNoIp').onclick = () => procurarIr(achados.querySelector('#irIp').value.trim());
       const ok = achados.querySelector('#irOk');
       if (ok) ok.onclick = async () => {
-        const x = l[Number(achados.querySelector('input[name=irB]:checked')?.value || 0)];
-        ok.disabled = true;
+        const o = opcoes[Number(achados.querySelector('input[name=irB]:checked')?.value || 0)];
+        const comum = { metodo: 'ir', nome: achados.querySelector('#irNome').value, layout: achados.querySelector('#irLayout').value };
+        ok.disabled = true; if (o.tipo === 'tuya') ok.textContent = 'Procurando o emissor na rede de casa…';
         try {
-          const a = await api('/api/controle', 'POST', { metodo: 'ir', nome: achados.querySelector('#irNome').value, ip: x.ip, mac: x.mac, tipo: x.tipo });
+          const a = await api('/api/controle', 'POST', o.tipo === 'tuya' ? { ...comum, emissor: 'tuya', tuyaId: o.x.id, ip: achados.querySelector('#irIp').value.trim() }
+            : { ...comum, ip: o.x.ip, mac: o.x.mac, tipo: o.x.tipo });
           C.atual = a.id; C.manual = true; C.ensinando = true; pref.set('controle.aparelho', a.id); C.aba = 'controle'; await recarregar();
-        } catch (e) { achados.querySelector('#irErro').textContent = e.message; ok.disabled = false; }
+        } catch (e) { achados.querySelector('#irErro').textContent = e.message; ok.disabled = false; ok.textContent = 'Adicionar'; }
       };
     };
+    // conta Tuya: o Access ID e o Access Secret do projeto (iot.tuya.com); o segredo nunca volta do servidor
+    const tuyaCx = el.querySelector('#tuyaCx');
+    const desenharTuya = (t) => {
+      tuyaCx.innerHTML = `<p class="fraco">${t.configurada ? `Conta guardada (Access ID ${h(t.clientId)}). Para trocar, preencha de novo.` : 'No site iot.tuya.com, abra o projeto (Cloud › Development), ligue a conta do app Smart Life a ele (Devices › Link App Account) e copie daqui o Access ID e o Access Secret. O Calivix usa a nuvem da Tuya só para achar o emissor e pegar a chave dele; as teclas vão direto pela rede de casa.'}</p>
+        <label class="campo"><span>Access ID / Client ID</span><input id="tuyaId" autocomplete="off" spellcheck="false"></label>
+        <label class="campo"><span>Access Secret / Client Secret</span><input id="tuyaSegredo" type="password" autocomplete="off"></label>
+        <label class="campo"><span>Centro de dados</span><select id="tuyaRegiao">${Object.entries(t.regioes || { us: 'América Ocidental (Brasil e EUA)' }).map(([k, n]) => `<option value="${k}" ${k === t.regiao ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></label>
+        <div class="erro" id="tuyaErro"></div>
+        <div class="linha"><button class="b p" id="tuyaOk">Guardar</button>${t.configurada ? '<button class="b x" id="tuyaTirar">Apagar a conta</button>' : ''}</div>`;
+      const guardar = async (corpo) => {
+        try { desenharTuya(await api('/api/controle/tuya', 'PUT', corpo)); aviso(corpo.clientId ? 'Conta Tuya guardada. Toque em "Procurar emissor".' : 'Conta Tuya apagada.'); }
+        catch (e) { tuyaCx.querySelector('#tuyaErro').textContent = e.message; }
+      };
+      tuyaCx.querySelector('#tuyaOk').onclick = () => guardar({ clientId: tuyaCx.querySelector('#tuyaId').value, clientSecret: tuyaCx.querySelector('#tuyaSegredo').value, regiao: tuyaCx.querySelector('#tuyaRegiao').value });
+      const tirar = tuyaCx.querySelector('#tuyaTirar');
+      if (tirar) tirar.onclick = () => { if (confirm('Apagar a conta Tuya do Calivix? Os emissores Tuya já adicionados continuam funcionando.')) guardar({ clientId: '', clientSecret: '' }); };
+    };
+    el.querySelector('#tuyaConta').addEventListener('toggle', async (ev) => {
+      if (!ev.target.open) return;
+      try { desenharTuya(await api('/api/controle/tuya')); } catch (e) { tuyaCx.innerHTML = `<p class="erro">${h(e.message)}</p>`; }
+    });
+    el.querySelectorAll('[data-layout]').forEach((sel) => sel.onchange = async () => {
+      try { await api('/api/controle/' + sel.dataset.layout, 'PATCH', { layout: sel.value }); await recarregar(); } catch (e) { aviso(e.message); }
+    });
     el.querySelector('#irProcurar').onclick = () => procurarIr();
     el.querySelector('#novoOk').onclick = async () => {
       try { const a = await api('/api/controle', 'POST', { nome: el.querySelector('#novoNome').value, ip: el.querySelector('#novoIp').value }); C.atual = a.id; C.manual = true; await recarregar(); }
