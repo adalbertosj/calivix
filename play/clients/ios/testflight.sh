@@ -47,5 +47,8 @@ cat > "$OPCOES" <<PLIST
 PLIST
 echo "  enviando para o App Store Connect…"
 xcodebuild -exportArchive -archivePath "$ARQ" -exportOptionsPlist "$OPCOES" -exportPath "$SAIDA/envio-$BUILD" \
-    -allowProvisioningUpdates "${AUTH[@]}" 2>&1 | grep -E "error|Upload succeeded|EXPORT (SUCCEEDED|FAILED)|Uploaded" || true
+    -allowProvisioningUpdates "${AUTH[@]}" > "$SAIDA/envio-$BUILD.log" 2>&1 || true
+grep -E "error|Upload succeeded|EXPORT (SUCCEEDED|FAILED)|Uploaded" "$SAIDA/envio-$BUILD.log" || true
+# “Error Downloading App Information”: o app ainda não existe no App Store Connect (Apps › + › Novo app)
+grep -q "EXPORT SUCCEEDED" "$SAIDA/envio-$BUILD.log" || { echo "  ✗ não foi enviado (veja $SAIDA/envio-$BUILD.log)"; exit 1; }
 echo "  ✓ enviado: Calivix $VERSAO ($BUILD). Em uns 10 a 30 minutos aparece no TestFlight."
