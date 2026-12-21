@@ -110,7 +110,7 @@ struct SuperView: View {
         .padding(.horizontal, anexo ? 0 : 16)
         .sheet(item: $editando) { b in
             if b.trackpad { EditorTrackpad(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.medium, .large]) }
-            else { EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]) }
+            else { EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]).folhaGrandeNoMac() }
         }
         .alert(etiqueta.map { e in sup.itens.contains { $0.id == e.id } ? "Etiqueta" : "Nova etiqueta" } ?? "", isPresented: Binding(get: { etiqueta != nil }, set: { if !$0 { etiqueta = nil } })) {
             TextField("Ex.: TV da Sala, Claro TV", text: $textoEtiqueta)
@@ -518,15 +518,29 @@ struct EditorBotao: View {
                 Button("Cancelar", role: .cancel) {}
             } message: { Text("Uma tecla que o controle original tem e esta tela não. Depois, ensine-a no controle do aparelho (Ensinar).") }
             .onChange(of: foto) { _, f in if let f { carregarFigura(f) } }
+            #if !targetEnvironment(macCatalyst)
             .sheet(item: $ajustando) { a in
                 AjusteFiguraView(orig: a.orig, inicial: a.ajuste, cor: corDoIcone) { r in usarAjuste(a.orig, r) }
             }
+            #endif
             .navigationTitle(novo ? "Novo botão" : "Botão").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
                 ToolbarItem(placement: .confirmationAction) { Button(novo ? "Acrescentar" : "Salvar") { salvar() }.disabled(!pronto) }
             }
         }
+        #if targetEnvironment(macCatalyst)
+        // Mac: uma terceira folha (controle → editor → ajuste) o Catalyst fecha sozinho logo depois de abrir;
+        // aqui o ajuste cobre o editor e fecha voltando a ele
+        .overlay {
+            if let a = ajustando {
+                AjusteFiguraView(orig: a.orig, inicial: a.ajuste, cor: corDoIcone, aoFechar: { ajustando = nil }) { r in usarAjuste(a.orig, r) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Cor.fundo.ignoresSafeArea())
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: ajustando?.id)
+        #endif
     }
 
     private var pronto: Bool { varios ? cmds.count >= 2 && cmds.allSatisfy { !$0.tecla.isEmpty && !$0.aparelho.isEmpty } : item.tecla != nil && item.aparelho != nil }
@@ -843,8 +857,11 @@ struct AjusteFiguraView: View {
     let orig: String
     let inicial: AjusteFigura?
     let cor: Color
+    /// Mac: o ajuste aparece por cima do editor (não numa folha); fechar é voltar a ele
+    var aoFechar: (() -> Void)? = nil
     let pronto: ((Data, AjusteFigura)) -> Void
-    @Environment(\.dismiss) private var fechar
+    @Environment(\.dismiss) private var dispensar
+    private func fechar() { if let f = aoFechar { f() } else { dispensar() } }
     @State private var img: UIImage?
     @State private var z = 1.0
     @State private var x = 0.0
@@ -929,5 +946,17 @@ struct AjusteFiguraView: View {
         }
         pronto((png, AjusteFigura(z: (z * 10000).rounded() / 10000, x: (x * 10000).rounded() / 10000, y: (y * 10000).rounded() / 10000)))
         fechar()
+    }
+}
+
+extension View {
+    /// Mac: as folhas do editor de botões abrem com tamanho de página (dentro do controle, que já é uma folha, o
+    /// Catalyst as abria baixinhas, com o formulário espremido). No iPhone e no iPad não muda nada.
+    @ViewBuilder func folhaGrandeNoMac() -> some View {
+        #if targetEnvironment(macCatalyst)
+        if #available(macCatalyst 18.0, *) { presentationSizing(.page) } else { frame(minWidth: 520, minHeight: 640) }
+        #else
+        self
+        #endif
     }
 }
