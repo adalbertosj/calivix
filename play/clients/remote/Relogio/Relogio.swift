@@ -259,6 +259,10 @@ struct MaisRelogio: View {
                 Label { VStack(alignment: .leading) { Text("Aparelhos"); Text(m.atual?.nome ?? "Escolher").font(.caption2).foregroundStyle(Cor.fraco) } }
                     icon: { Image(systemName: "tv") }
             }
+            // 2.0.44: os “Meus botões” do aparelho, como ícones (montados no iPhone, no iPad, na web ou na box)
+            if let sup = m.anexo(de: m.atual), sup.itens.contains(where: \.botao) {
+                Section("Meus botões") { IconesRelogio(sup: sup) }
+            }
             if m.atual?.infravermelho == true {
                 // Receptor por infravermelho: as teclas de um controle de TV a cabo (ensinadas no iPhone ou na web)
                 Section("Teclas") {
@@ -470,12 +474,89 @@ struct SuperRelogio: View {
         let destaque = b.cor == "destaque", cor = SuperTabela.cor(b.cor ?? "")
         let texto = (b.icone?.isEmpty == false ? b.icone : nil) ?? (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla)
         return BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) {
+            if let f = b.figura, !f.isEmpty {
+                // 2.0.44: a figura do botão, como no iPhone e na web
+                ZStack { (cor?.opacity(0.35) ?? Cor.cartao2); FiguraRelogio(id: f).padding(3) }
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(cor ?? Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 2] : [])))
+                    .opacity(falta ? 0.5 : 1)
+            } else {
             Text(texto).font(.system(size: b.icone?.isEmpty == false ? 14 : 10, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
                 .foregroundStyle(destaque ? Color.black : .white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(destaque ? Cor.acento : (cor?.opacity(0.35) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(cor ?? Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 2] : [])))
                 .opacity(falta ? 0.5 : 1)
+            }
         }
+    }
+}
+
+// ---------- figuras e “Meus botões” (2.0.44) ----------
+/// A figura de um botão, guardada no servidor (a imagem de um id nunca muda: fica em cache enquanto o app está aberto).
+struct FiguraRelogio: View {
+    let id: String
+    var preencher = false
+    @State private var img: UIImage?
+    private static let cache = NSCache<NSString, UIImage>()
+    var body: some View {
+        Group {
+            if let img = img ?? Self.cache.object(forKey: id as NSString) { Image(uiImage: img).resizable().aspectRatio(contentMode: preencher ? .fill : .fit) }
+            else { Color.clear }
+        }
+        .task(id: id) {
+            if Self.cache.object(forKey: id as NSString) != nil { return }
+            if let d = try? await Api.shared.figura(id), let i = UIImage(data: d) { Self.cache.setObject(i, forKey: id as NSString); img = i }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Os “Meus botões” de um aparelho no relógio: ícones como os do iPhone (cor ou figura), com o nome embaixo; tocar envia.
+struct IconesRelogio: View {
+    @EnvironmentObject var m: Modelo
+    let sup: SuperControle
+    var body: some View {
+        let bs = sup.itens.filter(\.botao).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 8) {
+            ForEach(bs) { b in
+                BotaoTecla(repete: !b.varios && SuperTabela.repete.contains(b.tecla ?? ""), acao: { m.enviar(b, em: sup) }) {
+                    VStack(spacing: 2) {
+                        IconeRelogio(b: b, tam: 40)
+                        Text(nome(b)).font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.white)
+                    }.frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+    private func nome(_ b: ItemSuper) -> String { (b.rotulo?.isEmpty == false ? b.rotulo : nil) ?? SuperTabela.nome(b.tecla) }
+}
+
+/// O quadrado do ícone: a figura preenche (ou fica inteira sobre a cor); sem figura, a cor e o símbolo ou as iniciais.
+struct IconeRelogio: View {
+    let b: ItemSuper
+    var tam: CGFloat = 40
+    var body: some View {
+        let cor = b.cor ?? "", temFig = b.figura?.isEmpty == false, inteira = b.encaixe == "inteira"
+        let fundo: Color = cor == "destaque" ? Cor.acento : SuperTabela.cor(cor) ?? (temFig ? (inteira ? Color(white: 0.94) : Color(red: 0.04, green: 0.06, blue: 0.12)) : Color(red: 0.23, green: 0.25, blue: 0.29))
+        let escuro = cor == "destaque" || SuperTabela.claro(cor) || (cor.isEmpty && temFig && inteira)
+        let forma = RoundedRectangle(cornerRadius: tam * 0.2237, style: .continuous)
+        ZStack {
+            fundo
+            LinearGradient(colors: [.white.opacity(0.22), .clear, .black.opacity(0.18)], startPoint: .top, endPoint: .bottom)
+            if let f = b.figura, temFig {
+                if inteira { FiguraRelogio(id: f).padding(tam * 0.08) }
+                else { FiguraRelogio(id: f, preencher: true).frame(width: tam, height: tam).clipped() }
+            } else {
+                let sig = SuperTabela.sigla(b.rotulo ?? "")
+                let txt = (b.icone?.isEmpty == false ? b.icone! : nil) ?? (sig.isEmpty ? SuperTabela.nome(b.tecla) : sig)
+                Text(txt).font(.system(size: txt.count > 3 ? tam * 0.22 : tam * 0.4, weight: .bold)).lineLimit(2).minimumScaleFactor(0.5)
+                    .multilineTextAlignment(.center).padding(2)
+                    .foregroundStyle(escuro ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
+            }
+        }
+        .frame(width: tam, height: tam).clipShape(forma)
+        .overlay(forma.stroke(.white.opacity(0.18), lineWidth: 0.5))
     }
 }
