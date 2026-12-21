@@ -53,12 +53,25 @@ final class DelegadoMac: UIResponder, UIApplicationDelegate {
 
 // ---------- telas de vídeo ----------
 extension View {
-    /// Mac: mexer o mouse mostra os controles, um clique só os mostra (eles somem sozinhos) e o clique duplo
+    /// Mac: mexer o mouse mostra os controles, um clique mostra ou esconde (como no iPad) e o clique duplo
     /// põe a janela em tela cheia, como no QuickTime. No iPad, o toque mostra e esconde.
     func aoTocarNoVideo(visiveis: Bool, ocultar: @escaping () -> Void, acordar: @escaping () -> Void) -> some View {
         onTapGesture(count: 2) { JanelaMac.alternarTelaCheia(); acordar() }
-            .onTapGesture { acordar() }
-            .onContinuousHover { if case .active = $0 { acordar() } }
+            .onTapGesture { if visiveis { MouseNoVideo.escondeuAgora(); ocultar() } else { acordar() } }
+            .onContinuousHover { if case .active(let p) = $0, MouseNoVideo.mexeu(p) { acordar() } }
+    }
+}
+
+/// O clique esconde os controles; o mouse só os mostra de novo quando anda de verdade (alguns pontos), e não
+/// logo depois do clique: senão o próprio clique (ou um tremor da mão) os traria de volta na hora.
+@MainActor enum MouseNoVideo {
+    private static var ultimo: CGPoint?
+    private static var quieto = Date.distantPast
+    static func escondeuAgora() { quieto = Date().addingTimeInterval(0.6); ultimo = nil }
+    static func mexeu(_ p: CGPoint) -> Bool {
+        defer { ultimo = p }
+        guard Date() > quieto, let u = ultimo else { return false }
+        return hypot(p.x - u.x, p.y - u.y) > 4
     }
 }
 
