@@ -683,6 +683,14 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
       return a;
     });
     rota('GET', '/api/controle/:id', (req, s, { id }) => publico(exigir(id).id));
+    // Só leitura: os sinais infravermelho ensinados (Broadlink em hexadecimal, Tuya/Geonav em base64), para outro
+    // app da casa (o Feixe) importar o aparelho sem ensinar as teclas de novo. Exige sessão, como as demais.
+    rota('GET', '/api/controle/:id/codigos', (req, s, { id }) => {
+      exigir(id);
+      const f = fichas[id];
+      if (f?.metodo !== 'ir') throw erro(404, 'Aparelho sem infravermelho');
+      return { codigos: { ...(f.codigos || {}) } };
+    });
     rota('PATCH', '/api/controle/:id', async (req, s, { id }) => alterar(id, await corpo(req)));
     rota('DELETE', '/api/controle/:id', (req, s, { id }) => remover(id));
     rota('POST', '/api/controle/:id/conectar', async (req, s, { id }) => { await conexao(id); return publico(id); });
