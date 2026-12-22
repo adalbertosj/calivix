@@ -294,7 +294,10 @@ export function criarAoVivo({ dados, db, gravar }) {
     const m = escolherModo(fonte, aj);
     if (!m) throw Object.assign(new Error('A placa não informou nenhum modo de imagem'), { status: 409 });
     const fps = Math.min(m.fps, aj.fps);
-    const g = Math.max(15, Math.round(fps)); // um quadro completo por segundo: quem entra vê a imagem logo
+    // 2.0.48: um quadro completo a cada meio segundo (era 1 s). No Wi-Fi de casa, o quadro completo de 1 s era grande
+    // a ponto de perder pacotes, e cada perda deixava a imagem parada ~1 s nos aparelhos até o próximo; com 0,5 s,
+    // os quadros completos ficam menores e, se algo se perder, a imagem volta em meio segundo.
+    const g = Math.max(15, Math.round(fps / 2));
     const filtros = [];
     if (m.h > m.alvo.altura) filtros.push(`scale=-2:${m.alvo.altura}:flags=fast_bilinear`);
     const temSom = aj.som && fonte.som;

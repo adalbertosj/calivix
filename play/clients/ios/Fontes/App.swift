@@ -41,6 +41,8 @@ struct CalivixApp: App {
         }
         #if targetEnvironment(macCatalyst)
         .commands { MenusMac(estado: estado, atualizacao: atualizacao) }
+        #else
+        .commands { MenuControle() }
         #endif
     }
 }

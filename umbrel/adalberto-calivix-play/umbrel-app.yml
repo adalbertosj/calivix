@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.47"
+version: "2.0.48"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: o botão Editar troca o nome de um botão ou põe um ícone no lugar dele e esquece uma tecla ensinada errada. A TV LG ganhou os códigos prontos da LG (“Usar os códigos da LG”): não precisa ensinar as teclas que o Magic Remote não manda por infravermelho. E a escolha do controle virou uma grade de ícones, como a tela de início do iPhone, com cor, símbolo ou figura de cada aparelho, escolhidos já ao adicioná-lo.
+  No Ar sem engasgos: a imagem completa da placa agora vem a cada meio segundo, e uma falha no Wi-Fi não deixa mais a imagem parada por um segundo. No iPad com teclado, as setas, o Enter e os números vão para a TV mesmo com o controle fechado enquanto você assiste a uma placa, e o menu Controle com os atalhos do ⌘ chegou ao iPad.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

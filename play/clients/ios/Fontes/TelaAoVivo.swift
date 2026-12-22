@@ -285,6 +285,8 @@ struct TelaNoAr: View {
         .sheet(isPresented: $qualidade) {
             JanelaQualidade(fonte: t.fonte, qualidades: t.qualidades) { r in t.mudou(r) }
         }
+        // teclado do iPad: vai para o aparelho desta placa mesmo com o controle fechado
+        .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
         // controle remoto do aparelho ligado nesta placa (o do Calivix Remote), por baixo da imagem
         .sheet(isPresented: $controle) {
             TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)

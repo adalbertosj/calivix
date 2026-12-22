@@ -519,6 +519,8 @@ struct TelaNaMao: View {
         .persistentSystemOverlays(.hidden)
         .onAppear { acordar() }
         .onChange(of: c.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
+        // teclado do iPad: vai para o aparelho mesmo com o controle fechado
+        .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
         .sheet(isPresented: $controle) {
             TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token)
                 .presentationDetents([.medium, .large])

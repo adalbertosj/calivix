@@ -43,3 +43,21 @@ public enum ComandoControle {
     static let aviso = Notification.Name("calivix.controle.tecla")
     public static func enviar(_ tecla: String) { NotificationCenter.default.post(name: aviso, object: tecla) }
 }
+
+extension View {
+    /// iPad com teclado: enquanto o vídeo de uma placa (ou do Na Mão) está aberto, o teclado vai para o aparelho
+    /// dela mesmo com o painel do controle fechado, como na página web. Um controle invisível fica montado por baixo
+    /// da imagem só para receber as teclas; com o painel aberto, quem recebe é o do painel.
+    /// (No Mac as teclas continuam indo só para o controle aberto, pelo foco, e para os atalhos do menu Controle.)
+    public func tecladoNoAparelho(painelAberto: Bool, servidor: String, token: String, seguirNoAr: Bool) -> some View {
+        background {
+            #if !targetEnvironment(macCatalyst)
+            if !painelAberto && UIDevice.current.userInterfaceIdiom == .pad {
+                TelaControleRemoto(servidor: servidor, token: token, seguirNoAr: seguirNoAr)
+                    .frame(width: 1, height: 1).opacity(0)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            #endif
+        }
+    }
+}

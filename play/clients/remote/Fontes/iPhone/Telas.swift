@@ -68,19 +68,11 @@ struct ControleView: View {
             } else if let a = m.atual, a.pronto, a.infravermelho {
                 receptor(a)
                     // teclado do iPad: setas, Enter, números e letras viram as teclas do controle infravermelho
-                    .focusable(m.tecladoAtivo)
-                    .focused($focoTeclado)
-                    .focusEffectDisabled()
-                    .onKeyPress(phases: .down) { k in teclaFisicaIr(k) }
-                    .onAppear { focoTeclado = true }
+                    .teclasFisicas(ativo: m.tecladoAtivo, foco: $focoTeclado) { k in teclaFisicaIr(k) }
             } else if let a = m.atual, a.pronto {
                 controle(a).padding(.horizontal, 16).padding(.bottom, 10)
                     // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
-                    .focusable(m.tecladoAtivo && !digitando)
-                    .focused($focoTeclado)
-                    .focusEffectDisabled()
-                    .onKeyPress(phases: .down) { k in teclaFisica(k) }
-                    .onAppear { focoTeclado = true }
+                    .teclasFisicas(ativo: m.tecladoAtivo && !digitando, foco: $focoTeclado) { k in teclaFisica(k) }
             } else if m.situacao != nil {
                 aviso("Nenhum aparelho pronto.", "Escolha um aparelho e pareie: a TV mostra um código para você digitar aqui.") { escolher = true }
             } else if let e = m.erro {
@@ -374,31 +366,31 @@ struct ControleView: View {
         "s": "EXIT", "x": "EXIT", "l": "LAST", "p": "POWER", " ": "PLAY_PAUSE", ",": "REWIND", ".": "FORWARD",
         "r": "RED", "v": "GREEN", "a": "YELLOW", "z": "BLUE",
     ]
-    private func teclaFisicaIr(_ k: KeyPress) -> KeyPress.Result {
-        guard m.tecladoAtivo, !k.modifiers.contains(.command), !k.modifiers.contains(.control), !k.modifiers.contains(.option) else { return .ignored }
+    private func teclaFisicaIr(_ k: TeclaFisica) -> Bool {
+        guard m.tecladoAtivo, !k.modificadores.contains(.command), !k.modificadores.contains(.control), !k.modificadores.contains(.option) else { return false }
         let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
                                              .return: "OK", .escape: "BACK", .delete: "BACK", .pageUp: "CH_UP", .pageDown: "CH_DOWN", .tab: "MENU"]
-        if let t = mapa[k.key] { m.tecla(t); return .handled }
-        let c = k.characters.lowercased()
-        if c.count == 1, let d = c.first, d.isASCII, d.isNumber { m.tecla("NUM_\(d)"); return .handled }
-        if let t = Self.atalhosIr[c] { m.tecla(t); return .handled }
-        return .ignored
+        if let t = mapa[k.tecla] { m.tecla(t); return true }
+        let c = k.caracteres.lowercased()
+        if c.count == 1, let d = c.first, d.isASCII, d.isNumber { m.tecla("NUM_\(d)"); return true }
+        if let t = Self.atalhosIr[c] { m.tecla(t); return true }
+        return false
     }
-    private func teclaFisica(_ k: KeyPress) -> KeyPress.Result {
-        guard m.tecladoAtivo, !digitando, !k.modifiers.contains(.command), !k.modifiers.contains(.control) else { return .ignored }
-        if k.modifiers.contains(.option) {
+    private func teclaFisica(_ k: TeclaFisica) -> Bool {
+        guard m.tecladoAtivo, !digitando, !k.modificadores.contains(.command), !k.modificadores.contains(.control) else { return false }
+        if k.modificadores.contains(.option) {
             let alt: [KeyEquivalent: String] = [.upArrow: "VOL_UP", .downArrow: "VOL_DOWN", .leftArrow: "REWIND", .rightArrow: "FORWARD", .space: "PLAY_PAUSE"]
             let letras: [String: String] = ["h": "HOME", "m": "MUTE", "b": "BACK", "n": "MENU"]
-            if let t = alt[k.key] ?? letras[k.key.character.lowercased()] { m.tecla(t); return .handled }
-            return .ignored
+            if let t = alt[k.tecla] ?? letras[k.tecla.character.lowercased()] { m.tecla(t); return true }
+            return false
         }
         let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
                                              .return: "OK", .escape: "BACK", .delete: "DEL", .home: "HOME", .pageUp: "CH_UP", .pageDown: "CH_DOWN"]
-        if let t = mapa[k.key] { m.tecla(t); return .handled }
-        if m.atual?.texto == true, !k.characters.isEmpty, k.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
-            m.digitar(k.characters); return .handled
+        if let t = mapa[k.tecla] { m.tecla(t); return true }
+        if m.atual?.texto == true, !k.caracteres.isEmpty, k.caracteres.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
+            m.digitar(k.caracteres); return true
         }
-        return .ignored
+        return false
     }
 
     private func tecla(_ t: String, _ i: String, texto: String? = nil, alto: Bool = false) -> some View {

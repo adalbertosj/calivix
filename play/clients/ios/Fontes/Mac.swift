@@ -2,6 +2,32 @@
 // no Windows). Aqui fica só o que é do Mac: menus e atalhos, tamanho mínimo da janela e a atualização automática,
 // que funciona como a do Electron: o .dmg da versão nova vem do próprio servidor (/api/apps/atualizacao), é
 // conferido pelo SHA-256 e o app se troca na pasta em que está, abrindo de novo em seguida.
+import SwiftUI
+import ControleRemoto
+
+/// Menu Controle (Mac e iPad com teclado: no iPad aparece segurando ⌘ e na barra de menus do iPadOS).
+struct MenuControle: Commands {
+    var body: some Commands {
+        // As setas, o Enter, o Esc e os números já vão para o aparelho quando a tela do controle está à frente
+        // (como no teclado do iPad). Estes atalhos com ⌘ funcionam de qualquer tela que mostre um controle.
+        CommandMenu("Controle") {
+            Button("Volume +") { ComandoControle.enviar("VOL_UP") }.keyboardShortcut(.upArrow, modifiers: .command)
+            Button("Volume −") { ComandoControle.enviar("VOL_DOWN") }.keyboardShortcut(.downArrow, modifiers: .command)
+            Button("Sem som") { ComandoControle.enviar("MUTE") }.keyboardShortcut("m", modifiers: [.command, .option])
+            Divider()
+            Button("Canal +") { ComandoControle.enviar("CH_UP") }.keyboardShortcut(.upArrow, modifiers: [.command, .shift])
+            Button("Canal −") { ComandoControle.enviar("CH_DOWN") }.keyboardShortcut(.downArrow, modifiers: [.command, .shift])
+            Divider()
+            Button("OK") { ComandoControle.enviar("OK") }.keyboardShortcut(.return, modifiers: .command)
+            Button("Voltar") { ComandoControle.enviar("BACK") }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Início") { ComandoControle.enviar("HOME") }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Tocar / pausar") { ComandoControle.enviar("PLAY_PAUSE") }.keyboardShortcut(.space, modifiers: [.command, .option])
+            Divider()
+            Button("Liga / desliga") { ComandoControle.enviar("POWER") }.keyboardShortcut("l", modifiers: [.command, .shift])
+        }
+    }
+}
+
 #if targetEnvironment(macCatalyst)
 import SwiftUI
 import CryptoKit
@@ -21,23 +47,7 @@ struct MenusMac: Commands {
             Button("Trocar o servidor…") { estado.tela = .servidor(erro: nil) }
             Button("Recarregar") { Task { await estado.recarregar() } }.keyboardShortcut("r")
         }
-        // As setas, o Enter, o Esc e os números já vão para o aparelho quando a tela do controle está à frente
-        // (como no teclado do iPad). Estes atalhos com ⌘ funcionam de qualquer tela que mostre um controle.
-        CommandMenu("Controle") {
-            Button("Volume +") { ComandoControle.enviar("VOL_UP") }.keyboardShortcut(.upArrow, modifiers: .command)
-            Button("Volume −") { ComandoControle.enviar("VOL_DOWN") }.keyboardShortcut(.downArrow, modifiers: .command)
-            Button("Sem som") { ComandoControle.enviar("MUTE") }.keyboardShortcut("m", modifiers: [.command, .option])
-            Divider()
-            Button("Canal +") { ComandoControle.enviar("CH_UP") }.keyboardShortcut(.upArrow, modifiers: [.command, .shift])
-            Button("Canal −") { ComandoControle.enviar("CH_DOWN") }.keyboardShortcut(.downArrow, modifiers: [.command, .shift])
-            Divider()
-            Button("OK") { ComandoControle.enviar("OK") }.keyboardShortcut(.return, modifiers: .command)
-            Button("Voltar") { ComandoControle.enviar("BACK") }.keyboardShortcut(.leftArrow, modifiers: .command)
-            Button("Início") { ComandoControle.enviar("HOME") }.keyboardShortcut("h", modifiers: [.command, .shift])
-            Button("Tocar / pausar") { ComandoControle.enviar("PLAY_PAUSE") }.keyboardShortcut(.space, modifiers: [.command, .option])
-            Divider()
-            Button("Liga / desliga") { ComandoControle.enviar("POWER") }.keyboardShortcut("l", modifiers: [.command, .shift])
-        }
+        MenuControle()
     }
 }
 
