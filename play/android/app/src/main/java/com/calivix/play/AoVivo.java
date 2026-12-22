@@ -100,7 +100,7 @@ public class AoVivo extends Activity {
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
         String n = nomePlaca.isEmpty() ? "Na Mão" : nomePlaca;
         painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + android.net.Uri.encode(Ajustes.token(this))
-                + "&fonte=" + android.net.Uri.encode("local:" + n) + "&nome=" + android.net.Uri.encode(n));
+                + "&fonte=" + android.net.Uri.encode("local:" + n) + "&nome=" + android.net.Uri.encode(n) + NoAr.temTeclado(this));
         Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto ✓");
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) barra.getLayoutParams();
         lp.rightMargin = dp(360); barra.setLayoutParams(lp);

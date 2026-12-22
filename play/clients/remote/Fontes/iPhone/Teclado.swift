@@ -234,3 +234,66 @@ extension UIResponder {
     @objc fileprivate func calivixAcharPrimeiro() { PrimeiroRespondedor.achado = self }
 }
 #endif
+
+// ---------- etiquetas das teclas ----------
+// Embaixo de cada botão do controle, a tecla do teclado físico que o aciona (como no Feixe e na página web).
+// Só com um teclado físico (no Mac, sempre; no iPhone/iPad, quando um teclado está ligado) e com o Teclado ativado.
+
+/// Há um teclado físico ligado? (o GameController avisa quando um teclado liga ou desliga)
+final class TecladoFisico: ObservableObject {
+    static let shared = TecladoFisico()
+    @Published private(set) var ligado: Bool
+    private init() {
+        #if targetEnvironment(macCatalyst)
+        ligado = true
+        #else
+        ligado = GCKeyboard.coalesced != nil
+        NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in self?.ligado = true }
+        NotificationCenter.default.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { [weak self] _ in
+            self?.ligado = GCKeyboard.coalesced != nil
+        }
+        #endif
+    }
+}
+
+enum EtiquetasTeclado {
+    private static let setas = ["UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "OK": "↵"]
+    /// TV (Android TV/Google TV): o mesmo mapa de teclaFisica (setas, Enter, Esc, Home, Page Up/Down e as do Option).
+    static let tv: [String: String] = setas.merging([
+        "BACK": "Esc", "DEL": "⌫", "HOME": "Home", "CH_UP": "PgUp", "CH_DOWN": "PgDn", "MENU": "⌥N",
+        "VOL_UP": "⌥↑", "VOL_DOWN": "⌥↓", "MUTE": "⌥M", "PLAY_PAUSE": "⌥Espaço", "REWIND": "⌥←", "FORWARD": "⌥→",
+    ]) { a, _ in a }
+    /// Infravermelho: o mesmo mapa de teclaFisicaIr (e de TECLAS_IR_FISICAS na página web).
+    static let ir: [String: String] = {
+        var r = setas.merging([
+            "BACK": "Esc", "CH_UP": "]", "CH_DOWN": "[", "VOL_UP": "+", "VOL_DOWN": "−", "MUTE": "M", "GUIDE": "G", "INFO": "I", "MENU": "N",
+            "EXIT": "S", "LAST": "L", "POWER": "P", "PLAY_PAUSE": "Espaço", "REWIND": ",", "FORWARD": ".",
+            "RED": "R", "GREEN": "V", "YELLOW": "A", "BLUE": "Z",
+        ]) { a, _ in a }
+        for n in 0...9 { r["NUM_\(n)"] = "\(n)" }
+        return r
+    }()
+}
+
+/// A caixinha com a tecla (uns 9 pontos, cinza claro, meio transparente).
+struct EtiquetaTecla: View {
+    let texto: String
+    var body: some View {
+        Text(texto).font(.system(size: 9, weight: .semibold)).lineLimit(1).fixedSize()
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .foregroundStyle(Color.white.opacity(0.75))
+            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.2)))
+            .opacity(0.8)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Põe a etiqueta embaixo, dentro do botão (nil = sem etiqueta).
+    @ViewBuilder func etiquetaTecla(_ texto: String?) -> some View {
+        if let texto { overlay(alignment: .bottom) { EtiquetaTecla(texto: texto).padding(.bottom, 3) } }
+        else { self }
+    }
+}

@@ -54,9 +54,15 @@ struct ControleView: View {
     @State private var texto = ""
     @FocusState private var focoTexto: Bool
     @FocusState private var focoTeclado: Bool
+    @ObservedObject private var tecladoFisico = TecladoFisico.shared
     @State private var verAtalhos = false
     @State private var verExtras = false
     private let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "REWIND", "FORWARD"]
+    /// A tecla do teclado físico que aciona o botão (para a etiqueta), ou nil sem teclado ou com o Teclado desativado.
+    private func kbd(_ t: String, ir: Bool = false) -> String? {
+        guard m.tecladoAtivo, tecladoFisico.ligado else { return nil }
+        return (ir ? EtiquetasTeclado.ir : EtiquetasTeclado.tv)[t]
+    }
 
     var body: some View {
         ZStack {
@@ -253,6 +259,7 @@ struct ControleView: View {
                         BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
                             Text("OK").font(.system(size: t * 0.09, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
                                 .background(Cor.cartao2, in: Circle()).overlay(Circle().stroke(Cor.linha))
+                                .etiquetaTecla(kbd("OK"))
                         }
                         seta("RIGHT", "chevron.right", t)
                     }
@@ -266,6 +273,7 @@ struct ControleView: View {
     private func seta(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
         BotaoTecla(repete: true, acao: { m.tecla(t) }) {
             Image(systemName: i).font(.system(size: tam * 0.1, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+                .etiquetaTecla(kbd(t))
         }
     }
     @ViewBuilder private func listaApps(_ a: Aparelho, deitado: Bool) -> some View {
@@ -400,9 +408,11 @@ struct ControleView: View {
                 else if let texto { Text(texto).font(.subheadline.bold()) }
                 else { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
             }
+            .padding(.bottom, kbd(t) == nil ? 0 : 10)
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: alto ? .infinity : 44)
             .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
+            .etiquetaTecla(kbd(t))
         }
     }
     // ---------- receptor por infravermelho (Broadlink) ----------
@@ -528,6 +538,7 @@ struct ControleView: View {
                             }.frame(width: t * 0.34, height: t * 0.34)
                                 .background(Cor.cartao2, in: Circle())
                                 .overlay(Circle().stroke(m.aprendendo == "OK" ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1.5, dash: aprendida("OK") ? [] : [5, 4])))
+                                .etiquetaTecla(kbd("OK", ir: true))
                         }
                         setaIr("RIGHT", "chevron.right", t)
                     }
@@ -545,6 +556,7 @@ struct ControleView: View {
                 else { Image(systemName: IconesTecla.simbolo(rotulo(t)?.icone) ?? i).font(.system(size: tam * 0.1, weight: .bold)) }
             }.frame(width: tam * 0.33, height: tam * 0.33)
                 .foregroundStyle(m.aprendendo == t ? Cor.acento : aprendida(t) ? .white : Cor.fraco)
+                .etiquetaTecla(kbd(t, ir: true))
         }
     }
     private func teclaIr(_ t: String, _ i: String, texto: String? = nil, cor: Color? = nil) -> some View {
@@ -557,9 +569,11 @@ struct ControleView: View {
                 else if !i.isEmpty { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
                 else { Color.clear }
             }
+            .padding(.bottom, cor == nil && kbd(t, ir: true) != nil ? 10 : 0)
             .frame(maxWidth: .infinity, minHeight: cor == nil ? 44 : 30, maxHeight: cor == nil ? 44 : 30)
             .background(cor?.opacity(0.85) ?? Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(agora ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: agora ? 2 : 1, dash: ok ? [] : [5, 4])))
+            .etiquetaTecla(kbd(t, ir: true))
             .opacity(ok || agora ? 1 : 0.55)
         }
     }

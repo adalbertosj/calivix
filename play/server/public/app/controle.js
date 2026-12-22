@@ -77,11 +77,37 @@ const Controle = (() => {
   // celular deitado: o Videogame fica metade de cada lado da imagem
   const LADOS = typeof matchMedia === 'function' ? matchMedia('(pointer:coarse) and (max-height:500px) and (min-aspect-ratio:1/1)') : null;
   LADOS?.addEventListener?.('change', () => { if (C && disposicao() === 'jogo') desenhar(); });
-  if (SISTEMA === 'ipad') document.addEventListener('keydown', (e) => {
+  if (SISTEMA !== 'computador') document.addEventListener('keydown', (e) => {
     if (tecladoFisico || /input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable) return;
+    // box e app Android (controle.html): o controle da TV também manda setas e OK; só uma letra prova o teclado
+    if (SISTEMA === 'box' && !/^[a-z]$/i.test(e.key) && e.key !== 'Tab') return;
     tecladoFisico = true;
-    if (C && !pref.get('controle.layout', null) && C.aba === 'controle') desenhar();
+    if (C && C.aba === 'controle') desenhar(); // iPad: vira Botões; e as etiquetas das teclas aparecem
   }, true);
+
+  // Etiquetas do teclado: embaixo de cada botão, a tecla do teclado físico que o aciona (como no Feixe). Só com um
+  // teclado físico (computador, ou depois da primeira tecla no iPad/iPhone/Android) e com o Teclado ativado.
+  // Os mesmos mapas de TECLAS_FISICAS/TECLAS_ALT (TV) e TECLAS_IR_FISICAS (infravermelho).
+  // ?teclado=1: o app Android avisa que há um teclado físico (completo) ligado no aparelho
+  const temTeclado = () => SISTEMA === 'computador' || tecladoFisico || new URLSearchParams(location.search).get('teclado') === '1';
+  const OPT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌥' : 'Alt+';
+  const SETAS = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', OK: '↵' };
+  const ETIQ_TV = { ...SETAS, BACK: 'Esc', DEL: '⌫', HOME: 'Home', CH_UP: 'PgUp', CH_DOWN: 'PgDn', MENU: OPT + 'N',
+    VOL_UP: OPT + '↑', VOL_DOWN: OPT + '↓', MUTE: OPT + 'M', PLAY_PAUSE: OPT + 'Espaço', REWIND: OPT + '←', FORWARD: OPT + '→' };
+  const ETIQ_IR = { ...SETAS, BACK: 'Esc', CH_UP: ']', CH_DOWN: '[', VOL_UP: '+', VOL_DOWN: '−', MUTE: 'M', GUIDE: 'G', INFO: 'I', MENU: 'N',
+    EXIT: 'S', LAST: 'L', POWER: 'P', PLAY_PAUSE: 'Espaço', REWIND: ',', FORWARD: '.', RED: 'R', GREEN: 'V', YELLOW: 'A', BLUE: 'Z',
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
+  function etiquetas(el, ir) {
+    el.querySelectorAll('.ctlKbd').forEach((k) => { k.parentElement?.classList.remove('comKbd'); k.remove(); });
+    if (!ativo() || !temTeclado()) return;
+    const mapa = ir ? ETIQ_IR : ETIQ_TV;
+    el.querySelectorAll('.ctlCorpo [data-t]').forEach((b) => {
+      const k = mapa[b.dataset.t];
+      if (!k) return;
+      const s = document.createElement('span'); s.className = 'ctlKbd'; s.textContent = k; s.setAttribute('aria-hidden', 'true');
+      b.appendChild(s); b.classList.add('comKbd');
+    });
+  }
 
   const vibrar = () => { try { navigator.vibrate?.(8); } catch {} };
   const atual = () => C?.sit?.aparelhos?.find((a) => a.id === C.atual) || null;
@@ -271,6 +297,7 @@ const Controle = (() => {
     T._ativo = !ativo(); pref.set('controle.teclado', T._ativo);
     const b = C?.el.querySelector('[data-teclado]');
     if (b) { b.classList.toggle('on', ativo()); b.textContent = ativo() ? 'Ativado' : 'Desativado'; }
+    if (C?.el.querySelector('.ctlCorpo [data-t]')) etiquetas(C.el, !!atual()?.ir);
     aviso(ativo() ? 'Teclado ativado: o que você digitar vai para a TV, mesmo com o controle fechado.' : 'Teclado desativado: as teclas voltam a valer só para o app.');
   }
   function abrirApp(app) {
@@ -325,6 +352,7 @@ const Controle = (() => {
     else if (C.sit && !noControle) ligarAparelhos();
     else if (C.sit) { ligarControle(); ligarExtras(); }
     el.querySelector('[data-atalhos]')?.addEventListener('click', mostrarAtalhos);
+    if (noControle) etiquetas(el, receptor);
     camada(); // o mouse do aparelho sobre a imagem da TV
     if (eraLados !== lados) C.aoMudar?.(true); // a imagem muda de lugar
   }

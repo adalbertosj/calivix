@@ -866,13 +866,18 @@ public class NoAr extends Activity {
 
 
     // ---------- controle remoto (Calivix Remote) ----------
+    // Teclado físico completo ligado (USB ou Bluetooth; o controle da TV não conta): a página mostra, embaixo de
+    // cada botão, a tecla do teclado que o aciona.
+    static String temTeclado(android.content.Context c) {
+        return c.getResources().getConfiguration().keyboard == android.content.res.Configuration.KEYBOARD_QWERTY ? "&teclado=1" : "";
+    }
     // A página controle.html do servidor num painel à direita; com ele aberto, a imagem fica sem a reserva de
     // 300 ms do modo automático (a TV responde aos botões na hora).
     private void abrirControle() {
         if (painel != null) return;
         painel = criarPainel(this, new PonteControle());
         raiz.addView(painel, raiz.indexOfChild(barra), new FrameLayout.LayoutParams(dp(360), -1, Gravity.END));
-        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome));
+        painel.loadUrl(Ajustes.servidor(this) + "/app/controle.html?t=" + Uri.encode(Ajustes.token(this)) + "&placa=" + Uri.encode(fonte) + "&nome=" + Uri.encode(nome == null ? "" : nome) + temTeclado(this));
         js("window.calivix && calivix.rapido(true)");
         Icones.rotular(botaoCtl, R.drawable.ic_controle, "Controle remoto ✓");
         margemBarra(dp(360));
