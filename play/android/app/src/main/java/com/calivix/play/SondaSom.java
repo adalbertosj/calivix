@@ -17,9 +17,11 @@ final class SondaSom {
     private volatile boolean rodando;
     private volatile long ultimoAvanco;
     private volatile boolean avancou;
+    private long abertaEm;
 
     void iniciar() {
         if (rodando) return;
+        abertaEm = SystemClock.uptimeMillis();
         try {
             int sr = 48000;
             int min = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -56,6 +58,13 @@ final class SondaSom {
 
     /** A saída de som está parada há mais de 1,2 s. */
     boolean parada() { return rodando && SystemClock.uptimeMillis() - ultimoAvanco > 1200; }
+
+    /** 2.0.51: abre de novo a sonda que não abriu ou que não anda há 5 s (a faixa de som dela pode ter morrido com a ligação). */
+    void insistir() {
+        if (SystemClock.uptimeMillis() - abertaEm < 5000 || rodando && SystemClock.uptimeMillis() - ultimoAvanco < 5000) return;
+        parar();
+        iniciar();
+    }
 
     /** O silêncio está sendo consumido de novo (a saída de som voltou). */
     boolean andando() { return rodando && avancou && SystemClock.uptimeMillis() - ultimoAvanco < 300; }

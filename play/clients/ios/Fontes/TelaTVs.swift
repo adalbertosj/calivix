@@ -65,8 +65,8 @@ struct AbaTVs: View {
         // testes sem mexer na tela: CALIVIX_ABRIR_CONTROLE=1 abre o controle remoto direto (só nas compilações Debug)
         .onAppear { if ProcessInfo.processInfo.environment["CALIVIX_ABRIR_CONTROLE"] != nil { controle = true } }
         #endif
-        .sheet(isPresented: $adicionarNova) { JanelaAdicionarTV(pre: nil) }
-        .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d) }
+        .sheet(isPresented: $adicionarNova) { JanelaAdicionarTV(pre: nil).environmentObject(g) }
+        .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d).environmentObject(g) }
         .fullScreenCover(isPresented: $controle) {
             NavigationStack {
                 TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token)
@@ -243,7 +243,7 @@ struct TelaDescobrir: View {
         }
         .background(Cor.fundo)
         .navigationTitle("Descobrir TVs")
-        .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d) }
+        .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d).environmentObject(g) }
     }
     private func procurar() async {
         progresso = 0; defer { progresso = nil }

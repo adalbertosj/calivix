@@ -73,6 +73,8 @@ struct Raiz: View {
             Group {
                 if let r = estado.reprodutor { TelaPlayer(rep: r) } else if let t = estado.noAr { TelaNoAr(t: t) } else if let c = estado.naMao { TelaNaMao(c: c) }
             }
+            // passado de propósito: no Mac (macOS 27) a tela apresentada não herda o objeto e o app fechava ao abrir o vídeo
+            .environmentObject(estado)
             #if targetEnvironment(macCatalyst)
             // Mac: Esc fecha o vídeo (como a seta de voltar)
             .background { Button("Fechar") { estado.fecharPlayer() }.keyboardShortcut(.cancelAction).opacity(0) }

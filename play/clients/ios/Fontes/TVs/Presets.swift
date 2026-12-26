@@ -50,7 +50,7 @@ struct TelaPresets: View {
         }
         .background(Cor.fundo)
         .navigationTitle("Presets")
-        .sheet(item: $aplicar) { p in JanelaAplicarPreset(preset: p, tv: nil) }
+        .sheet(item: $aplicar) { p in JanelaAplicarPreset(preset: p, tv: nil).environmentObject(g) }
         .alert("Apagar o preset?", isPresented: Binding(get: { apagar != nil }, set: { if !$0 { apagar = nil } }), presenting: apagar) { p in
             Button("Cancelar", role: .cancel) {}
             Button("Apagar", role: .destructive) { Task { if await g.fazer("DELETE", "/presets/\(p.id)") { await g.atualizar() } } }

@@ -20,7 +20,15 @@ export const QUALIDADES_AO_VIVO = {
   media: { nome: 'Média (720p)', altura: 720, kbps: 2500, crf: 23 },
   leve: { nome: 'Leve (480p)', altura: 480, kbps: 1000, crf: 26 },
 };
-const PADRAO = { qualidade: 'alta', fps: 30, som: true };
+// 2.0.51: o padrão é a maior resolução que a placa captura (era sempre 1080p). Os aparelhos com internet fraca
+// continuam com os degraus mais leves.
+const PADRAO = { qualidade: 'maxima', fps: 30, som: true };
+// bits e nitidez do x264: até 1080p a Máxima usa os da Alta (mais dados não apareciam na imagem e, no Wi-Fi, os quadros
+// completos maiores perdiam pacotes); acima de 1080p, os dela
+function taxaDe(alvo, altura) {
+  const t = alvo === QUALIDADES_AO_VIVO.maxima && altura <= 1080 ? QUALIDADES_AO_VIVO.alta : alvo;
+  return { kbps: t.kbps, crf: t.crf };
+}
 // Degraus: versões mais leves da mesma placa, para aparelhos com internet fraca (a box do carro, pela rede do
 // celular). Cada degrau é feito a partir da imagem da própria vaga (o go2rtc a entrega pelo RTSP interno), só
 // enquanto alguém assiste a ele; quem assiste à vaga principal não é afetado. Bits em ritmo constante e sem
@@ -277,8 +285,13 @@ export function criarAoVivo({ dados, db, gravar }) {
   function escolherModo(fonte, aj) {
     const alvo = QUALIDADES_AO_VIVO[aj.qualidade] || QUALIDADES_AO_VIVO.alta;
     let melhor = null;
+    // muitas placas oferecem 1600x1200 (4:3), mais alto que 1920x1080 mas com a imagem deformada: havendo modos
+    // largos (16:9) em HD, só eles contam
+    const largo = (m) => m.w / m.h > 1.7 && m.h >= 720;
+    const temLargo = fonte.formatos.some((f) => f.modos.some(largo));
     for (const f of fonte.formatos) {
       for (const m of f.modos) {
+        if (temLargo && !largo(m)) continue;
         for (const fps of m.fps.length ? m.fps : [30]) {
           const efFps = Math.min(fps, aj.fps), efAlt = Math.min(m.h, alvo.altura);
           const nota = [efFps, efAlt, -m.h, -Math.abs(fps - aj.fps), -ordemFormato(f.formato)];
@@ -286,7 +299,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         }
       }
     }
-    return melhor ? { ...melhor, alvo } : null;
+    return melhor ? { ...melhor, alvo: { ...alvo, ...taxaDe(alvo, Math.min(melhor.h, alvo.altura)) } } : null;
   }
 
   function comando(fonte) {
@@ -314,7 +327,7 @@ export function criarAoVivo({ dados, db, gravar }) {
       '-map 0:v', temSom ? '-map 1:a' : '',
       filtros.length ? `-vf ${filtros.join(',')}` : '',
       m.fps > fps + 0.5 ? `-r ${fps}` : '',
-      `-c:v libx264 -preset superfast -tune zerolatency -profile:v high -level:v 4.2 -pix_fmt yuv420p -g ${g} -keyint_min ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k`,
+      `-c:v libx264 -preset superfast -tune zerolatency -profile:v high -level:v ${Math.min(m.h, m.alvo.altura) > 1088 ? 5.1 : 4.2} -pix_fmt yuv420p -g ${g} -keyint_min ${g} -bf 0 -crf ${m.alvo.crf} -maxrate ${m.alvo.kbps}k -bufsize ${m.alvo.kbps}k`,
       // som com horários contínuos (pela contagem de amostras): lido pelo relógio, cada pacote de 20 ms vinha
       // marcado entre 17 e 23 ms e o som chegava entrecortado nos aparelhos
       temSom ? '-af aresample=async=1000 -c:a libopus -b:a 128k -ar 48000 -ac 2 -application lowdelay' : '-an',
@@ -336,8 +349,9 @@ export function criarAoVivo({ dados, db, gravar }) {
   function niveis(modo, aj) {
     const alvo = QUALIDADES_AO_VIVO[aj.qualidade] || QUALIDADES_AO_VIVO.alta;
     const alt = modo?.saidaAltura || alvo.altura;
-    const n = [{ nivel: 0, altura: alt, kbps: alvo.kbps }];
-    DEGRAUS.forEach((d, i) => { if (d.kbps < alvo.kbps * 0.8 && d.altura <= alt) n.push({ nivel: i + 1, altura: d.altura, kbps: d.kbps }); });
+    const { kbps } = taxaDe(alvo, alt);
+    const n = [{ nivel: 0, altura: alt, kbps }];
+    DEGRAUS.forEach((d, i) => { if (d.kbps < kbps * 0.8 && d.altura <= alt) n.push({ nivel: i + 1, altura: d.altura, kbps: d.kbps }); });
     return n;
   }
 

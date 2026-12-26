@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.50"
+version: "2.0.51"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,13 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle remoto: com um teclado físico ligado (computador, iPad, Mac, box ou Android), cada botão do controle mostra embaixo, em miniatura, a tecla do teclado que faz a mesma coisa.
+  No Ar: cada placa de captura agora transmite na maior resolução que ela consegue (antes era sempre 1080p); a internet fraca do carro continua com as versões mais leves.
+
+
+  Box do carro: o No Ar não fica mais mudo por um engasgo da internet confundido com ligação, e a transmissão é reaberta sozinha se o som parar de chegar.
+
+
+  Mac: corrige o app que fechava ao abrir uma placa no No Ar.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

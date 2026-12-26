@@ -50,8 +50,8 @@ struct TelaBiblioteca: View {
         .avisosTVs(tvs)
         .environmentObject(acoes)
         .environmentObject(tvs)
-        .sheet(isPresented: $ajustes) { TelaAjustes() }
-        .sheet(item: $acoes.categorias) { v in TelaCategorias(video: v) }
+        .sheet(isPresented: $ajustes) { TelaAjustes().environmentObject(estado) }
+        .sheet(item: $acoes.categorias) { v in TelaCategorias(video: v).environmentObject(estado) }
         // Continuar ou começar de novo
         .confirmationDialog(acoes.escolher?.titulo ?? "", isPresented: Binding(get: { acoes.escolher != nil }, set: { if !$0 { acoes.escolher = nil } }),
                             titleVisibility: .visible, presenting: acoes.escolher) { v in

@@ -127,7 +127,7 @@ struct AbaGeral: View {
                 Caixa { Text("Esta TV aceita ADB pela rede sem pedir permissão. Desligue a depuração quando não estiver usando.").font(.footnote) }
             }
         }
-        .sheet(isPresented: $aplicar) { JanelaAplicarPreset(preset: nil, tv: tv) }
+        .sheet(isPresented: $aplicar) { JanelaAplicarPreset(preset: nil, tv: tv).environmentObject(g) }
     }
 }
 

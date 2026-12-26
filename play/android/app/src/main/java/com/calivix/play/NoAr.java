@@ -245,7 +245,10 @@ public class NoAr extends Activity {
                                 }
                             }
                             if (mudo) { b.position(b.limit()); return true; }
-                            return super.handleBuffer(b, pts, n);
+                            int pico = picoDe(b);
+                            boolean foi = super.handleBuffer(b, pts, n);
+                            if (foi) { somEm = android.os.SystemClock.uptimeMillis(); somPico = Math.max(somPico, pico); }
+                            return foi;
                         }
                         @Override public boolean hasPendingData() { return !mudo && super.hasPendingData(); }
                         @Override public void play() { if (!mudo) super.play(); }
@@ -303,7 +306,54 @@ public class NoAr extends Activity {
         });
         player.setPlayWhenReady(true);
         h.removeCallbacks(medirEstavel); h.postDelayed(medirEstavel, 10000);
+        somEm = 0; somPico = 0; somPulos = 0;
+        h.removeCallbacks(vigiaSom); h.postDelayed(vigiaSom, 2000);
     }
+
+    // 2.0.51: vigia do som. O som sumia com a imagem andando e só voltava saindo do No Ar. Se o som para de chegar à
+    // saída por 6 s com a imagem tocando (fora de uma ligação), a transmissão é reaberta. E a cada minuto a box conta ao
+    // servidor se o som passou e com que força: "pico 0" = veio em silêncio do servidor; pico alto sem som no carro = a
+    // saída de som da box ficou muda.
+    private volatile long somEm;
+    private volatile int somPico;
+    private int somPulos;
+    private long somReabertoEm, somContadoEm, somEsperaReabrir = 60_000;
+    /** O maior valor (0 a 32767) das amostras de 16 bits do pedaço, sem mexer nele. */
+    private static int picoDe(java.nio.ByteBuffer b) {
+        java.nio.ByteBuffer c = b.duplicate().order(java.nio.ByteOrder.nativeOrder());
+        int p = 0;
+        for (int i = c.position(); i + 1 < c.limit(); i += 16) p = Math.max(p, Math.abs((int) c.getShort(i)));
+        return Math.min(p, 32767);
+    }
+    private void contarSom(String motivo) {
+        Log.i(TAG, "som: " + motivo);
+        final JSONObject j = new JSONObject();
+        try { j.put("nivel", continuo ? nivelContinuo : 0); j.put("largura", imgW); j.put("altura", imgH); j.put("motivo", nomeModo() + " · som: " + motivo); } catch (Exception ignore) {}
+        final String caminho = "/api/aovivo/" + Uri.encode(fonte) + "/medidas";
+        Api.FILA.execute(() -> { try { Api.chamar(Ajustes.servidor(this), Ajustes.token(this), "POST", caminho, j); } catch (Exception ignore) {} });
+    }
+    private final Runnable vigiaSom = new Runnable() {
+        @Override public void run() {
+            if (player == null || isDestroyed()) return;
+            h.postDelayed(this, 2000);
+            long agora = android.os.SystemClock.uptimeMillis();
+            boolean tocando = aberto && somLigado && !emLigacao && !rapidoNaTela && player.getPlayWhenReady()
+                && player.getPlaybackState() == androidx.media3.common.Player.STATE_READY;
+            // somEm = 0: esta transmissão ainda não teve som (a placa pode estar sem som mesmo)
+            if (!tocando || somEm == 0 || agora - somEm < 2500) somPulos = 0; else somPulos++;
+            if (somPulos >= 3 && agora - somReabertoEm > somEsperaReabrir) {
+                // se reabrir não resolver, tenta cada vez menos (até 10 min), para não cortar a imagem à toa
+                somEsperaReabrir = agora - somReabertoEm < 2 * somEsperaReabrir ? Math.min(somEsperaReabrir * 2, 600_000) : 60_000;
+                somReabertoEm = agora; somPulos = 0;
+                contarSom("parou, reabrindo");
+                tocarHls();
+            } else if (tocando && somEm > 0 && agora - somContadoEm > 60_000) {
+                somContadoEm = agora;
+                contarSom("ok, pico " + somPico * 100 / 32767 + "%");
+                somPico = 0;
+            }
+        }
+    };
 
     // 2.0.41: medidas do Estável no log (adb logcat -s PlayNoAr): esperas por falta de dados, quadros jogados fora pelo
     // decodificador, qualidade em uso, banda estimada, reserva e ritmo do desenho.
@@ -949,10 +999,13 @@ public class NoAr extends Activity {
             if (!ligacaoSaida) {
                 boolean tocando = player != null && player.getPlayWhenReady() && player.getPlaybackState() == androidx.media3.common.Player.STATE_READY;
                 long pos = tocando ? player.getCurrentPosition() : -1;
-                paradoMs = tocando && posAntes >= 0 && Math.abs(pos - posAntes) < 50 ? paradoMs + 500 : 0;
+                // 2.0.51: só com reserva. Sem ela, quem parou foi a internet, e o No Ar ficava mudo como numa ligação
+                boolean comReserva = tocando && player.getTotalBufferedDuration() > 700;
+                paradoMs = tocando && posAntes >= 0 && Math.abs(pos - posAntes) < 50 && comReserva ? paradoMs + 500 : 0;
                 posAntes = pos;
                 if (paradoMs >= 1000) { ligacaoSaida = true; paradoMs = 0; sonda.iniciar(); Log.i(TAG, "ligação: saída de som parada"); }
             } else if (sonda.andando()) { ligacaoSaida = false; sonda.parar(); posAntes = -1; }
+            else sonda.insistir(); // 2.0.51: a sonda que não abriu (ou morreu) deixava o No Ar mudo até sair dele
             ligacao(ligacaoModo || ligacaoSaida);
         }
     };
@@ -976,6 +1029,7 @@ public class NoAr extends Activity {
         emLigacao = em;
         semSaidaDeSom = em;
         Log.i(TAG, "ligação: " + (em ? "começou" : "acabou"));
+        contarSom("ligação " + (em ? "começou" : "acabou") + (ligacaoModo ? " (Android)" : ligacaoSaida ? " (saída parada)" : ""));
         if (em && rapido != null) pararRapido(true); // o WebRTC prende o som numa ligação: volta ao Estável
         faixaSom();
         aplicarSom();

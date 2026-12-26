@@ -87,6 +87,7 @@ struct AbaNoAr: View {
         .sheet(isPresented: $adicionar) { adicionarPlaca }
         .sheet(item: $qualidade) { f in
             JanelaQualidade(fonte: f, qualidades: lista?.qualidades ?? []) { r in atualizar(r) }
+                .environmentObject(estado)
         }
         .alert("Renomear", isPresented: Binding(get: { renomear != nil }, set: { if !$0 { renomear = nil } })) {
             TextField(renomear?.nomeOriginal ?? "Nome", text: $novoNome)
@@ -284,6 +285,7 @@ struct TelaNoAr: View {
         .onChange(of: t.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
         .sheet(isPresented: $qualidade) {
             JanelaQualidade(fonte: t.fonte, qualidades: t.qualidades) { r in t.mudou(r) }
+                .environmentObject(estado)
         }
         // teclado do iPad: vai para o aparelho desta placa mesmo com o controle fechado
         .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
