@@ -347,7 +347,14 @@ async function api(req, res, url) {
     const g = await aoVivo.continuo(r[1], Number(url.searchParams.get('nivel')) || 0, ac.signal);
     res.writeHead(200, { 'content-type': 'video/mp4', 'cache-control': 'no-store' });
     res.flushHeaders?.();
-    Readable.fromWeb(g.body).on('error', () => res.destroy()).pipe(res);
+    const vindo = Readable.fromWeb(g.body).on('error', () => res.destroy());
+    // 2.0.52: a box que perde a internet ou é desligada não avisa: a transmissão ficava aberta para ninguém, com a
+    // imagem parada, e podia ser entregue assim a quem voltasse. 30 s sem nada passar = fecha (a box abre outra).
+    let ultimo = Date.now();
+    vindo.on('data', () => { ultimo = Date.now(); });
+    const vigia = setInterval(() => { if (Date.now() - ultimo > 30000) res.destroy(); }, 5000);
+    res.on('close', () => clearInterval(vigia));
+    vindo.pipe(res);
     return;
   }
   if ((r = /^\/api\/aovivo\/(\w+)\/webrtc$/.exec(p)) && m === 'POST') {

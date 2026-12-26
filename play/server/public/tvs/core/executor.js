@@ -31,9 +31,10 @@ export const ACOES = {
 
 // ctx: { transporte, jwk, tls() (só no Node: certificado para a depuração por Wi-Fi), log(l), registro (estado anterior ou null), salvarRegistro(r), apkLauncher(), arquivo(nome),
 //        relatar({ sondagem, inventario, captura }) }
-export async function conectarTv(ctx, alvo, { aoPedirPermissao } = {}) {
+export async function conectarTv(ctx, alvo, { aoPedirPermissao, soConhecida } = {}) {
   const adb = new Adb(ctx.transporte, new ChaveAdb(ctx.jwk, 'calivix@' + (ctx.aparelho || 'app')));
-  await adb.conectar(alvo.ip, alvo.porta || 5555, { aoPedirPermissao, esperarPermissao: 120000, tls: ctx.tls });
+  try { await adb.conectar(alvo.ip, alvo.porta || 5555, { aoPedirPermissao, soConhecida, esperarPermissao: 120000, tls: ctx.tls }); }
+  catch (e) { adb.fechar(); throw e; }
   return adb;
 }
 

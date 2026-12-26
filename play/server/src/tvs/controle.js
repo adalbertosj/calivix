@@ -87,7 +87,7 @@ export const ATALHOS = [
   { pacote: 'com.calivix.play', nome: 'Calivix' },
 ];
 
-export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
+export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontrar }) {
   db.controle ||= {};
   db.controle.aparelhos ||= {};
   if (!db.controle.chave) { db.controle.chave = novaChaveRemoto(); banco.gravarJa(); }
@@ -156,7 +156,9 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     return null;
   }
   async function abrirV2(id, f) {
-    const host = await hostV2(f);
+    let host = await hostV2(f);
+    // 2.0.52: não respondeu em nenhum endereço conhecido: procura a TV pelo número de série (o roteador pode ter trocado o dela)
+    if (!host && f.tvId && await reencontrar?.(db.tvs[f.tvId])) host = await hostV2(exigir(id));
     if (!host) throw erro(502, `${f.nome}: o serviço de controle (porta 6466) não responde. A TV está ligada na tomada e com o "controle pelo celular" ativo?`);
     const c = new ConexaoRemoto(host, cred(), { modelo: 'Calivix Remote', fabricante: 'Calivix' });
     try { await c.conectar(); } catch (e) {
@@ -173,10 +175,17 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb }) {
     const adb = await conectarAdb(db.tvs[f.tvId]);
     return adb;
   }
+  const responde = (adb) => adb.shell('echo vivo', 2500).then((s) => String(s).includes('vivo'), () => false);
   async function conexao(id) {
     const f = exigir(id);
     if (f.ir) { await emissor(id).autenticar().catch((e) => { throw erro(502, `${f.nome}: ${e.message}`); }); mudou(id); return {}; }
     let c = conexoes.get(id);
+    // 2.0.52: a box que reinicia (ou sai da tomada) não avisa que a conexão acabou, e as teclas iam para o vazio por
+    // vários minutos. Depois de 4 s sem uso, confere se ela ainda responde; se não, abre outra.
+    if (c?.adb && Date.now() - c.usado > 4000 && !(await responde(c.adb))) {
+      if (conexoes.get(id) === c) fecharConexao(id);
+      c = conexoes.get(id);
+    }
     if (c && (c.v2?.pronta || c.adb)) { c.usado = Date.now(); return c; }
     if (c?.abrindo) return c.abrindo;
     if (f.metodo === 'v2' && !f.pareadoEm) throw erro(409, `${f.nome} ainda não foi pareado com o controle`);

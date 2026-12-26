@@ -131,7 +131,8 @@ export class Adb {
   constructor(transporte, chave) { this.transporte = transporte; this.chave = chave; this.proximoId = 1; this.fluxos = new Map(); }
 
   // tls: função assíncrona que devolve { cert, key } em PEM (só no Node; ver server/src/adb-tls.js).
-  async conectar(host, porta = 5555, { tempo = 8000, esperarPermissao = 60000, aoPedirPermissao, tls } = {}) {
+  // soConhecida: desiste se o aparelho ainda não aceita esta chave, em vez de pedir a permissão na tela dele.
+  async conectar(host, porta = 5555, { tempo = 8000, esperarPermissao = 60000, aoPedirPermissao, soConhecida, tls } = {}) {
     this.host = host; this.porta = porta;
     this.sock = await this.transporte.conectar(host, porta, tempo);
     this.fila = new Fila();
@@ -162,6 +163,7 @@ export class Adb {
         this._enviar(CMD.AUTH, AUTH_ASSINATURA, 0, this.chave.assinar(m.dados));
         assinou = true;
       } else if (assinou === true) {
+        if (soConhecida) { this.fechar(); throw new Error('Este aparelho não conhece a chave do Calivix'); }
         // a TV não conhece esta chave: mandamos a pública e ela pergunta na tela
         aoPedirPermissao && aoPedirPermissao();
         this._enviar(CMD.AUTH, AUTH_CHAVE, 0, enc.encode(this.chave.publicaAndroid() + '\0'));

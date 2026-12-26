@@ -175,11 +175,11 @@ function juntarMesmaTv(lida) {
 // Na depuração por Wi-Fi (adbTls) a porta muda sempre que ela é religada: se a última não responde, o servidor
 // varre as portas (~1 min), no máximo a cada 10 min por TV, e guarda a nova.
 const varridas = new Map();
-async function alcancarTv(t, { varrer = true } = {}) {
+async function alcancarTv(t, { varrer = true, intervalo } = {}) {
   const hosts = [t.tailnetIp, t.ip].filter(Boolean);
   if (!t.adbTls) {
     for (const ip of hosts) if (await sondarPorta(ip, t.porta || 5555, 1500)) return { ip, porta: t.porta || 5555 };
-    return null;
+    return reencontrarTv(t, intervalo);
   }
   for (const ip of hosts) if (t.porta && await sondarAdb(ip, t.porta) === 'tls') return { ip, porta: t.porta };
   if (!varrer || Date.now() - (varridas.get(t.id) || 0) < 10 * 60000) return null;
@@ -191,6 +191,46 @@ async function alcancarTv(t, { varrer = true } = {}) {
   return null;
 }
 
+// 2.0.52: a TV que mudou de endereço (o roteador deu outro depois de um reinício). Procura na rede de casa dela quem
+// responde na mesma porta do ADB e fica com o que tiver o número de série dela. Nunca pede permissão a um aparelho
+// desconhecido (soConhecida): só entra em quem já aceita a chave do Calivix. Quem usa o controle busca no máximo
+// a cada 15 s e as tarefas à espera, a cada 10 min; quem pedir durante uma busca (uns 5 s) espera a mesma.
+const buscas = new Map(); // id -> { em, p }
+function reencontrarTv(t, intervalo = 15000) {
+  const serie = t.serial || t.sondagem?.serial;
+  if (!serie || !/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(t.ip || '')) return null;
+  const b = buscas.get(t.id);
+  if (b && (b.correndo || Date.now() - b.em < intervalo)) return b.p;
+  const nova = { em: Date.now(), correndo: true };
+  nova.p = (async () => {
+    const porta = t.porta || 5555, rede = t.ip.split('.').slice(0, 3).join('.'), antes = t.ip;
+    const outras = new Set(Object.values(db.tvs).filter((x) => x.id !== t.id && x.ip).map((x) => x.ip));
+    const ips = Array.from({ length: 254 }, (_, i) => `${rede}.${i + 1}`), abertas = [];
+    for (let i = 0; i < ips.length; i += 64) {
+      const r = await Promise.all(ips.slice(i, i + 64).map((ip) => sondarPorta(ip, porta, 1200)));
+      r.forEach((ok, k) => { if (ok) abertas.push(ips[i + k]); });
+    }
+    // os endereços guardados das outras TVs por último: duas TVs podem ter trocado de endereço entre si
+    abertas.sort((a, b) => outras.has(a) - outras.has(b));
+    for (const ip of abertas) {
+      let adb = null;
+      try {
+        adb = await conectarTv({ transporte: transporteNode, jwk: db.chaveAdb, aparelho: 'servidor' }, { ip, porta }, { soConhecida: true });
+        if ((await adb.shell('getprop ro.serialno', 5000)).trim() !== serie) continue;
+      } catch { continue; } finally { try { adb?.fechar(); } catch {} }
+      if (db.tvs[t.id] !== t) return null; // foi apagada ou juntada a outra durante a busca
+      if (t.ip === antes && ip !== antes) {
+        console.log(`[tvs] ${t.nome}: mudou de ${antes} para ${ip}`);
+        t.ip = ip; banco.gravar(); avisar('tvs', { tvId: t.id });
+      }
+      return { ip, porta };
+    }
+    return null;
+  })().catch(() => null).finally(() => { nova.correndo = false; nova.em = Date.now(); });
+  buscas.set(t.id, nova);
+  return nova.p;
+}
+
 let ocupado = new Set();
 async function tentarNoServidor(tarefa) {
   // TVS_SO_LEITURA=1: teste com uma cópia dos dados reais, sem o servidor de teste mexer nas TVs
@@ -200,7 +240,7 @@ async function tentarNoServidor(tarefa) {
   if (!t || ocupado.has(t.id)) return false;
   ocupado.add(t.id);
   let alvo = null;
-  try { alvo = await alcancarTv(t); } finally { ocupado.delete(t.id); }
+  try { alvo = await alcancarTv(t, { intervalo: 10 * 60000 }); } finally { ocupado.delete(t.id); }
   if (!alvo || tarefa.status !== 'pendente' || ocupado.has(t.id)) return false;
   ocupado.add(t.id);
   tarefa.status = 'executando'; tarefa.assumidaPor = 'servidor'; tarefa.inicio = agora();
@@ -464,13 +504,22 @@ rota('POST', '/api/tvs/:id/preset/:pid', async (req, s, { id: tvId, pid }) => ap
 // Calivix Remote: controle remoto virtual dos aparelhos (Android TV Remote v2, ou ADB como alternativa)
 const controle = criarControle({
   db, banco, avisar, erro,
+  reencontrar: (t) => alcancarTv(t, { varrer: false }),
   conectarAdb: async (t) => {
+    const abrir = async (alvo) => {
+      if (!alvo) throw erro(502, `${t.nome} não responde ao ADB agora`);
+      const adb = await conectarTv({ transporte: transporteNode, jwk: db.chaveAdb, aparelho: 'servidor', tls: async () => credenciais(db.chaveAdb) }, { ...t, ...alvo },
+        { aoPedirPermissao: () => avisar('controle', { id: t.id, aviso: 'Confirme na TV: "Permitir depuração USB?"' }) });
+      try { await confirmarIdentidade(adb, t); } catch (e) { adb.fechar(); throw e; }
+      return adb;
+    };
     const alvo = await alcancarTv(t, { varrer: false });
-    if (!alvo) throw erro(502, `${t.nome} não responde ao ADB agora`);
-    const adb = await conectarTv({ transporte: transporteNode, jwk: db.chaveAdb, aparelho: 'servidor', tls: async () => credenciais(db.chaveAdb) }, { ...t, ...alvo },
-      { aoPedirPermissao: () => avisar('controle', { id: t.id, aviso: 'Confirme na TV: "Permitir depuração USB?"' }) });
-    await confirmarIdentidade(adb, t);
-    return adb;
+    try { return await abrir(alvo); } catch (e) {
+      // 2.0.52: no endereço guardado agora está outro aparelho: procura para onde esta TV foi
+      const novo = /número de série diferente/.test(e.message) && !t.adbTls && await reencontrarTv(t);
+      if (!novo || novo.ip === alvo.ip) throw e;
+      return abrir(novo);
+    }
   },
 });
 controle.rotas(rota, corpo);
