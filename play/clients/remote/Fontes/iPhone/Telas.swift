@@ -47,7 +47,21 @@ struct EntrarView: View {
 }
 
 // ---------- controle ----------
+/// O controle embutido ao lado (ou embaixo) da transmissão no Calivix do iPhone: ganha os botões de tela cheia e de
+/// fechar. Nil fora dali (Calivix Remote, iPad e Mac): nada muda.
+public struct PainelControle {
+    let expandido: Bool
+    let expandir: () -> Void
+    let fechar: () -> Void
+    public init(expandido: Bool, expandir: @escaping () -> Void, fechar: @escaping () -> Void) {
+        self.expandido = expandido; self.expandir = expandir; self.fechar = fechar
+    }
+}
+private struct ChavePainel: EnvironmentKey { static let defaultValue: PainelControle? = nil }
+extension EnvironmentValues { var painelControle: PainelControle? { get { self[ChavePainel.self] } set { self[ChavePainel.self] = newValue } } }
+
 struct ControleView: View {
+    @Environment(\.painelControle) private var painel
     @EnvironmentObject var m: Modelo
     @State private var escolher = false
     @State private var digitando = false
@@ -102,8 +116,30 @@ struct ControleView: View {
         .onAppear { m.iniciar() }
     }
 
+    /// No painel embutido estreito, as teclas do aparelho vão para uma segunda linha (não cabem ao lado do nome)
+    private var duasLinhas: Bool { painel.map { !($0.expandido && alturaClasse == .compact) } ?? false }
     private var topo: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                escolhaAparelho
+                Spacer(minLength: 0)
+                if !duasLinhas { acoes }
+                if let p = painel {
+                    Button(action: p.expandir) {
+                        Redondo(icone: p.expandido ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", cor: Cor.cartao2, tam: 44)
+                    }.buttonStyle(.plain).accessibilityLabel(p.expandido ? "Mostrar a transmissão" : "Controle em tela cheia")
+                    Button(action: p.fechar) { Redondo(icone: "xmark", cor: Cor.cartao2, tam: 44) }
+                        .buttonStyle(.plain).accessibilityLabel("Fechar o controle")
+                }
+            }
+            if duasLinhas, m.superAtual == nil, m.atual?.pronto == true {
+                // à esquerda: o Ligar/desligar não pode ficar embaixo do Fechar (fácil de errar)
+                HStack(spacing: 12) { acoes; Spacer(minLength: 0) }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, painel == nil ? 8 : 6).background(Cor.fundo)
+    }
+    private var escolhaAparelho: some View {
             Button { escolher = true } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -113,7 +149,8 @@ struct ControleView: View {
                     Text(situacao).font(.footnote).foregroundStyle(Cor.fraco).lineLimit(1)
                 }
             }.buttonStyle(.plain)
-            Spacer()
+    }
+    @ViewBuilder private var acoes: some View {
             if m.superAtual != nil {
                 EmptyView()
             } else if let a = m.atual, a.pronto, a.infravermelho {
@@ -148,7 +185,11 @@ struct ControleView: View {
                     Image(systemName: m.anexo(de: a)?.itens.isEmpty == false ? "square.grid.3x3.square.fill" : "plus.square.on.square").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
                 }.foregroundStyle(Cor.fraco).accessibilityLabel("Meus botões")
                 Button { m.tecladoAtivo.toggle(); focoTeclado = m.tecladoAtivo } label: {
-                    Label(m.tecladoAtivo ? "Ativado" : "Desativado", systemImage: "keyboard").font(.footnote.bold())
+                    Group {
+                        if painelBaixo && duasLinhas { Image(systemName: "keyboard") } // estreito: só o ícone, aceso ou apagado
+                        else { Label(m.tecladoAtivo ? "Ativado" : "Desativado", systemImage: "keyboard").lineLimit(1) }
+                    }
+                        .font(.footnote.bold()).accessibilityLabel(m.tecladoAtivo ? "Teclado ativado" : "Teclado desativado")
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(m.tecladoAtivo ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
                         .overlay(Capsule().stroke(m.tecladoAtivo ? Cor.acento : Cor.linha))
@@ -160,8 +201,6 @@ struct ControleView: View {
                 }
                 BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44) }
             }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8).background(Cor.fundo)
     }
     private var situacao: String {
         if let s = m.superAtual {
@@ -194,8 +233,9 @@ struct ControleView: View {
     }
 
     // Botões: direcional redondo e uma grade de botões (deitado: o direcional à esquerda, a grade à direita)
+    // (no painel embutido em pé também lado a lado: sobra pouca altura e o direcional ficaria pequeno)
     @ViewBuilder private func classico(_ a: Aparelho) -> some View {
-        let deitado = alturaClasse == .compact
+        let deitado = alturaClasse == .compact || painel?.expandido == false
         VStack(spacing: deitado ? 8 : 12) {
             if digitando { caixaTexto }
             if deitado {
@@ -401,6 +441,9 @@ struct ControleView: View {
         return false
     }
 
+    /// No painel embutido baixo (iPhone deitado), as teclas encolhem um pouco para caberem todas
+    private var painelBaixo: Bool { painel != nil && alturaClasse == .compact }
+    private var alturaTecla: CGFloat { painelBaixo ? 34 : 44 }
     private func tecla(_ t: String, _ i: String, texto: String? = nil, alto: Bool = false) -> some View {
         BotaoTecla(repete: repete.contains(t), acao: { m.tecla(t) }) {
             Group {
@@ -409,7 +452,7 @@ struct ControleView: View {
                 else { Image(systemName: i).font(.system(size: 18, weight: .semibold)) }
             }
             .padding(.bottom, kbd(t) == nil ? 0 : 10)
-            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: alto ? .infinity : 44)
+            .frame(maxWidth: .infinity, minHeight: alturaTecla, maxHeight: alto ? .infinity : alturaTecla)
             .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
             .etiquetaTecla(kbd(t))
@@ -469,10 +512,23 @@ struct ControleView: View {
     private func rotulo(_ t: String) -> Aparelho.Rotulo? { m.atual?.rotulos?[t] }
     // os botões do receptor de TV a cabo (o modelo de sempre)
     @ViewBuilder private var teclasReceptor: some View {
-        dpadIr.frame(maxWidth: 230)
-        HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
-        HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
-        HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
+        if painelBaixo {
+            // iPhone deitado: as teclas mais usadas ao lado do direcional, sem precisar rolar
+            HStack(spacing: 12) {
+                dpadIr.frame(maxWidth: 170)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("CH_UP", "", texto: "CH+") }
+                    HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("CH_DOWN", "", texto: "CH−") }
+                    HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal") }
+                }
+            }
+            HStack(spacing: 8) { teclaIr("GUIDE", "", texto: "Guia"); teclaIr("INFO", "", texto: "Info"); teclaIr("MUTE", "speaker.slash") }
+        } else {
+            dpadIr.frame(maxWidth: 230)
+            HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
+            HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
+            HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
+        }
         ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
             HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
         }

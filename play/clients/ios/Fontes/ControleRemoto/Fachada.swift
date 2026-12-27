@@ -8,16 +8,18 @@ public struct TelaControleRemoto: View {
     let servidor: String
     let token: String
     let seguirNoAr: Bool
+    let painel: PainelControle?
     @StateObject private var m = Modelo()
     @Environment(\.scenePhase) private var fase
 
-    public init(servidor: String, token: String, seguirNoAr: Bool = false) {
-        self.servidor = servidor; self.token = token; self.seguirNoAr = seguirNoAr
+    public init(servidor: String, token: String, seguirNoAr: Bool = false, painel: PainelControle? = nil) {
+        self.servidor = servidor; self.token = token; self.seguirNoAr = seguirNoAr; self.painel = painel
     }
 
     public var body: some View {
         ControleView()
             .environmentObject(m)
+            .environment(\.painelControle, painel)
             .tint(Cor.acento)
             #if targetEnvironment(macCatalyst)
             // Mac: a janela pode ficar bem larga; o controle fica do tamanho de um controle, no meio

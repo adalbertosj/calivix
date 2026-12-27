@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.52"
+version: "2.0.53"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,13 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle: o Calivix reencontra sozinho a TV ou TV box que mudou de endereço na rede (depois de um reinício ou de uma queda de energia), conferindo o número de série, e volta a enviar as teclas sem precisar cadastrar de novo.
-
-
-  Controle: depois que a box reinicia, a primeira tecla já abre uma conexão nova em vez de se perder.
-
-
-  No Ar na box do carro: uma transmissão parada há 30 segundos é encerrada pelo servidor, para a box abrir outra.
+  iPhone: no No Ar, o controle remoto divide a tela com a transmissão, sem cobrir a imagem. Em pé, a imagem fica em cima e o controle embaixo; deitado, a imagem fica à esquerda e o controle à direita. Botões novos no controle: fechar e tela cheia.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

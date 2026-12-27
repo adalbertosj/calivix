@@ -252,6 +252,10 @@ struct TelaNoAr: View {
     @ObservedObject private var flutuante = Flutuante.shared
     @State private var qualidade = false
     @State private var controle = false
+    /// iPhone: o controle divide a tela com a imagem, sem cobri-la (iPad e Mac continuam com a janela própria)
+    @State private var expandido = false
+    private let ehIphone = UIDevice.current.userInterfaceIdiom == .phone
+    private var embutido: Bool { ehIphone && controle }
     @StateObject private var botoes: BotoesNaTela
 
     init(t: Transmissao) {
@@ -260,26 +264,45 @@ struct TelaNoAr: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            CamadaImagem(t: t).ignoresSafeArea()
-            Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
-                .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
-            if let m = t.mensagem {
-                VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
-                    .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(30)
+        GeometryReader { g in
+            let d = Divisao(g, imagem: t.tamanho, dividido: embutido)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                CamadaImagem(t: t).noLugar(d.imagem)
+                Color.clear.contentShape(Rectangle())
+                    .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
+                    .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
+                    .noLugar(d.imagem)
+                ZStack {
+                    if let m = t.mensagem {
+                        VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
+                            .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(embutido ? 8 : 30)
+                    }
+                    if visiveis && !flutuante.ativo { controles.transition(.opacity) }
+                    if let a = t.aviso {
+                        VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
+                    }
+                }
+                .noLugar(d.botoes)
+                if embutido {
+                    let r = expandido ? d.tudo : d.controle
+                    TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true,
+                                       painel: PainelControle(expandido: expandido, expandir: { expandido.toggle() }, fechar: { controle = false }))
+                        // painel baixo: o controle usa a disposição deitada, que cabe sem rolar
+                        .environment(\.verticalSizeClass, r.height < 430 ? .compact : .regular)
+                        .noLugar(r)
+                        .transition(.move(edge: d.deitado ? .trailing : .bottom))
+                }
             }
-            if visiveis && !flutuante.ativo { controles.transition(.opacity) }
-            if let a = t.aviso {
-                VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
-            }
+            .animation(.easeInOut(duration: 0.25), value: controle)
+            .animation(.easeInOut(duration: 0.25), value: expandido)
         }
+        .ignoresSafeArea(.keyboard)
         .janelaFlutuante(flutuante)
         .foregroundStyle(.white)
         .animation(.easeOut(duration: 0.2), value: visiveis)
-        .statusBarHidden(!visiveis)
+        .statusBarHidden(!visiveis && !embutido)
         .persistentSystemOverlays(.hidden)
         .onAppear { acordar() }
         .onChange(of: t.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
@@ -290,7 +313,7 @@ struct TelaNoAr: View {
         // teclado do iPad: vai para o aparelho desta placa mesmo com o controle fechado
         .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
         // controle remoto do aparelho ligado nesta placa (o do Calivix Remote), por baixo da imagem
-        .sheet(isPresented: $controle) {
+        .sheet(isPresented: Binding(get: { controle && !ehIphone }, set: { if !$0 { controle = false } })) {
             TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
@@ -327,7 +350,8 @@ struct TelaNoAr: View {
                     Button { t.mudo.toggle(); acordar() } label: { Pilula(icone: t.mudo ? "speaker.slash.fill" : "speaker.wave.2.fill", texto: t.mudo ? "Sem som" : "Som") }
                 }
                 Button { qualidade = true } label: { Pilula(icone: "slider.horizontal.3", texto: "Qualidade") }
-                Button { controle = true } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") }
+                // com o controle ao lado da imagem, quem fecha é o ✕ dele (e os outros botões cabem sem cortar)
+                if !embutido { Button { expandido = false; controle = true; acordar() } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") } }
                 Spacer(minLength: 0)
                 BotaoTelaCheia { acordar() }
                 Button { withAnimation { t.preencher.toggle() }; acordar() } label: {
@@ -345,10 +369,46 @@ struct TelaNoAr: View {
         Task { await botoes.buscar() }
         esconder = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && t.mensagem == nil && !qualidade && !controle { visiveis = false }
+            if !Task.isCancelled && t.mensagem == nil && !qualidade && (!controle || ehIphone) { visiveis = false }
         }
     }
     private func ocultar() { esconder?.cancel(); if t.mensagem == nil { visiveis = false } }
+}
+
+/// Onde ficam a imagem e o controle na tela do No Ar. As medidas partem da área segura (0,0 é o canto dela).
+///   Sem o controle: a imagem ocupa a tela toda.
+///   Em pé: a imagem inteira em cima, na largura da tela, e o controle no resto, embaixo.
+///   Deitado: o controle à direita e a imagem, reduzida na proporção, à esquerda.
+struct Divisao {
+    let imagem: CGRect, botoes: CGRect, controle: CGRect, tudo: CGRect
+    let deitado: Bool
+    init(_ g: GeometryProxy, imagem tam: CGSize, dividido: Bool) {
+        let s = g.size, m = g.safeAreaInsets
+        let area = CGRect(origin: .zero, size: s)
+        tudo = area
+        deitado = s.width > s.height
+        let proporcao = tam.width > 0 && tam.height > 0 ? tam.width / tam.height : 16 / 9
+        guard dividido else {
+            imagem = CGRect(x: -m.leading, y: -m.top, width: s.width + m.leading + m.trailing, height: s.height + m.top + m.bottom)
+            botoes = area; controle = area
+            return
+        }
+        if deitado {
+            let largura = min(max(320, s.width * 0.42), 400)
+            let livre = max(1, s.width - largura - 8)
+            let w = min(livre, s.height * proporcao), h = w / proporcao
+            imagem = CGRect(x: 0, y: (s.height - h) / 2, width: w, height: h)
+            controle = CGRect(x: s.width - largura, y: 0, width: largura, height: s.height)
+        } else {
+            let h = min(s.width / proporcao, s.height * 0.45)
+            imagem = CGRect(x: 0, y: 0, width: s.width, height: h)
+            controle = CGRect(x: 0, y: h, width: s.width, height: s.height - h)
+        }
+        botoes = imagem
+    }
+}
+extension View {
+    func noLugar(_ r: CGRect) -> some View { frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY) }
 }
 
 /// A camada da imagem ao vivo, guardada na Transmissao (continua viva na miniatura)
