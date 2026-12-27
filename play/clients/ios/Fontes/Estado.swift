@@ -35,6 +35,8 @@ final class Estado: ObservableObject {
     }
     @Published var busca = ""
     @Published var aviso: String?
+    /// O controle está aberto ao lado da imagem (no Mac o Esc passa a ser o Voltar do aparelho)
+    @Published var controleAberto = false
     /// O player aberto (ou na miniatura, com a tela do player fechada)
     @Published var reprodutor: Reprodutor?
     /// O Ao vivo › No Ar aberto (ou na miniatura)

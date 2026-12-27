@@ -41,14 +41,42 @@ final class Modelo: ObservableObject {
     /// A placa no ar (alguém assistindo) com um aparelho ligado nela.
     var noAr: PlacaNoAr? {
         let l = situacao?.noAr ?? []
+        if let placa { return l.first { $0.placa == placa } }
         return l.first { $0.assistindo > 0 && $0.aparelho != nil } ?? (l.count == 1 && l[0].aparelho != nil ? l[0] : nil)
     }
     var atual: Aparelho? {
         if let e = escolhido, let a = aparelhos.first(where: { $0.id == e }) { return a }
         if let p = noAr?.aparelho, let a = aparelhos.first(where: { $0.id == p }) { return a }
+        if let a = peloNome { return a }
+        // com uma placa aberta e sem saber o que está ligado nela, não chuta: a tecla iria para outro aparelho
+        if placa != nil { return nil }
         return aparelhos.first { $0.pronto }
     }
-    var placaDoAtual: PlacaNoAr? { (situacao?.noAr ?? []).first { $0.aparelho == atual?.id } }
+    /// 2.0.54: a placa do No Ar que está aberta neste app (controle embutido). O controle é o do aparelho dela.
+    var placa: String?
+    /// Placa e aparelho com o mesmo nome (o usuário dá o nome às placas): é ele, até a imagem dizer outra coisa
+    private var peloNome: Aparelho? {
+        guard placa != nil, let p = noAr, p.aparelho == nil else { return nil }
+        func n(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let l = aparelhos.filter { $0.pronto && n($0.nome) == n(p.nome) }
+        return l.count == 1 ? l[0] : nil
+    }
+    /// O servidor está descobrindo qual aparelho está ligado na placa aberta
+    @Published var detectando = false
+    private static var detectados: [String: Date] = [:]
+    private func detectar() {
+        guard let placa, !detectando, Date().timeIntervalSince(Self.detectados[placa] ?? .distantPast) > 60 else { return }
+        Self.detectados[placa] = Date()
+        detectando = true
+        Task {
+            let achou = try? await Api.shared.detectar(placa: placa)
+            // a imagem não resolveu (tela escura, vídeo protegido…): vale o de mesmo nome, guardado na placa para os outros apps
+            if achou == nil, let a = peloNome { try? await Api.shared.ligarNaPlaca(placa, a.id) }
+            if achou != noAr?.aparelho || noAr?.aparelho == nil { await atualizar(silencioso: true) }
+            detectando = false
+        }
+    }
+    var placaDoAtual: PlacaNoAr? { atual == nil ? nil : (situacao?.noAr ?? []).first { $0.aparelho == atual?.id } }
 
     // ---------- super controle ----------
     /// Super controle escolhido (aba Aparelhos); sem escolha de aparelho, vale o que a placa no ar tem como padrão.
@@ -133,7 +161,7 @@ final class Modelo: ObservableObject {
         // 2.0.43: com um editor aberto a atualização automática espera (refazer a tela fechava/fazia pular as listas
         // de escolha); e só troca a situação se ela mudou de fato
         if silencioso && editando > 0 { return }
-        do { let n = try await Api.shared.situacao(); if !Self.igual(n, situacao) { situacao = n }; erro = nil; if let e = situacao?.endereco, !e.isEmpty, Api.shared.casa.isEmpty { Api.shared.casa = e } }
+        do { let n = try await Api.shared.situacao(); if !Self.igual(n, situacao) { situacao = n }; erro = nil; detectar(); if let e = situacao?.endereco, !e.isEmpty, Api.shared.casa.isEmpty { Api.shared.casa = e } }
         catch let e as ErroApi where e.status == 401 { sair() }
         catch { if !silencioso || situacao == nil { erro = error.localizedDescription } }
     }
@@ -143,6 +171,10 @@ final class Modelo: ObservableObject {
         ensinando = a?.infravermelho == true && (a?.aprendidas ?? []).isEmpty
         editandoBotoes = false
         escolhido = a?.id
+        // a escolha feita com uma placa aberta fica guardada nela, quando a imagem não tem como descobrir sozinha
+        if let a, let p = noAr, placa != nil, p.padrao == nil, p.aparelho != a.id, p.aparelho == nil || (a.metodo != "adb" && a.tvId == nil) {
+            Task { try? await Api.shared.ligarNaPlaca(p.placa, a.id); await atualizar(silencioso: true) }
+        }
         if let a { Task { if let n = try? await Api.shared.conectar(a.id) { trocar(n) } } }
     }
     private func trocar(_ a: Aparelho) {
@@ -213,6 +245,12 @@ final class Modelo: ObservableObject {
             if oldValue && !modoMouse { rato(fim: true) } // a seta some da TV
         }
     }
+    /// 2.0.54: o mouse sobre a imagem da TV vale direto na tela dela, com o controle aberto ou fechado
+    @Published var mouseNaImagem = UserDefaults.standard.object(forKey: "mouseNaImagem") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(mouseNaImagem, forKey: "mouseNaImagem") }
+    }
+    /// A seta do Android está na tela da TV (a superfície do controle a liga)
+    private(set) var setaNaTv = false
     func vibrar() { tocar(0.6) }
 
     // ---------- disposição do controle ----------
@@ -244,27 +282,55 @@ final class Modelo: ObservableObject {
     init() { Ponte.shared.iniciar(self) }
     #endif
     // Mouse: os movimentos se juntam enquanto o pedido anterior está a caminho (um por vez para a TV)
+    private var rx: Double?, ry: Double? // posição absoluta (0 a 1 da tela da TV): vale a mais nova
     private var rdx = 0.0, rdy = 0.0, rroda = 0.0, rbotoes: [String] = [], rfim = false, rindo = false, ralvo: String?
-    func rato(dx: Double = 0, dy: Double = 0, roda: Double = 0, botao: String? = nil, fim: Bool = false) {
+    func rato(x: Double? = nil, y: Double? = nil, dx: Double = 0, dy: Double = 0, roda: Double = 0, botao: String? = nil, fim: Bool = false) {
         guard let id = atual?.id ?? ralvo else { return }
-        if ralvo != id { rdx = 0; rdy = 0; rroda = 0; rbotoes = [] }
+        if ralvo != id { rx = nil; ry = nil; rdx = 0; rdy = 0; rroda = 0; rbotoes = [] }
         ralvo = id
+        if let x, let y { rx = x; ry = y; rdx = 0; rdy = 0 }
         rdx += dx; rdy += dy; rroda += roda
         if let b = botao { rbotoes.append(b) }
         if fim { rfim = true }
+        setaNaTv = !fim
         guard !rindo else { return }
         rindo = true
         Task {
-            while rdx.rounded() != 0 || rdy.rounded() != 0 || rroda.rounded() != 0 || !rbotoes.isEmpty || rfim {
+            while rx != nil || rdx.rounded() != 0 || rdy.rounded() != 0 || rroda.rounded() != 0 || !rbotoes.isEmpty || rfim {
                 let x = rdx.rounded(), y = rdy.rounded(), r = rroda.rounded()
                 rdx -= x; rdy -= y; rroda -= r
                 var corpo: [String: Any] = ["dx": Int(x), "dy": Int(y), "roda": Int(r)]
+                if let px = rx, let py = ry { corpo["x"] = px; corpo["y"] = py; rx = nil; ry = nil }
                 if !rbotoes.isEmpty { corpo["botao"] = rbotoes.removeFirst() }
                 if rfim && rbotoes.isEmpty { corpo["fim"] = true; rfim = false }
                 do { try await Api.shared.mouse(id, corpo); if aviso != nil { aviso = nil } }
-                catch { aviso = error.localizedDescription; rdx = 0; rdy = 0; rroda = 0; rbotoes = []; rfim = false }
+                catch { aviso = error.localizedDescription; rx = nil; ry = nil; rdx = 0; rdy = 0; rroda = 0; rbotoes = []; rfim = false }
             }
             rindo = false
+        }
+    }
+
+    // ---------- mouse sobre a imagem da TV (2.0.54, Mac; como na página web) ----------
+    // O clique na imagem vira um toque naquele ponto da tela da TV; arrastar e rolar vão junto.
+    private struct Toque { var tipo: String; var x: Double; var y: Double; var roda: Double }
+    private var toques: [Toque] = [], tocando = false
+    func tocarTela(_ tipo: String, x: Double, y: Double, roda: Double = 0) {
+        guard let id = atual?.id else { return }
+        var r = roda
+        if tipo == "mover", toques.last?.tipo == "mover" { toques.removeLast() } // só vale a posição mais nova
+        if tipo == "rolar", let u = toques.last, u.tipo == "rolar" { r += u.roda; toques.removeLast() }
+        toques.append(Toque(tipo: tipo, x: x, y: y, roda: max(-3, min(3, r))))
+        guard !tocando else { return }
+        tocando = true
+        Task {
+            while !toques.isEmpty {
+                let t = toques.removeFirst()
+                var corpo: [String: Any] = ["tocar": t.tipo, "x": t.x, "y": t.y]
+                if t.tipo == "rolar" { corpo["roda"] = t.roda }
+                do { try await Api.shared.mouse(id, corpo); if aviso != nil { aviso = nil } }
+                catch { aviso = error.localizedDescription; toques = [] }
+            }
+            tocando = false
         }
     }
 

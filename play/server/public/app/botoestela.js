@@ -96,7 +96,6 @@ const BotoesTela = (() => {
     const aoToque = (e) => {
       if (e.button > 0 || op.ignorar?.(e.target)) return;
       if (e.target !== camada && camada.contains(e.target) && e.target.closest('button')) return; // um botão da camada
-      if (el.querySelector('.ctlCamada')) return; // o painel está no modo mouse: o toque é da TV
       op.aoToque?.();
       if (sinc) { if (visivel) { pedido++; esconderTudo(); } else mostrarTudo(); return; }
       if (aberto) { pedido++; esconder(); } else mostrar();

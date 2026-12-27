@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.53"
+version: "2.0.54"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,16 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  iPhone: no No Ar, o controle remoto divide a tela com a transmissão, sem cobrir a imagem. Em pé, a imagem fica em cima e o controle embaixo; deitado, a imagem fica à esquerda e o controle à direita. Botões novos no controle: fechar e tela cheia.
+  No Ar: o mouse e o teclado do computador valem direto na transmissão, com o controle aberto ou fechado (Mac, Windows e iPad com teclado, mouse ou trackpad). O clique acontece no mesmo ponto da tela da TV, sem uma segunda seta; o botão direito é o Voltar. No iPad, o dedo continua mostrando os botões.
+
+
+  Teclado físico: acentos e teclas mortas no idioma do teclado (também no teclado americano em português), e segurar uma tecla repete.
+
+
+  Mac: o controle abre ao lado da imagem, com largura ajustável, e todas as janelas dele têm o botão Fechar; Meus botões ficou maior.
+
+
+  Controle: a placa encontra o aparelho ligado nela pela imagem ou pelo nome; sem saber qual é, pergunta em vez de mandar para outro aparelho.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

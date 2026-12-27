@@ -238,6 +238,10 @@ final class Api {
     func abrir(_ id: String, app: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/app", ["app": app]) }
     func digitar(_ id: String, _ texto: String) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/texto", ["texto": texto]) }
     func mouse(_ id: String, _ corpo: [String: Any]) async throws { let _: Ok = try await chamar("POST", "/api/controle/\(id)/mouse", corpo) }
+    /// O servidor descobre qual aparelho está ligado numa placa do No Ar (compara a imagem dela com a tela de cada TV)
+    struct Deteccao: Decodable { let aparelho: String? }
+    func detectar(placa: String) async throws -> String? { let r: Deteccao = try await chamar("POST", "/api/controle/detectar/\(placa)", [:], espera: 40); return r.aparelho }
+    func ligarNaPlaca(_ placa: String, _ id: String) async throws { let _: Ok = try await chamar("PATCH", "/api/aovivo/\(placa)", ["controle": id]) }
     func esquecer(_ id: String, _ oculto: Bool) async throws { let _: Aparelho = try await chamar("PATCH", "/api/controle/\(id)", ["oculto": oculto]) }
     func aprender(_ id: String, _ tecla: String) async throws -> Aparelho { try await chamar("POST", "/api/controle/\(id)/aprender", ["tecla": tecla], espera: 40) }
     func cancelarAprender(_ id: String) async throws { let _: Aparelho = try await chamar("DELETE", "/api/controle/\(id)/aprender") }

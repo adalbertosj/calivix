@@ -252,10 +252,11 @@ struct TelaNoAr: View {
     @ObservedObject private var flutuante = Flutuante.shared
     @State private var qualidade = false
     @State private var controle = false
-    /// iPhone: o controle divide a tela com a imagem, sem cobri-la (iPad e Mac continuam com a janela própria)
+    /// iPhone e Mac: o controle divide a tela com a imagem, sem cobri-la (o iPad continua com a janela própria)
     @State private var expandido = false
-    private let ehIphone = UIDevice.current.userInterfaceIdiom == .phone
-    private var embutido: Bool { ehIphone && controle }
+    @AppStorage("larguraControle") private var largura = LarguraControle.padrao
+    private let divide = LarguraControle.divideATela
+    private var embutido: Bool { divide && controle && !flutuante.ativo }
     @StateObject private var botoes: BotoesNaTela
 
     init(t: Transmissao) {
@@ -265,7 +266,7 @@ struct TelaNoAr: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = Divisao(g, imagem: t.tamanho, dividido: embutido)
+            let d = Divisao(g, imagem: t.tamanho, dividido: embutido, largura: largura)
             ZStack {
                 Color.black.ignoresSafeArea()
                 CamadaImagem(t: t).noLugar(d.imagem)
@@ -273,6 +274,12 @@ struct TelaNoAr: View {
                     .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
                     .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
                     .noLugar(d.imagem)
+                // o mouse (Mac, e iPad com mouse ou trackpad) vale direto na tela da TV, com o controle aberto ou fechado
+                if !expandido && !flutuante.ativo {
+                    CamadaMouse(imagem: t.tamanho, preencher: !embutido && t.preencher, aoMexer: acordar,
+                                aoDedo: { visiveis ? ocultar() : acordar() }, aoPinca: { v in withAnimation { t.preencher = v } })
+                        .noLugar(embutido ? d.botoes : d.imagem)
+                }
                 ZStack {
                     if let m = t.mensagem {
                         VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
@@ -287,12 +294,13 @@ struct TelaNoAr: View {
                 .noLugar(d.botoes)
                 if embutido {
                     let r = expandido ? d.tudo : d.controle
-                    TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true,
+                    TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id,
                                        painel: PainelControle(expandido: expandido, expandir: { expandido.toggle() }, fechar: { controle = false }))
                         // painel baixo: o controle usa a disposição deitada, que cabe sem rolar
                         .environment(\.verticalSizeClass, r.height < 430 ? .compact : .regular)
                         .noLugar(r)
                         .transition(.move(edge: d.deitado ? .trailing : .bottom))
+                    if !expandido && d.deitado { PuxadorControle(largura: $largura, total: g.size.width).noLugar(d.puxador) }
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: controle)
@@ -310,11 +318,13 @@ struct TelaNoAr: View {
             JanelaQualidade(fonte: t.fonte, qualidades: t.qualidades) { r in t.mudou(r) }
                 .environmentObject(estado)
         }
-        // teclado do iPad: vai para o aparelho desta placa mesmo com o controle fechado
-        .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
+        // teclado do iPad e do Mac: vai para o aparelho desta placa mesmo com o controle fechado
+        .tecladoNoAparelho(painelAberto: divide ? embutido : controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id)
+        .onChange(of: embutido) { _, v in estado.controleAberto = v }
+        .onDisappear { estado.controleAberto = false }
         // controle remoto do aparelho ligado nesta placa (o do Calivix Remote), por baixo da imagem
-        .sheet(isPresented: Binding(get: { controle && !ehIphone }, set: { if !$0 { controle = false } })) {
-            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true)
+        .sheet(isPresented: Binding(get: { controle && !divide }, set: { if !$0 { controle = false } })) {
+            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id, daImagem: true)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
@@ -369,7 +379,7 @@ struct TelaNoAr: View {
         Task { await botoes.buscar() }
         esconder = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && t.mensagem == nil && !qualidade && (!controle || ehIphone) { visiveis = false }
+            if !Task.isCancelled && t.mensagem == nil && !qualidade && (!controle || divide) { visiveis = false }
         }
     }
     private func ocultar() { esconder?.cancel(); if t.mensagem == nil { visiveis = false } }
@@ -382,7 +392,9 @@ struct TelaNoAr: View {
 struct Divisao {
     let imagem: CGRect, botoes: CGRect, controle: CGRect, tudo: CGRect
     let deitado: Bool
-    init(_ g: GeometryProxy, imagem tam: CGSize, dividido: Bool) {
+    /// a borda do controle que se puxa para mudar a largura dele (Mac)
+    var puxador: CGRect { CGRect(x: controle.minX - 7, y: 0, width: 14, height: controle.height) }
+    init(_ g: GeometryProxy, imagem tam: CGSize, dividido: Bool, largura pedida: Double = LarguraControle.padrao) {
         let s = g.size, m = g.safeAreaInsets
         let area = CGRect(origin: .zero, size: s)
         tudo = area
@@ -394,7 +406,7 @@ struct Divisao {
             return
         }
         if deitado {
-            let largura = min(max(320, s.width * 0.42), 400)
+            let largura = LarguraControle.ajustavel ? LarguraControle.limitar(pedida, total: s.width) : min(max(320, s.width * 0.42), 400)
             let livre = max(1, s.width - largura - 8)
             let w = min(livre, s.height * proporcao), h = w / proporcao
             imagem = CGRect(x: 0, y: (s.height - h) / 2, width: w, height: h)
@@ -404,7 +416,44 @@ struct Divisao {
             imagem = CGRect(x: 0, y: 0, width: s.width, height: h)
             controle = CGRect(x: 0, y: h, width: s.width, height: s.height - h)
         }
+        #if targetEnvironment(macCatalyst)
+        // Mac: os botões do vídeo ficam nas faixas pretas, sem cobrir o que se clica na imagem da TV
+        let coluna = CGRect(x: 0, y: 0, width: imagem.width, height: s.height)
+        botoes = deitado && imagem.minY >= CamadaMouse.faixaDosBotoes ? coluna : imagem
+        #else
         botoes = imagem
+        #endif
+    }
+}
+/// A largura do controle ao lado da imagem: no Mac o usuário escolhe, puxando a borda, e ela fica guardada.
+enum LarguraControle {
+    static let padrao = 400.0
+    #if targetEnvironment(macCatalyst)
+    static let ajustavel = true
+    static let divideATela = true
+    #else
+    static let ajustavel = false
+    static let divideATela = UIDevice.current.userInterfaceIdiom == .phone
+    #endif
+    static func limitar(_ l: Double, total: CGFloat) -> CGFloat { min(max(330, CGFloat(l)), max(330, total * 0.65)) }
+}
+struct PuxadorControle: View {
+    @Binding var largura: Double
+    let total: CGFloat
+    @State private var inicio: CGFloat?
+    var body: some View {
+        if LarguraControle.ajustavel {
+            Color.clear.contentShape(Rectangle())
+                .overlay { Capsule().fill(.white.opacity(inicio == nil ? 0.35 : 0.8)).frame(width: 4, height: 48) }
+                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { v in
+                        let i = inicio ?? LarguraControle.limitar(largura, total: total)
+                        inicio = i
+                        largura = Double(LarguraControle.limitar(Double(i - v.translation.width), total: total))
+                    }
+                    .onEnded { _ in inicio = nil })
+                .help("Puxe para mudar a largura do controle").accessibilityLabel("Largura do controle")
+        }
     }
 }
 extension View {

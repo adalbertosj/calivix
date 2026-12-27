@@ -487,6 +487,11 @@ struct TelaNaMao: View {
     @State private var esconder: Task<Void, Never>?
     @ObservedObject private var flutuante = Flutuante.shared
     @State private var controle = false
+    /// Mac: o controle ao lado da imagem, como no No Ar
+    @State private var expandido = false
+    @AppStorage("larguraControle") private var largura = LarguraControle.padrao
+    private let divide = LarguraControle.divideATela
+    private var embutido: Bool { divide && controle && !flutuante.ativo }
     @StateObject private var botoes: BotoesNaTela
 
     init(c: Captura) {
@@ -496,33 +501,60 @@ struct TelaNaMao: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            CamadaCaptura(c: c).ignoresSafeArea()
-            Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
-                .gesture(MagnifyGesture().onEnded { g in withAnimation { c.preencher = g.magnification > 1 } })
-            if let m = c.mensagem {
-                VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
-                    .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(30)
+        GeometryReader { g in
+            let d = Divisao(g, imagem: c.tamanho, dividido: embutido, largura: largura)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                CamadaCaptura(c: c).noLugar(d.imagem)
+                Color.clear.contentShape(Rectangle())
+                    .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
+                    .gesture(MagnifyGesture().onEnded { g in withAnimation { c.preencher = g.magnification > 1 } })
+                    .noLugar(d.imagem)
+                // o mouse (Mac, e iPad com mouse ou trackpad) vale direto na tela da TV, com o controle aberto ou fechado
+                if !expandido && !flutuante.ativo {
+                    CamadaMouse(imagem: c.tamanho, preencher: !embutido && c.preencher, aoMexer: acordar,
+                                aoDedo: { visiveis ? ocultar() : acordar() }, aoPinca: { v in withAnimation { c.preencher = v } })
+                        .noLugar(embutido ? d.botoes : d.imagem)
+                }
+                ZStack {
+                    if let m = c.mensagem {
+                        VStack(spacing: 12) { ProgressView().controlSize(.large).tint(.white); Text(m).font(.subheadline).multilineTextAlignment(.center) }
+                            .padding(18).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14)).padding(embutido ? 8 : 30)
+                    }
+                    if visiveis && !flutuante.ativo { controles.transition(.opacity) }
+                    if let a = c.aviso {
+                        VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
+                    }
+                }
+                .noLugar(d.botoes)
+                if embutido {
+                    let r = expandido ? d.tudo : d.controle
+                    TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token,
+                                       painel: PainelControle(expandido: expandido, expandir: { expandido.toggle() }, fechar: { controle = false }))
+                        .environment(\.verticalSizeClass, r.height < 430 ? .compact : .regular)
+                        .noLugar(r)
+                        .transition(.move(edge: d.deitado ? .trailing : .bottom))
+                    if !expandido && d.deitado { PuxadorControle(largura: $largura, total: g.size.width).noLugar(d.puxador) }
+                }
             }
-            if visiveis && !flutuante.ativo { controles.transition(.opacity) }
-            if let a = c.aviso {
-                VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
-            }
+            .animation(.easeInOut(duration: 0.25), value: controle)
+            .animation(.easeInOut(duration: 0.25), value: expandido)
         }
+        .ignoresSafeArea(.keyboard)
         .janelaFlutuante(flutuante)
         .foregroundStyle(.white)
         .animation(.easeOut(duration: 0.2), value: visiveis)
-        .statusBarHidden(!visiveis)
+        .statusBarHidden(!visiveis && !embutido)
         .persistentSystemOverlays(.hidden)
         .onAppear { acordar() }
+        .onChange(of: embutido) { _, v in estado.controleAberto = v }
+        .onDisappear { estado.controleAberto = false }
         .onChange(of: c.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
-        // teclado do iPad: vai para o aparelho mesmo com o controle fechado
-        .tecladoNoAparelho(painelAberto: controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
-        .sheet(isPresented: $controle) {
-            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token)
+        // teclado do iPad e do Mac: vai para o aparelho mesmo com o controle fechado
+        .tecladoNoAparelho(painelAberto: divide ? embutido : controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
+        .sheet(isPresented: Binding(get: { controle && !divide }, set: { if !$0 { controle = false } })) {
+            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, daImagem: true)
                 .presentationDetents([.medium, .large])
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         }
@@ -561,7 +593,7 @@ struct TelaNaMao: View {
                         }
                     }
                 } label: { Pilula(icone: "slider.horizontal.3", texto: "Resolução") }
-                Button { controle = true } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") }
+                if !embutido { Button { expandido = false; controle = true } label: { Pilula(icone: "appletvremote.gen4.fill", texto: "Controle") } }
                 Spacer(minLength: 0)
                 BotaoTelaCheia { acordar() }
                 Button { withAnimation { c.preencher.toggle() }; acordar() } label: {
@@ -579,7 +611,7 @@ struct TelaNaMao: View {
         Task { await botoes.buscar() }
         esconder = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && c.mensagem == nil && !controle { visiveis = false }
+            if !Task.isCancelled && c.mensagem == nil && (!controle || divide) { visiveis = false }
         }
     }
     private func ocultar() { esconder?.cancel(); if c.mensagem == nil { visiveis = false } }

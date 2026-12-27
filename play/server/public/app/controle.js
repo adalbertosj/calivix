@@ -123,7 +123,20 @@ const Controle = (() => {
     const daPlaca = placa && (sit.noAr || []).find((x) => x.placa === placa)?.aparelho;
     const ultimo = pref.get('controle.aparelho', null);
     const ok = (id) => id && l.some((a) => a.id === id);
-    return ok(agora) ? agora : ok(padrao) ? padrao : ok(daPlaca) ? daPlaca : ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null;
+    return ok(agora) ? agora : ok(padrao) ? padrao : ok(daPlaca) ? daPlaca : peloNome(sit, placa) || (ok(ultimo) ? ultimo : (l.find((a) => a.pareadoEm || a.metodo === 'adb') || l[0])?.id || null);
+  }
+  // 2.0.54: placa e aparelho com o mesmo nome (o usuário dá o nome às placas): é ele, até a imagem dizer outra coisa
+  function peloNome(sit, placa) {
+    const p = placa && (sit?.noAr || []).find((x) => x.placa === placa);
+    if (!p?.nome || p.aparelho) return null;
+    const n = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const l = visiveis(sit).filter((a) => pronto(a) && n(a.nome) === n(p.nome));
+    return l.length === 1 ? l[0].id : null;
+  }
+  // O aparelho da placa aberta é conhecido (padrão, detectado ou de mesmo nome)? O último usado é só um palpite.
+  function conhecido(sit, placa, fonte) {
+    const ok = (id) => !!id && visiveis(sit).some((a) => a.id === id);
+    return ok(sit?.padroes?.[fonte]?.aparelho) || ok((sit?.noAr || []).find((x) => x.placa === placa)?.aparelho) || !!peloNome(sit, placa);
   }
 
   // 2.0.29: escolher um aparelho que a imagem não tem como achar (infravermelho ou sem ADB) com uma placa aberta
@@ -145,7 +158,7 @@ const Controle = (() => {
     let r;
     try { r = await api('/api/controle/detectar/' + encodeURIComponent(placa), 'POST'); } catch { return; }
     if (!r?.aparelho) return;
-    if (T.placa === placa) T.sit = null; // o teclado físico escolhe de novo
+    if (T.placa === placa) { T.sit = null; buscarAlvo(); } // o teclado e o mouse escolhem de novo
     if (!C || C.placa !== placa || !C.sit) return;
     const n = (C.sit.noAr ||= []).find((x) => x.placa === placa);
     if (n) n.aparelho = r.aparelho;
@@ -188,6 +201,7 @@ const Controle = (() => {
     tirarCamada();
     C.el.remove(); C.player.classList.remove('comControle', 'ctlLados');
     const f = C.aoMudar; C = null; f?.(false);
+    buscarAlvo(); // com o painel fechado, o mouse continua valendo sobre a imagem
   }
   const aberto = () => !!C;
 
@@ -288,10 +302,16 @@ const Controle = (() => {
   }
   document.addEventListener('keydown', aoTeclar, true);
   /** O player do No Ar avisa qual placa está aberta (null ao fechar): o teclado vale mesmo com o painel fechado. */
-  function atalhos(placa, fonte = placa) {
-    T.placa = placa; T.fonte = fonte; T.sit = null; detectar(placa);
+  function atalhos(placa, fonte = placa, player = null) {
+    T.placa = placa; T.fonte = fonte; T.sit = null; T.player = player; detectar(placa);
+    if (!player) tirarCamada();
     // já busca a lista: o primeiro toque no teclado precisa saber se o aparelho é infravermelho
-    if (fonte) api('/api/controle').then((s) => { if (T.fonte === fonte) { T.sit = s; T.quando = Date.now(); } }).catch(() => {});
+    buscarAlvo();
+  }
+  function buscarAlvo() {
+    const fonte = T.fonte;
+    if (!fonte) return;
+    api('/api/controle').then((s) => { if (T.fonte === fonte) { T.sit = s; T.quando = Date.now(); if (!C) camada(); } }).catch(() => {});
   }
   function alternarTeclado() {
     T._ativo = !ativo(); pref.set('controle.teclado', T._ativo);
@@ -486,7 +506,7 @@ const Controle = (() => {
   const dpad = () => `<div class="ctlDpad">${btn('UP', 'up', 'Cima', 'cima')}${btn('LEFT', 'left', 'Esquerda', 'esq')}<button class="ctlB ok" data-t="OK" aria-label="OK" title="OK">OK</button>${btn('RIGHT', 'right', 'Direita', 'dir')}${btn('DOWN', 'down', 'Baixo', 'baixo')}</div>`;
   const tx = (tecla, texto, rotulo) => `<button class="ctlB" data-t="${tecla}" aria-label="${h(rotulo)}" title="${h(rotulo)}">${texto}</button>`;
   // Botão Mouse (Botões e Videogame): liga o mouse do aparelho sobre a imagem da TV
-  const botaoMouse = (a) => (a.mouse ? `<button class="ctlB ctlRatoB ${mouseLigado() ? 'on' : ''}" data-rato aria-label="Mouse" title="Mouse: o mouse ou o trackpad deste aparelho sobre a imagem vira a seta do mouse na TV (clique, botão direito e rolagem)">${ic('seta')}<span>Mouse</span></button>` : '');
+  const botaoMouse = (a) => (a.mouse ? `<button class="ctlB ctlRatoB ${(SISTEMA === 'computador' ? imagemLigada() : mouseLigado()) ? 'on' : ''}" data-rato aria-label="Mouse" title="Mouse: o mouse ou o trackpad deste aparelho sobre a imagem vira a seta do mouse na TV (clique, botão direito e rolagem)">${ic('seta')}<span>Mouse</span></button>` : '');
   const botaoTeclado = (a, sozinho) => (a.texto ? `<button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}${sozinho ? '' : ''}</button>` : '');
   const listaApps = (a) => (a.apps?.length ? `<div class="ctlApps">${a.apps.map((x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`).join('')}</div>` : '');
   const DICA = '<p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Esc (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>';
@@ -705,6 +725,16 @@ const Controle = (() => {
   // Mouse: a seta do mouse na TV acompanha o dedo; toque = clique, dois dedos = rolar, segurar e arrastar = arrastar.
   const modoToque = () => pref.get('controle.toque', 'setas');
   const mouseLigado = () => !!atual()?.mouse && modoToque() === 'mouse';
+  // 2.0.54: o mouse sobre a imagem da TV vale sempre, com o painel aberto ou fechado (o botão Mouse desliga)
+  const imagemLigada = () => pref.get('controle.mouseImagem', true);
+  function alternarImagem() {
+    if (SISTEMA !== 'computador') return trocarModo(mouseLigado() ? 'setas' : 'mouse');
+    const on = !imagemLigada();
+    pref.set('controle.mouseImagem', on);
+    if (!on && modoToque() === 'mouse') { pref.set('controle.toque', 'setas'); rato({ fim: true }); }
+    desenhar();
+    aviso(on ? 'Mouse ligado: o clique na imagem vale na tela da TV, com o controle aberto ou fechado. O botão direito é o Voltar.' : 'Mouse na imagem da TV desligado.', 5000);
+  }
   function trocarModo(modo) {
     const era = modoToque();
     if (era === modo) return;
@@ -725,6 +755,7 @@ const Controle = (() => {
     R.dx += p.dx || 0; R.dy += p.dy || 0; R.roda += p.roda || 0;
     if (p.botao) R.botoes.push(p.botao);
     if (p.fim) R.fim = true;
+    R.seta = !p.fim; // a seta do Android está na tela da TV
     soltarRato();
   }
   async function soltarRato() {
@@ -798,44 +829,56 @@ const Controle = (() => {
   }
 
   // ---------- mouse do aparelho sobre a imagem da TV ----------
-  // Com o Mouse ligado, uma camada transparente cobre a imagem: a seta deste aparelho (desenhada igual à do Android)
-  // anda sem atraso nenhum, e a da TV vai para o mesmo ponto da tela (posição absoluta, sem a aceleração do
-  // Android). Clique, botão direito, arrastar e a rolagem vão junto. No toque (iPad/iPhone sem mouse), um toque na
-  // imagem é um clique naquele ponto.
+  // Uma camada transparente cobre a imagem: a única seta é a deste aparelho (a do Android some), e o clique vale no
+  // mesmo ponto da tela da TV. Botão direito, arrastar e a rolagem vão junto. 2.0.54: existe sempre que uma
+  // transmissão está aberta, com o painel do controle aberto ou fechado. O dedo (sem mouse) só clica na TV com o modo
+  // Mouse do painel; fora dele, mostra os botões, como sempre.
   const SETA = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 1.5v17.2l4.4-4.1 2.9 6.6 2.9-1.3-2.8-6.4h6.1z' fill='%23fff' stroke='%23000' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E\") 2 1, default";
   let cam = null; // { el, video, ... }
   function tirarCamada() { if (cam) { cam.parar(); cam = null; } }
   function camada() {
-    const quer = !!(C && C.sit?.ligado && C.aba === 'controle' && mouseLigado() && SISTEMA !== 'box');
-    const video = quer ? C.player.querySelector(':scope > video') : null;
+    const painel = C, player = C?.player || T.player;
+    const a = C?.sit ? (C.sit.ligado && !C.super ? atual() : null) : T.placa && !conhecido(T.sit, T.placa, T.fonte) ? null : alvoJa();
+    const video = player && a?.mouse && SISTEMA !== 'box' && (imagemLigada() || mouseLigado()) ? player.querySelector(':scope > video') : null;
     if (!video) return tirarCamada();
-    if (cam && cam.video === video && cam.alvo === atual().id) return;
+    if (cam && cam.video === video && cam.alvo === a.id && cam.painel === painel) return;
     tirarCamada();
     const el = document.createElement('div');
     el.className = 'ctlCamada';
     el.style.cursor = SETA;
     video.after(el); // logo acima da imagem: a barra do player e o painel ficam por cima
-    const alvo = atual().id;
+    const alvo = a.id;
     // a parte da tela onde a imagem aparece (a caixa do vídeo, tirando o que o painel cobre)
     function posicionar() {
-      const p = C?.player.getBoundingClientRect(), r = video.getBoundingClientRect();
-      if (!p) return;
+      const p = player.getBoundingClientRect(), r = video.getBoundingClientRect();
       let x1 = Math.max(r.left, p.left), x2 = Math.min(r.right, p.right), y1 = Math.max(r.top, p.top), y2 = Math.min(r.bottom, p.bottom);
-      const pn = C.el.classList.contains('lados') ? null : C.el.getBoundingClientRect();
+      const pn = !C || C.el.classList.contains('lados') ? null : C.el.getBoundingClientRect();
       if (pn && pn.width && pn.height) { if (pn.top > p.top + 1) y2 = Math.min(y2, pn.top); else x2 = Math.min(x2, pn.left); }
       Object.assign(el.style, { left: x1 - p.left + 'px', top: y1 - p.top + 'px', width: Math.max(0, x2 - x1) + 'px', height: Math.max(0, y2 - y1) + 'px' });
     }
-    // ponto da tela → fração da imagem da TV (a imagem pode estar encaixada com faixas ou recortada)
-    function fracao(e) {
+    // onde a imagem da TV está na tela (ela pode estar encaixada com faixas pretas ou recortada)
+    function quadro() {
       const r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
       let L = r.left, T0 = r.top, W = r.width, H = r.height;
       if (vw && vh && getComputedStyle(video).objectFit === 'contain') {
         const s = Math.min(r.width / vw, r.height / vh);
         W = vw * s; H = vh * s; L += (r.width - W) / 2; T0 += (r.height - H) / 2;
       }
+      return { L, T0, W, H };
+    }
+    // ponto da tela → fração da imagem; fora dela (faixas pretas), encosta na borda
+    function fracao(e) {
+      const { L, T0, W, H } = quadro();
       if (!W || !H) return null;
       return { x: Math.max(0, Math.min(1, (e.clientX - L) / W)), y: Math.max(0, Math.min(1, (e.clientY - T0) / H)) };
     }
+    const naImagem = (e) => { const { L, T0, W, H } = quadro(); return e.clientX >= L && e.clientX <= L + W && e.clientY >= T0 && e.clientY <= T0 + H; };
+    // Os botões do vídeo aparecem quando o mouse mexe; se não há faixa preta para eles, só com o mouse encostado em
+    // cima ou embaixo, para não cobrirem o que se quer clicar na TV.
+    const acorda = (e) => { const p = player.getBoundingClientRect(), { T0 } = quadro(); return T0 - p.top >= 72 || e.clientY < p.top + 16 || e.clientY > p.bottom - 16; };
+    // o dedo só é da TV no modo Mouse do painel
+    const dedoPassa = (e) => e.pointerType === 'touch' && !mouseLigado();
+    let passou = false; // o último toque ficou para o player
     // 2.0.27: sobre a imagem, o clique (ou o dedo) vira toque na tela da TV, sem a seta do Android: quem mostra onde
     // vai o toque é a seta de quem controla. Botão direito = Voltar; roda = arrasto na tela.
     let rodaAcum = 0, dedo = null;
@@ -859,18 +902,21 @@ const Controle = (() => {
       })();
     }
     const parar = (e) => { e.stopPropagation(); };
-    const onMove = (e) => { parar(e); if (dedo === e.pointerId) tocar('mover', e); };
+    const semSeta = () => { if (R.seta) rato({ fim: true }, { id: R.alvo }); }; // só vale a seta deste aparelho
+    const onMove = (e) => { if (dedoPassa(e)) return; semSeta(); if (dedo !== null || !acorda(e)) parar(e); if (dedo === e.pointerId) tocar('mover', e); };
     const onDown = (e) => {
-      parar(e); e.preventDefault();
+      passou = dedoPassa(e);
+      if (passou) return;
+      parar(e); e.preventDefault(); semSeta();
       if (dedo !== null) return;
-      if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && e.button === 2) { enviar('BACK'); return; }
-      if (e.button !== 0) return;
+      if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && e.button === 2) { enviar('BACK', null, a); return; }
+      if (e.button !== 0 || !naImagem(e)) return;
       try { el.setPointerCapture(e.pointerId); } catch {}
       dedo = e.pointerId;
       tocar('baixo', e);
       if (e.pointerType === 'touch') vibrar();
     };
-    const onUp = (e) => { parar(e); if (dedo !== e.pointerId) return; dedo = null; tocar('cima', e); };
+    const onUp = (e) => { if (passou) return; parar(e); if (dedo !== e.pointerId) return; dedo = null; tocar('cima', e); };
     const onWheel = (e) => {
       e.preventDefault(); e.stopPropagation();
       rodaAcum += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
@@ -882,14 +928,14 @@ const Controle = (() => {
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', (e) => { parar(e); if (dedo === e.pointerId) { dedo = null; tocar('cima', e); } });
     el.addEventListener('wheel', onWheel, { passive: false });
-    ['mousemove', 'click', 'dblclick', 'touchstart'].forEach((ev) => el.addEventListener(ev, parar, { passive: true }));
+    ['mousemove', 'click', 'dblclick', 'touchstart'].forEach((ev) => el.addEventListener(ev, (e) => { if (!passou) parar(e); }, { passive: true }));
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
     const obs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => requestAnimationFrame(posicionar)) : null;
-    obs?.observe(video); obs?.observe(C.player); obs?.observe(C.el);
+    obs?.observe(video); obs?.observe(player); if (C) obs?.observe(C.el);
     const tPos = setInterval(posicionar, 1000); // o recorte das faixas mexe no vídeo sem mudar a caixa às vezes
     window.addEventListener('resize', posicionar);
     posicionar();
-    cam = { el, video, alvo, parar() { obs?.disconnect(); clearInterval(tPos); window.removeEventListener('resize', posicionar); el.remove(); } };
+    cam = { el, video, alvo, painel, parar() { obs?.disconnect(); clearInterval(tPos); window.removeEventListener('resize', posicionar); el.remove(); } };
   }
 
   function ligarControle() {
@@ -912,7 +958,7 @@ const Controle = (() => {
     const area = el.querySelector('[data-toque]');
     if (area) ligarToque(area);
     el.querySelectorAll('[data-modo]').forEach((b) => b.onclick = () => trocarModo(b.dataset.modo));
-    el.querySelector('[data-rato]')?.addEventListener('click', () => trocarModo(mouseLigado() ? 'setas' : 'mouse'));
+    el.querySelector('[data-rato]')?.addEventListener('click', alternarImagem);
     // Teclado da tela (iPhone, iPad, box): cada letra digitada vai na hora; apagar vira Backspace na TV
     const caixa = el.querySelector('.ctlTexto'), inp = el.querySelector('#ctlTexto');
     el.querySelector('[data-digitar]')?.addEventListener('click', () => {

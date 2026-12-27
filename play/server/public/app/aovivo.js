@@ -393,7 +393,7 @@ const AoVivo = (() => {
     $('#qualAo', el).onclick = () => qualidadeAr(f, (r) => { Object.assign(f, r); botaoSom(); V?.conexao?.religar(); });
     // controle remoto: a imagem já vem sem reserva no navegador (atraso baixo); rapido() vale para quem adapta
     const controle = () => Controle.abrir(el, { placa: f.id, nomeFonte: f.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.conexao?.rapido?.(on); V?.corte?.ajustar(); } });
-    Controle.atalhos(f.id); // teclado do computador/iPad vai para a TV (botão Ativado), mesmo com o painel fechado
+    Controle.atalhos(f.id, f.id, el); // teclado do computador/iPad vai para a TV (botão Ativado), mesmo com o painel fechado
     V.botoes = BotoesTela.ligar(el, video, { barra: true, ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') }); // botões sobre a imagem
     $('#ctlAo', el).onclick = controle;
     if (pref.get('aovivo.controleAberto', false)) controle(); // estava aberto da última vez
@@ -437,7 +437,7 @@ const AoVivo = (() => {
     // controle remoto (2.0.10): a placa deste aparelho também tem o controle padrão dela ("local:<nome>")
     const controle = () => Controle.abrir(el, { fonte: 'local:' + cfg.nome, nomeFonte: cfg.nome, aoMudar: (on) => { $('#ctlAo', el)?.classList.toggle('on', on); V?.corte?.ajustar(); } });
     $('#ctlAo', el).onclick = controle;
-    Controle.atalhos(null, 'local:' + cfg.nome); // teclado físico vai para o aparelho desta placa
+    Controle.atalhos(null, 'local:' + cfg.nome, el); // teclado físico vai para o aparelho desta placa
     V.botoes = BotoesTela.ligar(el, video, { barra: true, ignorar: (t) => !!t.closest('.barraTopo, .controle, .estado, .ctlMenu') });
     if (pref.get('aovivo.controleAberto', false)) controle();
     video.ondblclick = () => $('#telaAo', el).click();

@@ -109,7 +109,7 @@ struct SuperView: View {
         }
         .padding(.horizontal, anexo ? 0 : 16)
         .sheet(item: $editando) { b in
-            if b.trackpad { EditorTrackpad(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.medium, .large]) }
+            if b.trackpad { EditorTrackpad(sup: sup, item: b, novo: novoBotao).environmentObject(m).folha() }
             else { EditorBotao(sup: sup, item: b, novo: novoBotao).environmentObject(m).presentationDetents([.large]).folhaGrandeNoMac() }
         }
         .alert(etiqueta.map { e in sup.itens.contains { $0.id == e.id } ? "Etiqueta" : "Nova etiqueta" } ?? "", isPresented: Binding(get: { etiqueta != nil }, set: { if !$0 { etiqueta = nil } })) {

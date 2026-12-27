@@ -3,30 +3,37 @@
 import SwiftUI
 
 /// O controle remoto inteiro (aparelhos, controle, super controle, parear, ensinar infravermelho), com a sessão do app.
-/// seguirNoAr: no No Ar, o controle vai para o aparelho ligado na placa que está no ar (como na web).
+/// seguirNoAr: no No Ar, o controle vai para o aparelho ligado na placa que está no ar (como na web); placa: a que está
+/// aberta (sem aparelho conhecido nela, o servidor descobre pela imagem ou o controle pergunta).
+/// daImagem: é o controle da imagem aberta no app; o mouse sobre ela (CamadaMouse) vai para o aparelho dele.
 public struct TelaControleRemoto: View {
     let servidor: String
     let token: String
     let seguirNoAr: Bool
+    let placa: String?
     let painel: PainelControle?
+    let daImagem: Bool
     @StateObject private var m = Modelo()
     @Environment(\.scenePhase) private var fase
 
-    public init(servidor: String, token: String, seguirNoAr: Bool = false, painel: PainelControle? = nil) {
-        self.servidor = servidor; self.token = token; self.seguirNoAr = seguirNoAr; self.painel = painel
+    public init(servidor: String, token: String, seguirNoAr: Bool = false, placa: String? = nil, painel: PainelControle? = nil, daImagem: Bool = false) {
+        self.servidor = servidor; self.token = token; self.seguirNoAr = seguirNoAr; self.placa = placa; self.painel = painel; self.daImagem = daImagem || painel != nil
     }
 
     public var body: some View {
         ControleView()
             .environmentObject(m)
             .environment(\.painelControle, painel)
+            .environment(\.controleDaImagem, daImagem)
             .tint(Cor.acento)
             #if targetEnvironment(macCatalyst)
-            // Mac: a janela pode ficar bem larga; o controle fica do tamanho de um controle, no meio
-            .frame(maxWidth: 620).frame(maxWidth: .infinity)
+            // Mac: ao lado da imagem ocupa o painel todo (a largura é a que o usuário puxar); sozinho numa janela
+            // larga, cresce com ela até ficar largo demais para um controle
+            .frame(maxWidth: painel == nil || painel?.expandido == true ? 820 : .infinity).frame(maxWidth: .infinity)
             .background(Cor.fundo.ignoresSafeArea())
             #endif
             .onAppear {
+                m.placa = placa
                 if seguirNoAr { m.escolhido = nil; m.superEscolhido = nil }
                 m.recebeu(servidor: servidor, token: token, casa: nil)
                 m.iniciar()
@@ -47,19 +54,18 @@ public enum ComandoControle {
 }
 
 extension View {
-    /// iPad com teclado: enquanto o vídeo de uma placa (ou do Na Mão) está aberto, o teclado vai para o aparelho
+    /// iPad e Mac: enquanto o vídeo de uma placa (ou do Na Mão) está aberto, o teclado e o mouse sobre a imagem vão para o aparelho
     /// dela mesmo com o painel do controle fechado, como na página web. Um controle invisível fica montado por baixo
     /// da imagem só para receber as teclas; com o painel aberto, quem recebe é o do painel.
-    /// (No Mac as teclas continuam indo só para o controle aberto, pelo foco, e para os atalhos do menu Controle.)
-    public func tecladoNoAparelho(painelAberto: Bool, servidor: String, token: String, seguirNoAr: Bool) -> some View {
+    /// (No Mac, com o painel fechado, o Esc continua fechando o vídeo.)
+    public func tecladoNoAparelho(painelAberto: Bool, servidor: String, token: String, seguirNoAr: Bool, placa: String? = nil) -> some View {
         background {
-            #if !targetEnvironment(macCatalyst)
-            if !painelAberto && UIDevice.current.userInterfaceIdiom == .pad {
-                TelaControleRemoto(servidor: servidor, token: token, seguirNoAr: seguirNoAr)
+            if !painelAberto && [.pad, .mac].contains(UIDevice.current.userInterfaceIdiom) {
+                TelaControleRemoto(servidor: servidor, token: token, seguirNoAr: seguirNoAr, placa: placa, daImagem: true)
+                    .environment(\.controleOculto, true)
                     .frame(width: 1, height: 1).opacity(0)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
-            #endif
         }
     }
 }

@@ -15,7 +15,7 @@ struct AparelhoControle: Decodable, Equatable {
     var infravermelho: Bool { metodo == "ir" }
 }
 struct SituacaoControle: Decodable {
-    struct NoAr: Decodable { let placa: String; let aparelho: String? }
+    struct NoAr: Decodable { let placa: String; let nome: String?; let aparelho: String?; let padrao: String? }
     struct Padrao: Decodable { let aparelho: String? }
     let ligado: Bool?
     let aparelhos: [AparelhoControle]?
@@ -42,6 +42,18 @@ final class BotoesNaTela: ObservableObject {
         buscadoEm = Date()
         let l = (s.aparelhos ?? []).filter { $0.oculto != true }
         let ok: (String?) -> String? = { id in l.contains { $0.id == id } ? id : nil }
+        // placa do servidor sem aparelho conhecido: ele descobre pela imagem (as teclas não podem ir para outro aparelho)
+        if let p = s.noAr?.first(where: { $0.placa == placa }), p.aparelho == nil, p.padrao == nil {
+            if aparelho != nil { aparelho = nil }
+            struct Achado: Decodable { let aparelho: String? }
+            let r: Achado? = try? await Api.shared.chamar("POST", "/api/controle/detectar/\(placa)", [:], espera: 40)
+            if let id = r?.aparelho { aparelho = l.first { $0.id == id && $0.pronto } }
+            else { // a imagem não resolveu: o aparelho com o mesmo nome da placa
+                let iguais = l.filter { $0.pronto && $0.nome.caseInsensitiveCompare(p.nome ?? "") == .orderedSame }
+                if iguais.count == 1 { aparelho = iguais[0] }
+            }
+            return
+        }
         let ultimo = UserDefaults.standard.string(forKey: "aparelho") // o último escolhido no controle remoto
         let id = ok(s.padroes?[placa]?.aparelho) ?? ok(s.noAr?.first { $0.placa == placa }?.aparelho) ?? ok(ultimo)
             ?? (l.first { $0.pronto } ?? l.first)?.id

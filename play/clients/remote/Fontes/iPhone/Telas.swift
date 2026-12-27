@@ -47,8 +47,8 @@ struct EntrarView: View {
 }
 
 // ---------- controle ----------
-/// O controle embutido ao lado (ou embaixo) da transmissão no Calivix do iPhone: ganha os botões de tela cheia e de
-/// fechar. Nil fora dali (Calivix Remote, iPad e Mac): nada muda.
+/// O controle embutido ao lado (ou embaixo) da transmissão no Calivix do iPhone e do Mac: ganha os botões de tela cheia
+/// e de fechar. Nil fora dali (Calivix Remote e iPad): nada muda.
 public struct PainelControle {
     let expandido: Bool
     let expandir: () -> Void
@@ -57,11 +57,19 @@ public struct PainelControle {
         self.expandido = expandido; self.expandir = expandir; self.fechar = fechar
     }
 }
+/// O controle invisível que só recebe o teclado enquanto o vídeo está aberto com o painel fechado
+private struct ChaveOculto: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var controleOculto: Bool { get { self[ChaveOculto.self] } set { self[ChaveOculto.self] = newValue } } }
+/// O controle da imagem que está aberta no app: o mouse sobre ela (CamadaMouse) vai para o aparelho dele
+private struct ChaveDaImagem: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var controleDaImagem: Bool { get { self[ChaveDaImagem.self] } set { self[ChaveDaImagem.self] = newValue } } }
 private struct ChavePainel: EnvironmentKey { static let defaultValue: PainelControle? = nil }
 extension EnvironmentValues { var painelControle: PainelControle? { get { self[ChavePainel.self] } set { self[ChavePainel.self] = newValue } } }
 
 struct ControleView: View {
     @Environment(\.painelControle) private var painel
+    @Environment(\.controleOculto) private var oculto
+    @Environment(\.controleDaImagem) private var daImagem
     @EnvironmentObject var m: Modelo
     @State private var escolher = false
     @State private var digitando = false
@@ -88,11 +96,15 @@ struct ControleView: View {
             } else if let a = m.atual, a.pronto, a.infravermelho {
                 receptor(a)
                     // teclado do iPad: setas, Enter, números e letras viram as teclas do controle infravermelho
-                    .teclasFisicas(ativo: m.tecladoAtivo, foco: $focoTeclado) { k in teclaFisicaIr(k) }
+                    .teclasFisicas(ativo: m.tecladoAtivo, foco: $focoTeclado) { k in !escFechaVideo(k) && teclaFisicaIr(k) }
             } else if let a = m.atual, a.pronto {
                 controle(a).padding(.horizontal, 16).padding(.bottom, 10)
                     // teclado do iPad (ou Bluetooth): com Ativado, as teclas vão para a TV
-                    .teclasFisicas(ativo: m.tecladoAtivo && !digitando, foco: $focoTeclado) { k in teclaFisica(k) }
+                    .teclasFisicas(ativo: m.tecladoAtivo && !digitando, foco: $focoTeclado) { k in !escFechaVideo(k) && teclaFisica(k) }
+            } else if m.situacao != nil, m.placa != nil, m.detectando {
+                VStack(spacing: 12) { ProgressView(); Text("Descobrindo o aparelho ligado nesta placa…").font(.subheadline).foregroundStyle(Cor.fraco) }.padding(30)
+            } else if m.situacao != nil, m.placa != nil, m.aparelhos.contains(where: \.pronto) {
+                aviso("Qual aparelho está ligado nesta placa?", "O Calivix não conseguiu descobrir pela imagem. Escolha uma vez: ele fica guardado nesta placa, em todos os apps.", botao: "Escolher") { escolher = true }
             } else if m.situacao != nil {
                 aviso("Nenhum aparelho pronto.", "Escolha um aparelho e pareie: a TV mostra um código para você digitar aqui.") { escolher = true }
             } else if let e = m.erro {
@@ -106,14 +118,22 @@ struct ControleView: View {
                     .padding().onTapGesture { m.aviso = nil }
             }
         }
-        .sheet(isPresented: $escolher) { AparelhosView().environmentObject(m).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $escolher) { AparelhosView().environmentObject(m).folha() }
         .sheet(isPresented: $verExtras) {
-            if let a = m.atual {
-                ScrollView { extras(a).padding(16) }.background(Cor.fundo).environmentObject(m).presentationDetents([.medium, .large])
-                    .overlay(alignment: .bottom) { if let t = m.aviso { Text(t).font(.footnote).padding(12).background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12)).padding().onTapGesture { m.aviso = nil } } }
-            }
+            if let a = m.atual { MeusBotoesView(aparelho: a).environmentObject(m).folha() }
         }
         .onAppear { m.iniciar() }
+        // o mouse sobre a imagem da TV (CamadaMouse) vale com o controle aberto ou fechado (Mac, e iPad com mouse)
+        .onAppear { avisarMouse() }
+        .onChange(of: mouseNaImagem) { avisarMouse() }
+        .onDisappear {
+            if MouseNaImagem.shared.modelo === m { MouseNaImagem.shared.modelo = nil }
+            if daImagem, m.setaNaTv { m.rato(fim: true) }
+        }
+    }
+    private var mouseNaImagem: Bool { daImagem && painel?.expandido != true && m.superAtual == nil && m.atual?.mouse == true && m.mouseNaImagem }
+    private func avisarMouse() {
+        if mouseNaImagem { MouseNaImagem.shared.modelo = m } else if MouseNaImagem.shared.modelo === m { MouseNaImagem.shared.modelo = nil }
     }
 
     /// No painel embutido estreito, as teclas do aparelho vão para uma segunda linha (não cabem ao lado do nome)
@@ -235,16 +255,38 @@ struct ControleView: View {
     // Botões: direcional redondo e uma grade de botões (deitado: o direcional à esquerda, a grade à direita)
     // (no painel embutido em pé também lado a lado: sobra pouca altura e o direcional ficaria pequeno)
     @ViewBuilder private func classico(_ a: Aparelho) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let deitado = alturaClasse == .compact // o painel do Mac é alto e estreito
+        #else
         let deitado = alturaClasse == .compact || painel?.expandido == false
+        #endif
         VStack(spacing: deitado ? 8 : 12) {
             if digitando { caixaTexto }
             if deitado {
                 HStack(spacing: 16) { dpad(max: 260); grade(baixo: true) }
             } else {
-                dpad(max: 250)
+                dpad(max: Self.dpadMax)
                 grade(baixo: false)
             }
+            botaoMouse(a)
             listaApps(a, deitado: deitado)
+        }
+    }
+    #if targetEnvironment(macCatalyst)
+    private static let dpadMax: CGFloat = 420 // cresce com a janela
+    #else
+    private static let dpadMax: CGFloat = 250
+    #endif
+    /// Ao lado da imagem: liga e desliga o mouse deste aparelho sobre a imagem da TV
+    @ViewBuilder private func botaoMouse(_ a: Aparelho) -> some View {
+        if daImagem, a.mouse == true, UIDevice.current.userInterfaceIdiom != .phone {
+            Button { m.mouseNaImagem.toggle() } label: {
+                Label(m.mouseNaImagem ? "Mouse ligado na imagem da TV" : "Mouse desligado na imagem da TV", systemImage: "cursorarrow")
+                    .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                    .background(m.mouseNaImagem ? Color.cyan.opacity(0.18) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(m.mouseNaImagem ? Color.cyan.opacity(0.6) : Cor.linha))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
     }
     private func grade(baixo: Bool) -> some View {
@@ -283,6 +325,7 @@ struct ControleView: View {
                 HStack(spacing: 8) { tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+"); tecla("REWIND", "backward"); tecla("PLAY_PAUSE", "playpause"); tecla("FORWARD", "forward") }
                 HStack(spacing: 8) { tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape") }
             }
+            botaoMouse(a)
             listaApps(a, deitado: deitado)
         }
     }
@@ -363,7 +406,7 @@ struct ControleView: View {
         return ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 24).fill(Cor.cartao)
                 .overlay(RoundedRectangle(cornerRadius: 24).stroke(mouse ? Color.cyan.opacity(0.45) : Cor.linha))
-            SuperficieToque(mouse: mouse, aoSeta: { m.tecla($0) }, aoMouse: { dx, dy in m.rato(dx: dx, dy: dy) },
+            SuperficieToque(mouse: mouse, aoSeta: { m.tecla($0) }, aoMouse: { dx, dy in m.rato(dx: dx, dy: dy) }, aoPonto: { x, y in m.rato(x: x, y: y) },
                             aoBotao: { m.vibrar(); m.rato(botao: $0) }, aoRolar: { passo in if mouse { m.rato(roda: passo) } else { m.tecla(passo > 0 ? "UP" : "DOWN") } })
                 .clipShape(RoundedRectangle(cornerRadius: 24))
             VStack(spacing: 6) {
@@ -374,12 +417,19 @@ struct ControleView: View {
                     }.padding(2).background(Cor.fundo, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
                 }
                 Spacer()
-                Text(mouse ? "Deslize: move a seta\nToque: clique · dois dedos: rolar\nSegure e arraste: arrastar" : "Deslize: move a seleção\nToque: OK · dois dedos: rolar")
+                Text(mouse ? dicaMouse : "Deslize: move a seleção\nToque: OK · dois dedos: rolar")
                     .font(.caption).foregroundStyle(Cor.fraco).multilineTextAlignment(.center).allowsHitTesting(false)
                 Spacer()
             }.padding(.top, 8)
         }
         .frame(maxWidth: .infinity, minHeight: 110, maxHeight: .infinity)
+    }
+    private var dicaMouse: String {
+        #if targetEnvironment(macCatalyst)
+        "Passe o mouse aqui: a seta anda na TV\nClique: clicar · dois dedos: rolar" + (painel?.expandido == false ? "\nOu clique direto na imagem da TV" : "")
+        #else
+        "Deslize: move a seta\nToque: clique · dois dedos: rolar\nSegure e arraste: arrastar"
+        #endif
     }
     private func modo(_ t: String, _ i: String, ativo: Bool, acao: @escaping () -> Void) -> some View {
         Button(action: acao) {
@@ -414,6 +464,14 @@ struct ControleView: View {
         "s": "EXIT", "x": "EXIT", "l": "LAST", "p": "POWER", " ": "PLAY_PAUSE", ",": "REWIND", ".": "FORWARD",
         "r": "RED", "v": "GREEN", "a": "YELLOW", "z": "BLUE",
     ]
+    /// Mac com o painel fechado: o Esc fecha o vídeo, em vez de ser o Voltar do aparelho
+    private func escFechaVideo(_ k: TeclaFisica) -> Bool {
+        #if targetEnvironment(macCatalyst)
+        return oculto && k.tecla == .escape
+        #else
+        return false
+        #endif
+    }
     private func teclaFisicaIr(_ k: TeclaFisica) -> Bool {
         guard m.tecladoAtivo, !k.modificadores.contains(.command), !k.modificadores.contains(.control), !k.modificadores.contains(.option) else { return false }
         let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
@@ -497,9 +555,9 @@ struct ControleView: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 16)
         }
-        .sheet(isPresented: $verAtalhos) { AtalhosIrView().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $verAtalhos) { AtalhosIrView().folha() }
         .sheet(item: Binding(get: { m.teclaEditada.map(TeclaEditada.init) }, set: { m.teclaEditada = $0?.id })) { e in
-            EditarTeclaView(tecla: e.id, padrao: Self.rotulosIr[e.id] ?? e.id).presentationDetents([.medium, .large])
+            EditarTeclaView(tecla: e.id, padrao: Self.rotulosIr[e.id] ?? e.id).environmentObject(m).folha()
         }
     }
     @ViewBuilder private func botaoProntos(_ a: Aparelho) -> some View {
@@ -634,12 +692,59 @@ struct ControleView: View {
         }
     }
 
-    private func aviso(_ t: String, _ d: String, acao: (() -> Void)? = nil) -> some View {
+    private func aviso(_ t: String, _ d: String, botao: String = "Continuar", acao: (() -> Void)? = nil) -> some View {
         VStack(spacing: 10) {
             Text(t).font(.headline)
             Text(d).font(.subheadline).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
-            if let acao { Button("Continuar", action: acao).buttonStyle(.bordered).padding(.top, 6) }
+            if let acao { Button(botao, action: acao).buttonStyle(.bordered).padding(.top, 6) }
         }.padding(30)
+    }
+}
+
+extension View {
+    /// Janela por cima do controle: no iPhone e no iPad sobe pela metade; no Mac tem tamanho de página (sem isto
+    /// ela abria do tamanho do conteúdo, estreita e sem botão para fechar).
+    @ViewBuilder func folha() -> some View {
+        #if targetEnvironment(macCatalyst)
+        if #available(macCatalyst 18.0, *) { presentationSizing(.page) } else { frame(minWidth: 520, minHeight: 640) }
+        #else
+        presentationDetents([.medium, .large])
+        #endif
+    }
+}
+
+// ---------- Meus botões (a janela) ----------
+struct MeusBotoesView: View {
+    @EnvironmentObject var m: Modelo
+    @Environment(\.dismiss) private var fechar
+    let aparelho: Aparelho
+    @State private var criando = false
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let s = m.anexo(de: aparelho) {
+                    ScrollView { SuperView(sup: s, anexo: true).padding(20).frame(maxWidth: .infinity) }
+                } else {
+                    VStack(spacing: 14) {
+                        Image(systemName: "square.grid.3x3.square").font(.system(size: 44)).foregroundStyle(Cor.acento)
+                        Text("Seus atalhos para \(aparelho.nome)").font(.title3.bold()).multilineTextAlignment(.center)
+                        Text("Botões só seus: uma tecla que falta no controle, um canal com vários comandos ou um app, com a cor e a figura que você quiser.")
+                            .font(.subheadline).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
+                        Button {
+                            criando = true
+                            Task { _ = await m.criarAnexo(aparelho); criando = false }
+                        } label: { Label("Adicionar botões", systemImage: "plus").font(.headline).padding(.horizontal, 10).padding(.vertical, 4) }
+                            .buttonStyle(.borderedProminent).disabled(criando).padding(.top, 6)
+                    }
+                    .frame(maxWidth: 380).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .background(Cor.fundo.ignoresSafeArea())
+            .overlay(alignment: .bottom) { if let t = m.aviso { Text(t).font(.footnote).padding(12).background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12)).padding().onTapGesture { m.aviso = nil } } }
+            .navigationTitle("Botões de \(aparelho.nome)").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { fechar() }.fontWeight(.semibold).foregroundStyle(Cor.acento) } }
+        }
+        .tint(Cor.acento)
     }
 }
 
@@ -827,7 +932,7 @@ struct AparelhosView: View {
             }
             .scrollContentBackground(.hidden).background(Cor.fundo)
             .navigationTitle("Aparelhos").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { fechar() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { fechar() }.fontWeight(.semibold).foregroundStyle(Cor.acento) } }
             .sheet(item: $personalizando) { a in
                 EditarIconeAparelhoView(nome: a.nome, inicial: a.visual) { v in
                     Task { do { _ = try await Api.shared.mudarVisual(a.id, v); await m.atualizar() } catch { erro = error.localizedDescription } }
@@ -867,6 +972,9 @@ struct AparelhosView: View {
                 Button("Controlar") { m.usar(a); fechar() }.buttonStyle(.borderedProminent).font(.footnote)
             }
         }
+        #if targetEnvironment(macCatalyst)
+        .padding(.vertical, 6) // no Mac a linha da lista não dá respiro nenhum
+        #endif
     }
     private func procurar(_ ip: String?) {
         procurando = true
@@ -979,10 +1087,13 @@ struct AparelhosView: View {
 /// Setas: cada trecho deslizado vira uma seta (na direção que mais andou); um toque é o OK.
 /// Mouse: a seta do mouse na TV acompanha o dedo (com aceleração); toque = clique; segurar e arrastar = arrastar.
 /// Dois dedos: rolar (setas para cima/baixo, ou a roda do mouse).
+/// No Mac o mouse não precisa ser arrastado: a superfície vale pela tela da TV, e a seta dela vai para o mesmo ponto
+/// em que o ponteiro está aqui; clicar clica, segurar e arrastar arrasta.
 struct SuperficieToque: UIViewRepresentable {
     var mouse: Bool
     var aoSeta: (String) -> Void
     var aoMouse: (Double, Double) -> Void
+    var aoPonto: (Double, Double) -> Void
     var aoBotao: (String) -> Void
     var aoRolar: (Double) -> Void
 
@@ -994,6 +1105,11 @@ struct SuperficieToque: UIViewRepresentable {
         let dois = UIPanGestureRecognizer(target: c, action: #selector(Coord.dois(_:))); dois.minimumNumberOfTouches = 2
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coord.toque(_:)))
         let segura = UILongPressGestureRecognizer(target: c, action: #selector(Coord.segura(_:))); segura.minimumPressDuration = 0.45
+        #if targetEnvironment(macCatalyst)
+        let rolar = UIPanGestureRecognizer(target: c, action: #selector(Coord.dois(_:))); rolar.allowedScrollTypesMask = .all; rolar.allowedTouchTypes = []
+        let passa = UIHoverGestureRecognizer(target: c, action: #selector(Coord.passa(_:)))
+        [rolar, passa].forEach { v.addGestureRecognizer($0) }
+        #endif
         [um, dois, tap, segura].forEach { v.addGestureRecognizer($0) }
         return v
     }
@@ -1003,8 +1119,27 @@ struct SuperficieToque: UIViewRepresentable {
         var dono: SuperficieToque?
         private let passo: CGFloat = 34
         private var ancora = CGPoint.zero, ultimo = CGPoint.zero, rola: CGFloat = 0, arrastando = false
+        #if targetEnvironment(macCatalyst)
+        /// o ponto da superfície → o ponto da tela da TV (com uma folga nas bordas, para alcançar os cantos)
+        private func ponto(_ g: UIGestureRecognizer) {
+            guard let d = dono, let v = g.view, v.bounds.width > 40, v.bounds.height > 40 else { return }
+            let r = v.bounds.insetBy(dx: 12, dy: 12), p = g.location(in: v)
+            d.aoPonto(Double(max(0, min(1, (p.x - r.minX) / r.width))), Double(max(0, min(1, (p.y - r.minY) / r.height))))
+        }
+        @objc func passa(_ g: UIHoverGestureRecognizer) { if dono?.mouse == true, g.state == .began || g.state == .changed { ponto(g) } }
+        #endif
         @objc func um(_ g: UIPanGestureRecognizer) {
             guard let d = dono, let v = g.view else { return }
+            #if targetEnvironment(macCatalyst)
+            if d.mouse { // arrastar com o botão apertado
+                switch g.state {
+                case .began: arrastando = true; d.aoBotao("apertar")
+                case .changed: ponto(g)
+                default: if arrastando { arrastando = false; d.aoBotao("soltar") }
+                }
+                return
+            }
+            #endif
             let p = g.translation(in: v)
             if g.state == .began { ancora = .zero; ultimo = .zero }
             guard g.state == .changed else { return }
@@ -1034,6 +1169,9 @@ struct SuperficieToque: UIViewRepresentable {
         }
         @objc func segura(_ g: UILongPressGestureRecognizer) {
             guard let d = dono, let v = g.view else { return }
+            #if targetEnvironment(macCatalyst)
+            if d.mouse { return } // no Mac quem segura é o arrasto
+            #endif
             let p = g.location(in: v)
             switch g.state {
             case .began:
@@ -1049,6 +1187,114 @@ struct SuperficieToque: UIViewRepresentable {
     }
 }
 
+// ---------- mouse do Mac e do iPad sobre a imagem da TV ----------
+/// Liga a camada da imagem (No Ar e Na Mão) ao controle dela, aberto ou fechado. `modelo` só existe se o aparelho aceita mouse.
+final class MouseNaImagem: ObservableObject {
+    static let shared = MouseNaImagem()
+    @Published var modelo: Modelo?
+}
+/// Uma camada transparente sobre a imagem da TV: o clique vira um toque naquele ponto da tela da TV; arrastar e rolar vão
+/// junto e o botão direito é o Voltar. A única seta é a deste aparelho: a do Android some. No iPad, o dedo continua
+/// mostrando e escondendo os botões (aoDedo) e a pinça continua sendo o encaixe da imagem (aoPinca).
+public struct CamadaMouse: View {
+    @ObservedObject private var liga = MouseNaImagem.shared
+    let imagem: CGSize
+    let preencher: Bool
+    let aoMexer: () -> Void, aoDedo: () -> Void, aoPinca: (Bool) -> Void
+    /// Altura de faixa preta em que os botões do vídeo cabem sem cobrir a imagem
+    public static let faixaDosBotoes: CGFloat = 72
+    /// imagem: o tamanho do vídeo, para saber onde ficam as faixas pretas
+    public init(imagem: CGSize, preencher: Bool, aoMexer: @escaping () -> Void, aoDedo: @escaping () -> Void, aoPinca: @escaping (Bool) -> Void) {
+        self.imagem = imagem; self.preencher = preencher; self.aoMexer = aoMexer; self.aoDedo = aoDedo; self.aoPinca = aoPinca
+    }
+    public var body: some View {
+        if let m = liga.modelo { VistaDoMouse(m: m, imagem: imagem, preencher: preencher, aoMexer: aoMexer, aoDedo: aoDedo, aoPinca: aoPinca) }
+    }
+}
+private struct VistaDoMouse: UIViewRepresentable {
+    let m: Modelo
+    let imagem: CGSize
+    let preencher: Bool
+    let aoMexer: () -> Void, aoDedo: () -> Void, aoPinca: (Bool) -> Void
+    func makeUIView(context: Context) -> Vista { Vista() }
+    func updateUIView(_ v: Vista, context: Context) { v.dono = self }
+
+    final class Vista: UIView, UIContextMenuInteractionDelegate {
+        func contextMenuInteraction(_ i: UIContextMenuInteraction, configurationForMenuAtLocation p: CGPoint) -> UIContextMenuConfiguration? {
+            voltar(); return nil // nenhum menu
+        }
+        var dono: VistaDoMouse?
+        private var dedo: UITouch?, rola: CGFloat = 0, ultimaRola: CGFloat = 0
+        init() {
+            super.init(frame: .zero)
+            addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(passou(_:))))
+            let r = UIPanGestureRecognizer(target: self, action: #selector(rolou(_:)))
+            r.allowedScrollTypesMask = .all; r.allowedTouchTypes = []
+            addGestureRecognizer(r)
+            // botão direito (ou clique com dois dedos no trackpad) = Voltar. O Mac só o entrega a quem abre menu.
+            #if targetEnvironment(macCatalyst)
+            addInteraction(UIContextMenuInteraction(delegate: self))
+            #else
+            let v = UITapGestureRecognizer(target: self, action: #selector(voltar)); v.buttonMaskRequired = .secondary
+            v.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+            addGestureRecognizer(v)
+            let dedo = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+            let t = UITapGestureRecognizer(target: self, action: #selector(tocou)); t.allowedTouchTypes = dedo
+            let p = UIPinchGestureRecognizer(target: self, action: #selector(pincou(_:))); p.allowedTouchTypes = dedo
+            addGestureRecognizer(t); addGestureRecognizer(p)
+            #endif
+        }
+        @objc private func voltar() { dono?.m.tecla("BACK") }
+        #if targetEnvironment(macCatalyst)
+        private func doMouse(_ t: UITouch) -> Bool { true }
+        #else
+        private func doMouse(_ t: UITouch) -> Bool { t.type == .indirectPointer }
+        @objc private func tocou() { dono?.aoDedo() }
+        @objc private func pincou(_ g: UIPinchGestureRecognizer) { if g.state == .ended { dono?.aoPinca(g.scale > 1) } }
+        #endif
+        /// A seta do Android (ligada pela superfície do controle) some: só vale a deste aparelho
+        private func semSeta() { if let m = dono?.m, m.setaNaTv { m.rato(fim: true) } }
+        required init?(coder: NSCoder) { fatalError() }
+        /// o ponto da tela → a fração da imagem da TV; nil nas faixas pretas (com `preso`, encosta na borda)
+        private func fracao(_ p: CGPoint, preso: Bool) -> (Double, Double)? {
+            guard let d = dono, d.imagem.width > 0, d.imagem.height > 0, bounds.width > 0, bounds.height > 0 else { return nil }
+            let a = bounds.width / d.imagem.width, b = bounds.height / d.imagem.height, k = d.preencher ? max(a, b) : min(a, b)
+            let w = d.imagem.width * k, h = d.imagem.height * k
+            let x = (p.x - (bounds.width - w) / 2) / w, y = (p.y - (bounds.height - h) / 2) / h
+            if !preso, x < 0 || x > 1 || y < 0 || y > 1 { return nil }
+            return (Double(max(0, min(1, x))), Double(max(0, min(1, y))))
+        }
+        private func mandar(_ tipo: String, _ p: CGPoint, preso: Bool = true, roda: Double = 0) -> Bool {
+            guard let f = fracao(p, preso: preso) else { return false }
+            dono?.m.tocarTela(tipo, x: f.0, y: f.1, roda: roda); return true
+        }
+        override func touchesBegan(_ ts: Set<UITouch>, with e: UIEvent?) {
+            guard dedo == nil, let t = ts.first, doMouse(t) else { return }
+            semSeta()
+            if e?.buttonMask.contains(.secondary) == true { return } // o Voltar sai em voltar()
+            if mandar("baixo", t.location(in: self), preso: false) { dedo = t }
+        }
+        override func touchesMoved(_ ts: Set<UITouch>, with e: UIEvent?) { if let t = dedo, ts.contains(t) { _ = mandar("mover", t.location(in: self)) } }
+        override func touchesEnded(_ ts: Set<UITouch>, with e: UIEvent?) { if let t = dedo, ts.contains(t) { dedo = nil; _ = mandar("cima", t.location(in: self)) } }
+        override func touchesCancelled(_ ts: Set<UITouch>, with e: UIEvent?) { touchesEnded(ts, with: e) }
+        /// Os botões do vídeo aparecem quando o mouse mexe; se não há faixa preta para eles, só com o mouse encostado em
+        /// cima ou embaixo, para não cobrirem o que se quer clicar na TV.
+        @objc private func passou(_ g: UIHoverGestureRecognizer) {
+            guard g.state == .began || g.state == .changed, let d = dono, d.imagem.width > 0 else { return }
+            semSeta()
+            let faixa = (bounds.height - bounds.width * d.imagem.height / d.imagem.width) / 2, y = g.location(in: self).y
+            if faixa >= CamadaMouse.faixaDosBotoes || y < 16 || y > bounds.height - 16 { d.aoMexer() }
+        }
+        @objc private func rolou(_ g: UIPanGestureRecognizer) {
+            if g.state == .began { rola = 0; ultimaRola = 0 }
+            guard g.state == .changed else { return }
+            let y = g.translation(in: self).y
+            rola += y - ultimaRola; ultimaRola = y
+            let n = (rola / 50).rounded(.towardZero)
+            if n != 0 { rola -= n * 50; _ = mandar("rolar", g.location(in: self), preso: false, roda: Double(n)) }
+        }
+    }
+}
 
 /// Atalhos do teclado físico (iPad com teclado) para o controle infravermelho: os mesmos do Calivix no Mac e no Windows.
 struct AtalhosIrView: View {

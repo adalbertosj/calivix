@@ -15,7 +15,7 @@ packages:
     exactVersion: 159.0.0
 settings:
   base:
-    MARKETING_VERSION: "2.0.53"
+    MARKETING_VERSION: "2.0.54"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: 42KWQN2RHM
     CODE_SIGN_STYLE: Automatic
@@ -63,6 +63,8 @@ targets:
       properties:
         CFBundleLocalizations: [pt-BR]
         CFBundleAllowMixedLocalizations: true
+        # iPad: o clique do mouse ou do trackpad chega como mouse, não como dedo
+        UIApplicationSupportsIndirectInputEvents: true
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         # som com a chave do silencioso ligada e vídeo continuando em segundo plano (miniatura e AirPlay)
