@@ -252,11 +252,10 @@ struct TelaNoAr: View {
     @ObservedObject private var flutuante = Flutuante.shared
     @State private var qualidade = false
     @State private var controle = false
-    /// iPhone e Mac: o controle divide a tela com a imagem, sem cobri-la (o iPad continua com a janela própria)
+    /// O controle divide a tela com a imagem, sem cobri-la; expandido, ele ocupa a tela toda
     @State private var expandido = false
     @AppStorage("larguraControle") private var largura = LarguraControle.padrao
-    private let divide = LarguraControle.divideATela
-    private var embutido: Bool { divide && controle && !flutuante.ativo }
+    private var embutido: Bool { controle && !flutuante.ativo }
     @StateObject private var botoes: BotoesNaTela
 
     init(t: Transmissao) {
@@ -273,7 +272,7 @@ struct TelaNoAr: View {
                 Color.clear.contentShape(Rectangle())
                     .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
                     .gesture(MagnifyGesture().onEnded { g in withAnimation { t.preencher = g.magnification > 1 } })
-                    .noLugar(d.imagem)
+                    .noLugar(embutido ? d.botoes : d.imagem)
                 // o mouse (Mac, e iPad com mouse ou trackpad) vale direto na tela da TV, com o controle aberto ou fechado
                 if !expandido && !flutuante.ativo {
                     CamadaMouse(imagem: t.tamanho, preencher: !embutido && t.preencher, aoMexer: acordar,
@@ -295,7 +294,7 @@ struct TelaNoAr: View {
                 if embutido {
                     let r = expandido ? d.tudo : d.controle
                     TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id,
-                                       painel: PainelControle(expandido: expandido, expandir: { expandido.toggle() }, fechar: { controle = false }))
+                                       painel: PainelControle(expandido: expandido, alto: r.height > r.width * 1.6, expandir: { expandido.toggle() }, fechar: { controle = false }))
                         // painel baixo: o controle usa a disposição deitada, que cabe sem rolar
                         .environment(\.verticalSizeClass, r.height < 430 ? .compact : .regular)
                         .noLugar(r)
@@ -319,15 +318,9 @@ struct TelaNoAr: View {
                 .environmentObject(estado)
         }
         // teclado do iPad e do Mac: vai para o aparelho desta placa mesmo com o controle fechado
-        .tecladoNoAparelho(painelAberto: divide ? embutido : controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id)
+        .tecladoNoAparelho(painelAberto: embutido, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id)
         .onChange(of: embutido) { _, v in estado.controleAberto = v }
         .onDisappear { estado.controleAberto = false }
-        // controle remoto do aparelho ligado nesta placa (o do Calivix Remote), por baixo da imagem
-        .sheet(isPresented: Binding(get: { controle && !divide }, set: { if !$0 { controle = false } })) {
-            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id, daImagem: true)
-                .presentationDetents([.medium, .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        }
     }
 
     private var detalhe: String {
@@ -379,7 +372,7 @@ struct TelaNoAr: View {
         Task { await botoes.buscar() }
         esconder = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && t.mensagem == nil && !qualidade && (!controle || divide) { visiveis = false }
+            if !Task.isCancelled && t.mensagem == nil && !qualidade { visiveis = false }
         }
     }
     private func ocultar() { esconder?.cancel(); if t.mensagem == nil { visiveis = false } }
@@ -416,13 +409,9 @@ struct Divisao {
             imagem = CGRect(x: 0, y: 0, width: s.width, height: h)
             controle = CGRect(x: 0, y: h, width: s.width, height: s.height - h)
         }
-        #if targetEnvironment(macCatalyst)
-        // Mac: os botões do vídeo ficam nas faixas pretas, sem cobrir o que se clica na imagem da TV
+        // Mac e iPad: os botões do vídeo ficam nas faixas pretas (se houver espaço), sem cobrir a imagem da TV
         let coluna = CGRect(x: 0, y: 0, width: imagem.width, height: s.height)
-        botoes = deitado && imagem.minY >= CamadaMouse.faixaDosBotoes ? coluna : imagem
-        #else
-        botoes = imagem
-        #endif
+        botoes = deitado && UIDevice.current.userInterfaceIdiom != .phone && imagem.minY >= CamadaMouse.faixaDosBotoes ? coluna : imagem
     }
 }
 /// A largura do controle ao lado da imagem: no Mac o usuário escolhe, puxando a borda, e ela fica guardada.
@@ -430,10 +419,8 @@ enum LarguraControle {
     static let padrao = 400.0
     #if targetEnvironment(macCatalyst)
     static let ajustavel = true
-    static let divideATela = true
     #else
     static let ajustavel = false
-    static let divideATela = UIDevice.current.userInterfaceIdiom == .phone
     #endif
     static func limitar(_ l: Double, total: CGFloat) -> CGFloat { min(max(330, CGFloat(l)), max(330, total * 0.65)) }
 }

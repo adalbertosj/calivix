@@ -487,11 +487,10 @@ struct TelaNaMao: View {
     @State private var esconder: Task<Void, Never>?
     @ObservedObject private var flutuante = Flutuante.shared
     @State private var controle = false
-    /// Mac: o controle ao lado da imagem, como no No Ar
+    /// O controle divide a tela com a imagem, como no No Ar
     @State private var expandido = false
     @AppStorage("larguraControle") private var largura = LarguraControle.padrao
-    private let divide = LarguraControle.divideATela
-    private var embutido: Bool { divide && controle && !flutuante.ativo }
+    private var embutido: Bool { controle && !flutuante.ativo }
     @StateObject private var botoes: BotoesNaTela
 
     init(c: Captura) {
@@ -509,7 +508,7 @@ struct TelaNaMao: View {
                 Color.clear.contentShape(Rectangle())
                     .aoTocarNoVideo(visiveis: visiveis, ocultar: ocultar, acordar: acordar)
                     .gesture(MagnifyGesture().onEnded { g in withAnimation { c.preencher = g.magnification > 1 } })
-                    .noLugar(d.imagem)
+                    .noLugar(embutido ? d.botoes : d.imagem)
                 // o mouse (Mac, e iPad com mouse ou trackpad) vale direto na tela da TV, com o controle aberto ou fechado
                 if !expandido && !flutuante.ativo {
                     CamadaMouse(imagem: c.tamanho, preencher: !embutido && c.preencher, aoMexer: acordar,
@@ -531,7 +530,7 @@ struct TelaNaMao: View {
                 if embutido {
                     let r = expandido ? d.tudo : d.controle
                     TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token,
-                                       painel: PainelControle(expandido: expandido, expandir: { expandido.toggle() }, fechar: { controle = false }))
+                                       painel: PainelControle(expandido: expandido, alto: r.height > r.width * 1.6, expandir: { expandido.toggle() }, fechar: { controle = false }))
                         .environment(\.verticalSizeClass, r.height < 430 ? .compact : .regular)
                         .noLugar(r)
                         .transition(.move(edge: d.deitado ? .trailing : .bottom))
@@ -552,12 +551,7 @@ struct TelaNaMao: View {
         .onDisappear { estado.controleAberto = false }
         .onChange(of: c.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
         // teclado do iPad e do Mac: vai para o aparelho mesmo com o controle fechado
-        .tecladoNoAparelho(painelAberto: divide ? embutido : controle, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
-        .sheet(isPresented: Binding(get: { controle && !divide }, set: { if !$0 { controle = false } })) {
-            TelaControleRemoto(servidor: estado.api.servidor, token: estado.api.token, daImagem: true)
-                .presentationDetents([.medium, .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        }
+        .tecladoNoAparelho(painelAberto: embutido, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
     }
 
     private var detalhe: String {
@@ -611,7 +605,7 @@ struct TelaNaMao: View {
         Task { await botoes.buscar() }
         esconder = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled && c.mensagem == nil && (!controle || divide) { visiveis = false }
+            if !Task.isCancelled && c.mensagem == nil { visiveis = false }
         }
     }
     private func ocultar() { esconder?.cancel(); if c.mensagem == nil { visiveis = false } }

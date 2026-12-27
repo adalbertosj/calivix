@@ -31,6 +31,10 @@ public struct TelaControleRemoto: View {
             // larga, cresce com ela até ficar largo demais para um controle
             .frame(maxWidth: painel == nil || painel?.expandido == true ? 820 : .infinity).frame(maxWidth: .infinity)
             .background(Cor.fundo.ignoresSafeArea())
+            #else
+            // iPad: em tela cheia o controle não estica além de um tamanho bom de usar
+            .frame(maxWidth: painel?.expandido == true ? 820 : .infinity).frame(maxWidth: .infinity)
+            .background { if painel != nil { Cor.fundo.ignoresSafeArea() } }
             #endif
             .onAppear {
                 m.placa = placa

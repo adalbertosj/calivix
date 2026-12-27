@@ -47,14 +47,16 @@ struct EntrarView: View {
 }
 
 // ---------- controle ----------
-/// O controle embutido ao lado (ou embaixo) da transmissão no Calivix do iPhone e do Mac: ganha os botões de tela cheia
-/// e de fechar. Nil fora dali (Calivix Remote e iPad): nada muda.
+/// O controle embutido ao lado (ou embaixo) da transmissão no Calivix (iPhone, iPad e Mac): ganha os botões de tela cheia
+/// e de fechar. Nil fora dali (Calivix Remote e o controle da aba TVs): nada muda.
 public struct PainelControle {
     let expandido: Bool
+    /// painel alto e estreito (ao lado da imagem no iPad deitado): os botões ficam empilhados
+    let alto: Bool
     let expandir: () -> Void
     let fechar: () -> Void
-    public init(expandido: Bool, expandir: @escaping () -> Void, fechar: @escaping () -> Void) {
-        self.expandido = expandido; self.expandir = expandir; self.fechar = fechar
+    public init(expandido: Bool, alto: Bool = false, expandir: @escaping () -> Void, fechar: @escaping () -> Void) {
+        self.expandido = expandido; self.alto = alto; self.expandir = expandir; self.fechar = fechar
     }
 }
 /// O controle invisível que só recebe o teclado enquanto o vídeo está aberto com o painel fechado
@@ -258,7 +260,7 @@ struct ControleView: View {
         #if targetEnvironment(macCatalyst)
         let deitado = alturaClasse == .compact // o painel do Mac é alto e estreito
         #else
-        let deitado = alturaClasse == .compact || painel?.expandido == false
+        let deitado = alturaClasse == .compact || (painel?.expandido == false && painel?.alto == false)
         #endif
         VStack(spacing: deitado ? 8 : 12) {
             if digitando { caixaTexto }
