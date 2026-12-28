@@ -265,7 +265,7 @@ struct TelaNoAr: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = Divisao(g, imagem: t.tamanho, dividido: embutido, largura: largura)
+            let d = Divisao(g, imagem: t.tamanho, dividido: embutido, preencher: t.preencher, largura: largura)
             ZStack {
                 Color.black.ignoresSafeArea()
                 CamadaImagem(t: t).noLugar(d.imagem)
@@ -277,7 +277,7 @@ struct TelaNoAr: View {
                 if !expandido && !flutuante.ativo {
                     CamadaMouse(imagem: t.tamanho, preencher: !embutido && t.preencher, aoMexer: acordar,
                                 aoDedo: { visiveis ? ocultar() : acordar() }, aoPinca: { v in withAnimation { t.preencher = v } })
-                        .noLugar(embutido ? d.botoes : d.imagem)
+                        .noLugar(d.mouse)
                 }
                 ZStack {
                     if let m = t.mensagem {
@@ -382,17 +382,34 @@ struct TelaNoAr: View {
 ///   Deitado: o controle à direita e a imagem, reduzida na proporção, à esquerda.
 struct Divisao {
     let imagem: CGRect, botoes: CGRect, controle: CGRect, tudo: CGRect
+    /// onde o mouse vale (a imagem e as faixas pretas dela)
+    let mouse: CGRect
     let deitado: Bool
     /// a borda do controle que se puxa para mudar a largura dele (Mac)
     var puxador: CGRect { CGRect(x: controle.minX - 7, y: 0, width: 14, height: controle.height) }
-    init(_ g: GeometryProxy, imagem tam: CGSize, dividido: Bool, largura pedida: Double = LarguraControle.padrao) {
+    init(_ g: GeometryProxy, imagem tam: CGSize, dividido: Bool, preencher: Bool, largura pedida: Double = LarguraControle.padrao) {
         let s = g.size, m = g.safeAreaInsets
         let area = CGRect(origin: .zero, size: s)
         tudo = area
         deitado = s.width > s.height
         let proporcao = tam.width > 0 && tam.height > 0 ? tam.width / tam.height : 16 / 9
+        // Mac em tela cheia: a janela começa abaixo da câmera, e a área segura abaixo da barra do topo. A imagem sobe a
+        // metade disso e fica no meio da tela de verdade, com faixas pretas iguais em cima e embaixo, até onde couber
+        // (a imagem nunca é cortada). topo: o espaço da janela acima de r.
+        func subir(_ r: CGRect, _ topo: CGFloat) -> CGFloat {
+            #if targetEnvironment(macCatalyst)
+            let sobra = (r.height - min(r.height, r.width / proporcao)) / 2 + topo
+            guard let camera = JanelaMac.faixaDaCamera(largura: s.width + m.leading + m.trailing) else { return 0 }
+            let embaixo = g.size.height + m.bottom - r.maxY + sobra - topo
+            return max(0, min((camera + sobra - embaixo) / 2, sobra))
+            #else
+            return 0
+            #endif
+        }
         guard dividido else {
-            imagem = CGRect(x: -m.leading, y: -m.top, width: s.width + m.leading + m.trailing, height: s.height + m.top + m.bottom)
+            let r = CGRect(x: -m.leading, y: -m.top, width: s.width + m.leading + m.trailing, height: s.height + m.top + m.bottom)
+            imagem = preencher ? r : r.offsetBy(dx: 0, dy: -subir(r, 0))
+            mouse = imagem
             botoes = area; controle = area
             return
         }
@@ -400,7 +417,8 @@ struct Divisao {
             let largura = LarguraControle.ajustavel ? LarguraControle.limitar(pedida, total: s.width) : min(max(320, s.width * 0.42), 400)
             let livre = max(1, s.width - largura - 8)
             let w = min(livre, s.height * proporcao), h = w / proporcao
-            imagem = CGRect(x: 0, y: (s.height - h) / 2, width: w, height: h)
+            let r = CGRect(x: 0, y: (s.height - h) / 2, width: w, height: h)
+            imagem = r.offsetBy(dx: 0, dy: -subir(r, r.minY + m.top))
             controle = CGRect(x: s.width - largura, y: 0, width: largura, height: s.height)
         } else {
             let h = min(s.width / proporcao, s.height * 0.45)
@@ -410,6 +428,7 @@ struct Divisao {
         // Mac e iPad: os botões do vídeo ficam nas faixas pretas (se houver espaço), sem cobrir a imagem da TV
         let coluna = CGRect(x: 0, y: 0, width: imagem.width, height: s.height)
         botoes = deitado && UIDevice.current.userInterfaceIdiom != .phone && imagem.minY >= CamadaMouse.faixaDosBotoes ? coluna : imagem
+        mouse = imagem
     }
 }
 /// A largura do controle ao lado da imagem: no Mac o usuário escolhe, puxando a borda, e ela fica guardada.

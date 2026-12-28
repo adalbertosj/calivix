@@ -501,7 +501,7 @@ struct TelaNaMao: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = Divisao(g, imagem: c.tamanho, dividido: embutido, largura: largura)
+            let d = Divisao(g, imagem: c.tamanho, dividido: embutido, preencher: c.preencher, largura: largura)
             ZStack {
                 Color.black.ignoresSafeArea()
                 CamadaCaptura(c: c).noLugar(d.imagem)
@@ -513,7 +513,7 @@ struct TelaNaMao: View {
                 if !expandido && !flutuante.ativo {
                     CamadaMouse(imagem: c.tamanho, preencher: !embutido && c.preencher, aoMexer: acordar,
                                 aoDedo: { visiveis ? ocultar() : acordar() }, aoPinca: { v in withAnimation { c.preencher = v } })
-                        .noLugar(embutido ? d.botoes : d.imagem)
+                        .noLugar(d.mouse)
                 }
                 ZStack {
                     if let m = c.mensagem {

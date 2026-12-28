@@ -29,6 +29,7 @@ struct CalivixApp: App {
                 .buttonStyle(.borderless)
                 .modifier(AvisoAtualizacao(a: atualizacao))
                 .onAppear { JanelaMac.ajustar() }
+                .onChange(of: estado.mostrarPlayer) { _, v in JanelaMac.video = v }
                 .task(id: estado.tela) { if estado.tela == .biblioteca { await atualizacao.verificar() } }
                 #endif
         }

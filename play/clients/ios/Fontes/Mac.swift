@@ -165,10 +165,54 @@ enum JanelaMac {
             cena.sizeRestrictions?.minimumSize = CGSize(width: 520, height: 600)
             cena.titlebar?.titleVisibility = .hidden
         }
+        guard observadores.isEmpty else { return }
+        for n in ["NSWindowWillEnterFullScreenNotification", "NSWindowDidEnterFullScreenNotification", "NSWindowDidExitFullScreenNotification"] {
+            observadores.append(NotificationCenter.default.addObserver(forName: .init(n), object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { arrumarBarra() }
+            })
+        }
+    }
+    @MainActor private static var observadores: [NSObjectProtocol] = []
+
+    /// Com um vídeo aberto em tela cheia, a barra do topo some: ela ficaria por cima da imagem.
+    @MainActor static var video = false { didSet { if video != oldValue { arrumarBarra() } } }
+
+    /// Em tela cheia, o macOS leva a barra do topo para uma janela própria e pinta nela um fundo cinza, que não existe
+    /// no modo janela. Aqui esse fundo fica transparente (aparece o do Calivix) e, com um vídeo aberto, a barra inteira.
+    /// Só transparência: esconder as camadas não adianta (o macOS as mostra de novo) e tirar a barra derruba o app.
+    @MainActor private static func arrumarBarra() {
+        let cheia = emTelaCheia
+        guard cheia else { return }
+        for w in janelas where NSStringFromClass(type(of: w)).contains("ToolbarFullScreen") {
+            w.setValue(video ? 0.0 : 1.0, forKey: "alphaValue")
+            w.setValue(video, forKey: "ignoresMouseEvents")
+            if let v = w.value(forKey: "contentView") as? NSObject { tirarFundo(v) }
+        }
+    }
+    private static func tirarFundo(_ v: NSObject) {
+        if NSStringFromClass(type(of: v)).contains("TitlebarBackground") { v.setValue(0.0, forKey: "alphaValue"); return }
+        for s in (v.value(forKey: "subviews") as? [NSObject]) ?? [] { tirarFundo(s) }
+    }
+
+    /// Quanto do alto da tela a janela não alcança em tela cheia (a faixa da câmera do MacBook), nas medidas do app;
+    /// nil fora da tela cheia.
+    static func faixaDaCamera(largura: CGFloat) -> CGFloat? {
+        guard emTelaCheia, let j = janela, let q = (j.value(forKey: "frame") as? NSValue)?.cgRectValue,
+              let t = ((j.value(forKey: "screen") as? NSObject)?.value(forKey: "frame") as? NSValue)?.cgRectValue, q.width > 0
+        else { return nil }
+        let f = t.maxY - q.maxY
+        return f > 0 && f < 80 ? f * largura / q.width : 0
+    }
+
+    private static var janelas: [NSObject] {
+        ((NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject)?
+            .value(forKey: "windows") as? [NSObject] ?? []
     }
 
     /// A janela do AppKit por trás da cena (o Catalyst não expõe o NSWindow; chega-se a ele pelo NSApplication).
     private static var janela: NSObject? {
+        // a do app, e não a da barra em tela cheia nem a de um menu
+        if let j = janelas.first(where: { NSStringFromClass(type(of: $0)).contains("UINSWindow") }) { return j }
         guard let app = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject
         else { return nil }
         if let k = app.value(forKey: "keyWindow") as? NSObject { return k }
