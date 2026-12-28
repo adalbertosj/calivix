@@ -8,7 +8,7 @@ import ControleRemoto
 /// Menu Controle (Mac e iPad com teclado: no iPad aparece segurando ⌘ e na barra de menus do iPadOS).
 struct MenuControle: Commands {
     var body: some Commands {
-        // As setas, o Enter, o Esc e os números já vão para o aparelho quando a tela do controle está à frente
+        // As setas, o Enter, o Tab e os números já vão para o aparelho quando a tela do controle está à frente
         // (como no teclado do iPad). Estes atalhos com ⌘ funcionam de qualquer tela que mostre um controle.
         CommandMenu("Controle") {
             Button("Volume +") { ComandoControle.enviar("VOL_UP") }.keyboardShortcut(.upArrow, modifiers: .command)

@@ -5,7 +5,7 @@
 //  1. o UIKit: a vista vira a "primeira a responder" (pressesBegan), mesmo tomando a vez da tela do SwiftUI. É por
 //     aqui que vem o texto, no idioma do teclado (ç, acentos e pontuação certos);
 //  2. só no iPad, o GameController (GCKeyboard), que entrega toda tecla do teclado físico, seja quem for que esteja
-//     com ele: garante as setas, Enter, Esc e Apagar. Ele só conhece o teclado americano, então as letras dele só
+//     com ele: garante as setas, Enter, Tab, Esc e Apagar. Ele só conhece o teclado americano, então as letras dele só
 //     valem quando a vista não conseguiu a vez no UIKit.
 // A mesma tecla vinda pelos dois caminhos vale uma vez só. As teclas ficam para o app quando um campo de texto
 // está sendo editado ou quando há outra janela por cima do controle.
@@ -152,17 +152,19 @@ final class VistaTeclado: UIView, UIKeyInput {
         guard podeReceber else { return }
         _ = entregar(TeclaFisica(tecla: .delete, caracteres: "", modificadores: []))
     }
-    /// As setas e os atalhos com ⌥ do controle vêm antes do texto: no Mac o sistema ficaria com as setas, e em vários
+    /// As setas, o Tab e os atalhos com ⌥ do controle vêm antes do texto: o sistema ficaria com as setas (Mac) e com o Tab
+    /// (que muda o foco entre os botões), e em vários
     /// teclados ⌥N é o til e ⌥M escreve um símbolo.
     private static let teclasDeComando: [String: KeyEquivalent] = [
         UIKeyCommand.inputUpArrow: .upArrow, UIKeyCommand.inputDownArrow: .downArrow, UIKeyCommand.inputLeftArrow: .leftArrow,
         UIKeyCommand.inputRightArrow: .rightArrow, UIKeyCommand.inputHome: .home, UIKeyCommand.inputEnd: .end,
-        UIKeyCommand.inputPageUp: .pageUp, UIKeyCommand.inputPageDown: .pageDown, " ": .space,
+        UIKeyCommand.inputPageUp: .pageUp, UIKeyCommand.inputPageDown: .pageDown, " ": .space, "\t": .tab,
     ]
     private static let comandos: [UIKeyCommand] = {
         func c(_ i: String, _ m: UIKeyModifierFlags) -> UIKeyCommand {
             let c = UIKeyCommand(input: i, modifierFlags: m, action: #selector(VistaTeclado.comando(_:)))
             c.wantsPriorityOverSystemBehavior = true
+            if i == "\t" { c.repeatBehavior = .nonRepeatable } // o Voltar vale uma vez só, mesmo segurando
             return c
         }
         return teclasDeComando.keys.filter { $0 != " " }.map { c($0, []) }
@@ -370,15 +372,15 @@ final class TecladoFisico: ObservableObject {
 
 enum EtiquetasTeclado {
     private static let setas = ["UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "OK": "↵"]
-    /// TV (Android TV/Google TV): o mesmo mapa de teclaFisica (setas, Enter, Esc, Home, Page Up/Down e as do Option).
+    /// TV (Android TV/Google TV): o mesmo mapa de teclaFisica (setas, Enter, Tab, Home, Page Up/Down e as do Option).
     static let tv: [String: String] = setas.merging([
-        "BACK": "Esc", "DEL": "⌫", "HOME": "Home", "CH_UP": "PgUp", "CH_DOWN": "PgDn", "MENU": "⌥N",
+        "BACK": "Tab", "DEL": "⌫", "HOME": "Home", "CH_UP": "PgUp", "CH_DOWN": "PgDn", "MENU": "⌥N",
         "VOL_UP": "⌥↑", "VOL_DOWN": "⌥↓", "MUTE": "⌥M", "PLAY_PAUSE": "⌥Espaço", "REWIND": "⌥←", "FORWARD": "⌥→",
     ]) { a, _ in a }
     /// Infravermelho: o mesmo mapa de teclaFisicaIr (e de TECLAS_IR_FISICAS na página web).
     static let ir: [String: String] = {
         var r = setas.merging([
-            "BACK": "Esc", "CH_UP": "]", "CH_DOWN": "[", "VOL_UP": "+", "VOL_DOWN": "−", "MUTE": "M", "GUIDE": "G", "INFO": "I", "MENU": "N",
+            "BACK": "Tab", "CH_UP": "]", "CH_DOWN": "[", "VOL_UP": "+", "VOL_DOWN": "−", "MUTE": "M", "GUIDE": "G", "INFO": "I", "MENU": "N",
             "EXIT": "S", "LAST": "L", "POWER": "P", "PLAY_PAUSE": "Espaço", "REWIND": ",", "FORWARD": ".",
             "RED": "R", "GREEN": "V", "YELLOW": "A", "BLUE": "Z",
         ]) { a, _ in a }

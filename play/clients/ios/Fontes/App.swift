@@ -75,10 +75,8 @@ struct Raiz: View {
             }
             // passado de propósito: no Mac (macOS 27) a tela apresentada não herda o objeto e o app fechava ao abrir o vídeo
             .environmentObject(estado)
-            #if targetEnvironment(macCatalyst)
-            // Mac: Esc fecha o vídeo (como a seta de voltar); com o controle aberto ao lado, o Esc é o Voltar do aparelho
-            .background { if !estado.controleAberto { Button("Fechar") { estado.fecharPlayer() }.keyboardShortcut(.cancelAction).opacity(0) } }
-            #endif
+            // Esc fecha o vídeo (como a seta de voltar), com o controle aberto ou fechado: o Voltar do aparelho é o Tab
+            .background { Button("Fechar") { estado.fecharPlayer() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         }
     }
 }

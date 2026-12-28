@@ -319,8 +319,6 @@ struct TelaNoAr: View {
         }
         // teclado do iPad e do Mac: vai para o aparelho desta placa mesmo com o controle fechado
         .tecladoNoAparelho(painelAberto: embutido, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: true, placa: t.fonte.id)
-        .onChange(of: embutido) { _, v in estado.controleAberto = v }
-        .onDisappear { estado.controleAberto = false }
     }
 
     private var detalhe: String {

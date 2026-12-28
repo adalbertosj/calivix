@@ -37,13 +37,13 @@ const Controle = (() => {
   const REPETE = new Set(['UP', 'DOWN', 'LEFT', 'RIGHT', 'VOL_UP', 'VOL_DOWN', 'CH_UP', 'CH_DOWN', 'REWIND', 'FORWARD']);
   // Teclado do computador / do iPad (com o botão Ativado ligado, mesmo com o painel fechado): as letras viram
   // texto no campo da TV; estas teclas viram botões do controle. Com Option/Alt: as do controle que não têm tecla.
-  const TECLAS_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Escape: 'BACK', Backspace: 'DEL',
+  const TECLAS_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Tab: 'BACK', Escape: 'BACK', Backspace: 'DEL',
     Home: 'HOME', PageUp: 'CH_UP', PageDown: 'CH_DOWN', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
     MediaPlayPause: 'PLAY_PAUSE', MediaTrackNext: 'NEXT', MediaTrackPrevious: 'PREV', ContextMenu: 'MENU' };
   // Infravermelho (receptor de TV a cabo…): não há texto, então as letras e os números viram atalhos das teclas.
   // Os mesmos no Calivix Remote do iPad.
   const TECLAS_IR_FISICAS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK', Escape: 'BACK', Backspace: 'BACK',
-    PageUp: 'CH_UP', PageDown: 'CH_DOWN', Tab: 'MENU', ContextMenu: 'MENU', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
+    PageUp: 'CH_UP', PageDown: 'CH_DOWN', Tab: 'BACK', ContextMenu: 'MENU', AudioVolumeUp: 'VOL_UP', AudioVolumeDown: 'VOL_DOWN', AudioVolumeMute: 'MUTE',
     MediaPlayPause: 'PLAY_PAUSE', F1: 'RED', F2: 'GREEN', F3: 'YELLOW', F4: 'BLUE',
     '+': 'VOL_UP', '=': 'VOL_UP', '-': 'VOL_DOWN', m: 'MUTE', ']': 'CH_UP', '[': 'CH_DOWN', g: 'GUIDE', i: 'INFO', n: 'MENU',
     s: 'EXIT', x: 'EXIT', l: 'LAST', p: 'POWER', ' ': 'PLAY_PAUSE', ',': 'REWIND', '.': 'FORWARD', r: 'RED', v: 'GREEN', a: 'YELLOW', z: 'BLUE',
@@ -92,9 +92,9 @@ const Controle = (() => {
   const temTeclado = () => SISTEMA === 'computador' || tecladoFisico || new URLSearchParams(location.search).get('teclado') === '1';
   const OPT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌥' : 'Alt+';
   const SETAS = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', OK: '↵' };
-  const ETIQ_TV = { ...SETAS, BACK: 'Esc', DEL: '⌫', HOME: 'Home', CH_UP: 'PgUp', CH_DOWN: 'PgDn', MENU: OPT + 'N',
+  const ETIQ_TV = { ...SETAS, BACK: 'Tab', DEL: '⌫', HOME: 'Home', CH_UP: 'PgUp', CH_DOWN: 'PgDn', MENU: OPT + 'N',
     VOL_UP: OPT + '↑', VOL_DOWN: OPT + '↓', MUTE: OPT + 'M', PLAY_PAUSE: OPT + 'Espaço', REWIND: OPT + '←', FORWARD: OPT + '→' };
-  const ETIQ_IR = { ...SETAS, BACK: 'Esc', CH_UP: ']', CH_DOWN: '[', VOL_UP: '+', VOL_DOWN: '−', MUTE: 'M', GUIDE: 'G', INFO: 'I', MENU: 'N',
+  const ETIQ_IR = { ...SETAS, BACK: 'Tab', CH_UP: ']', CH_DOWN: '[', VOL_UP: '+', VOL_DOWN: '−', MUTE: 'M', GUIDE: 'G', INFO: 'I', MENU: 'N',
     EXIT: 'S', LAST: 'L', POWER: 'P', PLAY_PAUSE: 'Espaço', REWIND: ',', FORWARD: '.', RED: 'R', GREEN: 'V', YELLOW: 'A', BLUE: 'Z',
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['NUM_' + n, String(n)])) };
   function etiquetas(el, ir) {
@@ -275,6 +275,8 @@ const Controle = (() => {
   function aoTeclar(e) {
     if (!ativo() || !(C || T.fonte) || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.modal')) return;
+    // com a transmissão aberta, o Esc é sempre do app (fecha a transmissão); o Voltar do aparelho é o Tab
+    if (e.key === 'Escape' && T.fonte) return;
     let tecla = null, texto = null;
     const ja = alvoJa();
     if (ja?.ir && !e.altKey) {
@@ -509,7 +511,7 @@ const Controle = (() => {
   const botaoMouse = (a) => (a.mouse ? `<button class="ctlB ctlRatoB ${(SISTEMA === 'computador' ? imagemLigada() : mouseLigado()) ? 'on' : ''}" data-rato aria-label="Mouse" title="Mouse: o mouse ou o trackpad deste aparelho sobre a imagem vira a seta do mouse na TV (clique, botão direito e rolagem)">${ic('seta')}<span>Mouse</span></button>` : '');
   const botaoTeclado = (a, sozinho) => (a.texto ? `<button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}${sozinho ? '' : ''}</button>` : '');
   const listaApps = (a) => (a.apps?.length ? `<div class="ctlApps">${a.apps.map((x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`).join('')}</div>` : '');
-  const DICA = '<p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Esc (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>';
+  const DICA = '<p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Tab (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>';
   function telaControle(lados) {
     const a = atual();
     const outros = visiveis(C.sit).length > 1;
@@ -631,8 +633,8 @@ const Controle = (() => {
       <div class="ctlGrade ctlLgMidia">${b('REWIND', 'rew', 'Voltar o vídeo')}${x('PLAY', '▶︎', 'Play')}${x('PAUSE', '❚❚', 'Pausa')}${x('STOP', '■', 'Parar')}${b('FORWARD', 'ff', 'Avançar o vídeo')}</div>`;
   }
   // Ajuda dos atalhos do teclado físico para o infravermelho (o mesmo mapa de TECLAS_IR_FISICAS; também no Remote do iPad)
-  const AJUDA_ATALHOS_IR = [['Setas, Enter', 'Setas, OK'], ['Esc ou Apagar', 'Voltar'], ['0 a 9', 'Números'], ['] e [ (ou Page Up e Page Down)', 'Canal + e −'],
-    ['+ ou =, − e M', 'Volume +, Volume − e Mudo'], ['G', 'Guia'], ['I', 'Info'], ['N ou Tab', 'Menu'], ['S ou X', 'Sair'], ['L', 'Canal anterior'], ['P', 'Liga/desliga'],
+  const AJUDA_ATALHOS_IR = [['Setas, Enter', 'Setas, OK'], ['Tab ou Apagar', 'Voltar'], ['0 a 9', 'Números'], ['] e [ (ou Page Up e Page Down)', 'Canal + e −'],
+    ['+ ou =, − e M', 'Volume +, Volume − e Mudo'], ['G', 'Guia'], ['I', 'Info'], ['N', 'Menu'], ['S ou X', 'Sair'], ['L', 'Canal anterior'], ['P', 'Liga/desliga'],
     ['Espaço', 'Tocar/pausar'], [', e .', 'Voltar e avançar o vídeo'], ['R, V, A e Z (ou F1 a F4)', 'Vermelho, Verde, Amarelo e Azul']];
   function mostrarAtalhos() {
     if (!C) return;

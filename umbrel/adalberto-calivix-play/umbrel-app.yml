@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.55"
+version: "2.0.56"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,10 +43,10 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  iPad: o controle divide a tela com a transmissão, como no iPhone, no No Ar e no Na Mão. Em pé, a imagem fica inteira em cima e o controle embaixo; deitado, a imagem reduz na proporção à esquerda e o controle fica à direita. A imagem não fica mais coberta.
+  Teclado: o Voltar do aparelho agora é a tecla Tab, no controle da TV e no do receptor, no iPad, no Mac, no Windows e na página web. O Esc só fecha a transmissão, com o controle aberto ou fechado.
 
 
-  O controle do iPad ganhou o botão de tela cheia e o botão de fechar, no lugar da janela que se arrastava para baixo.
+  Receptor: o Menu fica só na tecla N (antes o Tab também era Menu); o Apagar continua valendo como Voltar.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

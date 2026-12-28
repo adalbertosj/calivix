@@ -61,12 +61,11 @@ extension View {
     /// iPad e Mac: enquanto o vídeo de uma placa (ou do Na Mão) está aberto, o teclado e o mouse sobre a imagem vão para o aparelho
     /// dela mesmo com o painel do controle fechado, como na página web. Um controle invisível fica montado por baixo
     /// da imagem só para receber as teclas; com o painel aberto, quem recebe é o do painel.
-    /// (No Mac, com o painel fechado, o Esc continua fechando o vídeo.)
+    /// O Esc é sempre do app: fecha o vídeo. O Voltar do aparelho é o Tab.
     public func tecladoNoAparelho(painelAberto: Bool, servidor: String, token: String, seguirNoAr: Bool, placa: String? = nil) -> some View {
         background {
             if !painelAberto && [.pad, .mac].contains(UIDevice.current.userInterfaceIdiom) {
                 TelaControleRemoto(servidor: servidor, token: token, seguirNoAr: seguirNoAr, placa: placa, daImagem: true)
-                    .environment(\.controleOculto, true)
                     .frame(width: 1, height: 1).opacity(0)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }

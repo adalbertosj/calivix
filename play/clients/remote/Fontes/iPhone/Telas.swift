@@ -59,9 +59,6 @@ public struct PainelControle {
         self.expandido = expandido; self.alto = alto; self.expandir = expandir; self.fechar = fechar
     }
 }
-/// O controle invisível que só recebe o teclado enquanto o vídeo está aberto com o painel fechado
-private struct ChaveOculto: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues { var controleOculto: Bool { get { self[ChaveOculto.self] } set { self[ChaveOculto.self] = newValue } } }
 /// O controle da imagem que está aberta no app: o mouse sobre ela (CamadaMouse) vai para o aparelho dele
 private struct ChaveDaImagem: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues { var controleDaImagem: Bool { get { self[ChaveDaImagem.self] } set { self[ChaveDaImagem.self] = newValue } } }
@@ -70,7 +67,6 @@ extension EnvironmentValues { var painelControle: PainelControle? { get { self[C
 
 struct ControleView: View {
     @Environment(\.painelControle) private var painel
-    @Environment(\.controleOculto) private var oculto
     @Environment(\.controleDaImagem) private var daImagem
     @EnvironmentObject var m: Modelo
     @State private var escolher = false
@@ -466,18 +462,13 @@ struct ControleView: View {
         "s": "EXIT", "x": "EXIT", "l": "LAST", "p": "POWER", " ": "PLAY_PAUSE", ",": "REWIND", ".": "FORWARD",
         "r": "RED", "v": "GREEN", "a": "YELLOW", "z": "BLUE",
     ]
-    /// Mac com o painel fechado: o Esc fecha o vídeo, em vez de ser o Voltar do aparelho
-    private func escFechaVideo(_ k: TeclaFisica) -> Bool {
-        #if targetEnvironment(macCatalyst)
-        return oculto && k.tecla == .escape
-        #else
-        return false
-        #endif
-    }
+    /// Com a imagem aberta no app, o Esc é sempre do app (fecha a transmissão), com o painel aberto ou fechado: o Voltar
+    /// do aparelho é o Tab, que existe em todo teclado (as capas-teclado do iPad não têm Esc).
+    private func escFechaVideo(_ k: TeclaFisica) -> Bool { daImagem && k.tecla == .escape }
     private func teclaFisicaIr(_ k: TeclaFisica) -> Bool {
         guard m.tecladoAtivo, !k.modificadores.contains(.command), !k.modificadores.contains(.control), !k.modificadores.contains(.option) else { return false }
         let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
-                                             .return: "OK", .escape: "BACK", .delete: "BACK", .pageUp: "CH_UP", .pageDown: "CH_DOWN", .tab: "MENU"]
+                                             .return: "OK", .escape: "BACK", .delete: "BACK", .pageUp: "CH_UP", .pageDown: "CH_DOWN", .tab: "BACK"]
         if let t = mapa[k.tecla] { m.tecla(t); return true }
         let c = k.caracteres.lowercased()
         if c.count == 1, let d = c.first, d.isASCII, d.isNumber { m.tecla("NUM_\(d)"); return true }
@@ -493,7 +484,7 @@ struct ControleView: View {
             return false
         }
         let mapa: [KeyEquivalent: String] = [.upArrow: "UP", .downArrow: "DOWN", .leftArrow: "LEFT", .rightArrow: "RIGHT",
-                                             .return: "OK", .escape: "BACK", .delete: "DEL", .home: "HOME", .pageUp: "CH_UP", .pageDown: "CH_DOWN"]
+                                             .return: "OK", .tab: "BACK", .escape: "BACK", .delete: "DEL", .home: "HOME", .pageUp: "CH_UP", .pageDown: "CH_DOWN"]
         if let t = mapa[k.tecla] { m.tecla(t); return true }
         if m.atual?.texto == true, !k.caracteres.isEmpty, k.caracteres.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
             m.digitar(k.caracteres); return true
@@ -1302,8 +1293,8 @@ private struct VistaDoMouse: UIViewRepresentable {
 struct AtalhosIrView: View {
     @Environment(\.dismiss) private var fechar
     static let lista: [(String, String)] = [
-        ("Setas, Enter", "Setas, OK"), ("Esc ou Apagar", "Voltar"), ("0 a 9", "Números"), ("] e [ (ou Page Up e Page Down)", "Canal + e −"),
-        ("+ ou =, − e M", "Volume +, Volume − e Mudo"), ("G", "Guia"), ("I", "Info"), ("N ou Tab", "Menu"), ("S ou X", "Sair"), ("L", "Canal anterior"),
+        ("Setas, Enter", "Setas, OK"), ("Tab ou Apagar", "Voltar"), ("0 a 9", "Números"), ("] e [ (ou Page Up e Page Down)", "Canal + e −"),
+        ("+ ou =, − e M", "Volume +, Volume − e Mudo"), ("G", "Guia"), ("I", "Info"), ("N", "Menu"), ("S ou X", "Sair"), ("L", "Canal anterior"),
         ("P", "Liga/desliga"), ("Espaço", "Tocar/pausar"), (", e .", "Voltar e avançar o vídeo"), ("R, V, A e Z", "Vermelho, Verde, Amarelo e Azul"),
     ]
     var body: some View {

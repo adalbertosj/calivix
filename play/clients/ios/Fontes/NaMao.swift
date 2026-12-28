@@ -547,8 +547,6 @@ struct TelaNaMao: View {
         .statusBarHidden(!visiveis && !embutido)
         .persistentSystemOverlays(.hidden)
         .onAppear { acordar() }
-        .onChange(of: embutido) { _, v in estado.controleAberto = v }
-        .onDisappear { estado.controleAberto = false }
         .onChange(of: c.mensagem) { _, m in if m == nil { acordar() } else { esconder?.cancel(); visiveis = true } }
         // teclado do iPad e do Mac: vai para o aparelho mesmo com o controle fechado
         .tecladoNoAparelho(painelAberto: embutido, servidor: estado.api.servidor, token: estado.api.token, seguirNoAr: false)
