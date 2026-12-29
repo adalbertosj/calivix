@@ -25,8 +25,7 @@ struct AbaTVs: View {
                     Image(systemName: "chevron.right").foregroundStyle(Cor.fraco)
                 }
                 .padding(14).frame(maxWidth: .infinity)
-                .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
+                .placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.plain)
 
@@ -130,7 +129,7 @@ struct Sugestoes: View {
                     Divider().overlay(Cor.linha)
                 }
             }
-            .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
+            .placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 }
@@ -241,7 +240,7 @@ struct TelaDescobrir: View {
             }
             .padding(16)
         }
-        .background(Cor.fundo)
+        .background { CenaVidro(marca: true).ignoresSafeArea() }
         .navigationTitle("Descobrir TVs")
         .sheet(item: $adicionar) { d in JanelaAdicionarTV(pre: d).environmentObject(g) }
     }

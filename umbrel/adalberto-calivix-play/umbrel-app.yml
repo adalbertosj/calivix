@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.57"
+version: "2.0.58"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,10 +43,10 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Mac em tela cheia: sumiu a barra cinza no alto da tela, na biblioteca e nas transmissões.
+  Visual novo, de vidro transparente, no Calivix, no Calivix Remote e nos controles embutidos: os botões se iluminam ao toque e as telas usam as cores do logotipo.
 
 
-  Mac em tela cheia: a imagem do No Ar e do Na Mão fica no meio da tela, com faixas pretas iguais em cima e embaixo, também com o controle aberto ao lado.
+  São três opções, em Ajustes ou no menu do controle: Cristal (a padrão), Contorno e Aura.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

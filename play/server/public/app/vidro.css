@@ -1,0 +1,86 @@
+/* Calivix — os três visuais em vidro dos controles: html[data-vidro="cristal" | "aura" | "contorno"] (vidro.js); cores e luz no vidro-luz.css.
+   As medidas e a disposição vêm do controle.css e das páginas; aqui ficam só fundo, vidro, contorno e luz.
+   Cores em "r g b": a transparência funciona também nas WebViews antigas das boxes. */
+body .controle{background:var(--v-cena)}
+.controle .ctlB,.controle .supB,.controle .ctlApp,.controle .ctlDpad,.controle .ctlDpad .ok,.controle .ctlToque,.controle .supTrack,.controle .ctlPar,.controle .ctlItem,.controle .aba,.controle .ctlAtivado{background:var(--v-vidro);border-color:transparent;box-shadow:var(--v-aresta)}
+.controle .ctlB,.controle .supB,.controle .ctlApp{border-radius:17px}
+.controle .supB.mini{border-radius:10px}
+.controle .aba.on{background:rgb(255 255 255/.88);color:#0b1022}
+.controle .ctlAtivado.on,.controle .ctlRatoB.on{background:rgb(34 211 238/.2);border-color:var(--ok)}
+.controle .ctlTeclar.on,.controle .ctlEnsinarB.on{background:rgb(245 158 11/.22);border-color:var(--acento)}
+.controle .ctlDpad{overflow:visible}
+.controle .ctlDpad .ctlB:not(.ok){background:none;box-shadow:none;border-radius:50%}
+.controle .ctlDpad .ok{border-radius:50%}
+.controle .ctlPower{background:linear-gradient(160deg,rgb(255 255 255/.28),transparent 60%),rgb(var(--v-vivo)/.55);border-radius:50%;color:#fff}
+.controle .ctlToque{border-radius:28px}.controle .ctlToque.apertado{background:var(--v-vidro)}
+.controle .ctlModo{background:rgb(0 0 0/.3);border-color:transparent}.controle .ctlModo button.on{background:rgb(255 255 255/.18)}
+.controle .ctlB.apertado,.controle .supB.apertado{transform:none;background:var(--v-vidro)}
+.controle .ctlDpad .ctlB.apertado:not(.ok){background:none}
+.controle .ctlPower.apertado{background:rgb(var(--v-vivo)/.6)}
+.controle .ctlB.falta,.controle .supB.falta,.controle .supTrack.falta{border:1px dashed rgb(255 255 255/.45)}
+.controle .ctlDpad .ctlB.falta:not(.ok){border:0}
+.controle .ctlB.aprendendo{border-color:var(--acento)}
+.controle .supB.destaque,.controle .supB.destaque.apertado{background:linear-gradient(160deg,rgb(255 255 255/.28),transparent 60%),rgb(var(--v-quente)/.55);color:#fff}
+.controle .supB.comCor{background:linear-gradient(160deg,rgb(255 255 255/.26),transparent 60%),var(--c);background:linear-gradient(160deg,rgb(255 255 255/.26),transparent 60%),color-mix(in srgb,var(--c) 50%,#0007)}
+.controle .ctlCores .ctlB{border-radius:15px;background:linear-gradient(180deg,rgb(255 255 255/.4),transparent 55%),rgb(var(--k)/.6)}
+.controle .super:not(.fundoControle) .supCorpo{background:none;border-color:transparent;padding:0}
+.controle .fundoControle .supCorpo{background:rgb(255 255 255/.045);border-color:rgb(255 255 255/.12);box-shadow:none}
+.controle .supTrack.tocando{background:var(--v-vidro)}
+.controle .ctlMenu,.controle .ctlAtalhosCx,.controle .ajCaixa,.controle .supCaixa{background:#182040;border-color:rgb(255 255 255/.18);border-radius:22px}
+
+/* a cor da luz: liga/desliga e teclas coloridas em todos; no Aura, cada função tem a sua */
+.controle [data-t=POWER],.controle [data-f=POWER]{--k:var(--v-vivo)}
+.controle [data-t=RED]{--k:255 59 78}.controle [data-t=GREEN]{--k:48 209 88}.controle [data-t=YELLOW]{--k:255 204 0}.controle [data-t=BLUE]{--k:47 140 255}
+html[data-vidro=aura] .controle,html[data-vidro=aura] .btTela{--k:var(--v-neutra)}
+html[data-vidro=aura] .controle [data-t^=VOL],html[data-vidro=aura] .controle [data-t=MUTE],html[data-vidro=aura] .controle [data-f^=VOL],html[data-vidro=aura] .controle [data-f=MUTE]{--k:var(--v-quente);color:#fbd38d}
+html[data-vidro=aura] .controle [data-t^=CH_],html[data-vidro=aura] .controle [data-t=LAST],html[data-vidro=aura] .controle [data-f^=CH_]{--k:var(--v-frio);color:#a5ecf8}
+html[data-vidro=aura] .controle [data-t^=PLAY],html[data-vidro=aura] .controle [data-t=PAUSE],html[data-vidro=aura] .controle [data-t=STOP],html[data-vidro=aura] .controle [data-t=REWIND],html[data-vidro=aura] .controle [data-t=FORWARD],html[data-vidro=aura] .controle [data-t=GUIDE],html[data-vidro=aura] .controle [data-t=INFO],html[data-vidro=aura] .controle [data-t=LIST],
+html[data-vidro=aura] .controle [data-f^=PLAY],html[data-vidro=aura] .controle [data-f=REWIND],html[data-vidro=aura] .controle [data-f=FORWARD]{--k:var(--v-midia);color:#d6c9ff}
+html[data-vidro=aura] .controle [data-f=POWER]{--k:var(--v-vivo)}
+
+/* ---------- a luz do botão apertado ---------- */
+.controle .ctlB,.controle .supB,.controle .ctlApp,.btB,.controle .ico{isolation:isolate;transition:transform .35s cubic-bezier(.2,1.6,.4,1),box-shadow .7s ease-out,color .5s}
+.controle .ctlB,.controle .ctlApp,.btTela .btB{position:relative}
+.controle .acesa,.btTela .acesa{transition-duration:.35s,.04s,.04s;z-index:3}
+.controle .ico>.luz{display:none}
+.controle .icoQ{transition:transform .35s cubic-bezier(.2,1.6,.4,1),box-shadow .7s ease-out}
+.controle .ico.acesa .icoQ{filter:none;box-shadow:0 0 26px 4px rgb(var(--k)/.75),inset 0 0 0 1px rgb(255 255 255/.6)}
+
+/* Cristal: nasce no dedo e se espalha; o botão cresce um pouco */
+.controle .acesa:not(.ico),.btTela .acesa{box-shadow:var(--v-aresta),0 0 28px rgb(var(--k)/.7);transform:scale(1.07)}
+.controle .ctlApp.acesa{transform:scale(1.03)}
+
+/* Aura: sobe de baixo e vaza para as vizinhas */
+html[data-vidro=aura] .controle .acesa:not(.ico),html[data-vidro=aura] .btTela .acesa{box-shadow:0 0 42px 5px rgb(var(--k)/.6);transform:translateY(1px) scale(.97);color:#0b1022}
+html[data-vidro=aura] .controle .ctlPower.acesa{color:#fff}
+html[data-vidro=aura] .controle .ctlGrade,html[data-vidro=aura] .controle .ctlNav,html[data-vidro=aura] .controle .ctlMais,html[data-vidro=aura] .controle .ctlLinhaB,html[data-vidro=aura] .controle .ctlTrio,html[data-vidro=aura] .controle .ctlCol,html[data-vidro=aura] .controle .ctlVol{gap:3px;border-radius:20px;overflow:visible}
+html[data-vidro=aura] .controle .ctlGrade .ctlB,html[data-vidro=aura] .controle .ctlNav .ctlB,html[data-vidro=aura] .controle .ctlMais .ctlB,html[data-vidro=aura] .controle .ctlLinhaB .ctlB,html[data-vidro=aura] .controle .ctlTrio .ctlB,html[data-vidro=aura] .controle .ctlCol .ctlB,html[data-vidro=aura] .controle .ctlVol .ctlB{border-radius:9px}
+html[data-vidro=aura] .controle .ctlNav .ctlB:first-child,html[data-vidro=aura] .controle .ctlMais .ctlB:first-child,html[data-vidro=aura] .controle .ctlLinhaB .ctlB:first-child,html[data-vidro=aura] .controle .ctlTrio .ctlB:first-child{border-radius:20px 9px 9px 20px}
+html[data-vidro=aura] .controle .ctlNav .ctlB:last-child,html[data-vidro=aura] .controle .ctlMais .ctlB:last-child,html[data-vidro=aura] .controle .ctlLinhaB .ctlB:last-child,html[data-vidro=aura] .controle .ctlTrio .ctlB:last-child{border-radius:9px 20px 20px 9px}
+html[data-vidro=aura] .controle .ctlVol .ctlB:first-child,html[data-vidro=aura] .controle .ctlCol .ctlB:first-child{border-radius:20px 20px 9px 9px}
+html[data-vidro=aura] .controle .ctlVol .ctlB:last-child,html[data-vidro=aura] .controle .ctlCol .ctlB:last-child{border-radius:9px 9px 20px 20px}
+html[data-vidro=aura] .controle .ctlGrade .ctlB:first-child{border-top-left-radius:20px}html[data-vidro=aura] .controle .ctlGrade .ctlB:last-child{border-bottom-right-radius:20px}
+
+/* Contorno: um fio de luz corre pela borda */
+html[data-vidro=contorno] .controle .acesa:not(.ico),html[data-vidro=contorno] .btTela .acesa{box-shadow:0 0 22px rgb(var(--k)/.6),inset 0 0 18px rgb(var(--k)/.4);transform:none;color:#ffe2ad}
+html[data-vidro=contorno] .controle .ctlB svg{stroke-width:1.6}
+html[data-vidro=contorno] .controle .ctlPower{background:rgb(var(--v-vivo)/.1);box-shadow:inset 0 0 0 1.5px rgb(var(--v-vivo)),0 0 14px rgb(var(--v-vivo)/.35);color:#ff8ba0}
+html[data-vidro=contorno] .controle .supB.destaque{background:rgb(var(--v-quente)/.1);box-shadow:inset 0 0 0 1.5px rgb(var(--v-quente)/.85);color:#fbd38d}
+html[data-vidro=contorno] .controle .supB.comCor{background:rgb(255 255 255/.03);box-shadow:inset 0 0 0 1.5px var(--c)}
+html[data-vidro=contorno] .controle .ctlCores .ctlB{background:rgb(var(--k)/.12);box-shadow:inset 0 0 0 1.5px rgb(var(--k))}
+
+/* botões na tela, sobre a imagem: o mesmo vidro, com o desfoque da própria imagem por trás */
+.btTela .btB{background:linear-gradient(160deg,rgb(255 255 255/.26),rgb(255 255 255/.06) 50%,rgb(255 255 255/.14)),rgb(10 14 31/.28);border-color:transparent;box-shadow:var(--v-aresta);
+  -webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4)}
+html[data-vidro=aura] .btTela .btB{background:rgb(255 255 255/.12);background-color:rgb(16 22 46/.42)}
+html[data-vidro=contorno] .btTela .btB{background:rgb(5 7 15/.42)}
+.btTela .btOk{background-color:rgb(var(--v-quente)/.34)}
+.btTela .btB.on{border-color:rgb(var(--v-quente))}
+.btTela .btB.apertado{transform:none}
+
+@media (prefers-reduced-motion:reduce){.controle .acesa,.btTela .acesa,.controle .icoQ{transform:none!important}}
+
+.controle .ctlAparelho .ctlTeclar{justify-content:center}
+.controle .b,.controle .ficha{background:rgb(255 255 255/.1);border-color:rgb(255 255 255/.14);border-radius:14px}
+.controle .b.p{background:rgb(var(--v-quente)/.85);border-color:transparent;color:#1a1205}
+.controle input,.controle select{background:rgb(0 0 0/.28);border-color:rgb(255 255 255/.16)}

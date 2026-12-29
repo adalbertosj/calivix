@@ -32,7 +32,7 @@ struct TelaBiblioteca: View {
                 .padding(.horizontal, 16).padding(.bottom, 30)
             }
             .refreshable { await estado.recarregar() }
-            .background(Cor.fundo)
+            .background { CenaVidro(marca: true).ignoresSafeArea() }
             .navigationTitle("Calivix")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,15 +96,28 @@ struct BarraAbas: View {
                     Button { estado.aba = a } label: {
                         Text(nome).font(.subheadline.weight(on ? .semibold : .regular))
                             .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(on ? Cor.acento : Cor.cartao, in: Capsule())
-                            .overlay(Capsule().stroke(on ? Cor.acento : Cor.linha))
-                            .foregroundStyle(on ? Color(red: 0.1, green: 0.07, blue: 0.02) : .primary)
-                    }
+                            .aba(on)
+                    }.buttonStyle(EstiloVidro())
                 }
             }
             .padding(.vertical, 6)
         }
     }
+}
+
+extension View {
+    /// A cápsula de uma aba. A escolhida: vidro claro com o degradê do logotipo por baixo.
+    func aba(_ on: Bool) -> some View {
+        foregroundStyle(on ? Color(red: 0.043, green: 0.063, blue: 0.133) : .white.opacity(0.85))
+            .background {
+                if on { Capsule().fill(.white.opacity(0.9)).overlay(alignment: .bottom) { DegradeMarca().clipShape(Capsule()).frame(height: 2.5).padding(.horizontal, 18).padding(.bottom, 3) } }
+            }
+            .vidro(Capsule())
+    }
+}
+/// O degradê do logotipo, da esquerda para a direita
+struct DegradeMarca: View {
+    var body: some View { LinearGradient(colors: [Color(red: 0.957, green: 0.247, blue: 0.369), Cor.acento, Color(red: 0.133, green: 0.827, blue: 0.933)], startPoint: .leading, endPoint: .trailing) }
 }
 
 struct Vazio: View {
@@ -134,8 +147,7 @@ struct AgoraEmOutro: View {
                 Button("Continuar aqui") { estado.tocar(v, de: p.posicao) }
                     .botaoSistema(principal: true)
             }
-            .padding(10).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
+            .padding(10).placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 }
@@ -173,12 +185,13 @@ struct Cartao: View {
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(.white.opacity(0.25))
-                                Rectangle().fill(Cor.acento).frame(width: g.size.width * pct)
+                                DegradeMarca().frame(width: g.size.width * pct)
                             }
                         }.frame(height: 4)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
                 .overlay(alignment: .topTrailing) { MenuVideo(video: video) { Image(systemName: "ellipsis").font(.body.weight(.bold)).frame(width: 34, height: 30).background(.black.opacity(0.55), in: Capsule()).padding(6) } }
             Text(video.titulo).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
             Text(subtitulo(p)).font(.caption).foregroundStyle(Cor.fraco).lineLimit(1)
@@ -204,7 +217,7 @@ struct Cartao: View {
 struct MenuVideo<L: View>: View {
     let video: Video
     @ViewBuilder let rotulo: () -> L
-    var body: some View { Menu { ItensMenu(video: video) } label: { rotulo() } }
+    var body: some View { Menu { ItensMenu(video: video) } label: { rotulo() }.menuStyle(.button).buttonStyle(.plain) }
 }
 
 struct ItensMenu: View {
@@ -249,10 +262,9 @@ struct ListaPastas: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(Cor.fraco)
                     }
-                    .padding(14).background(Cor.cartao, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
+                    .padding(14).placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .multilineTextAlignment(.leading)
-                }
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -263,7 +275,7 @@ struct TelaPasta: View {
     let pasta: Pasta
     var body: some View {
         ScrollView { Grade(videos: estado.videos(da: pasta)).padding(16) }
-            .background(Cor.fundo)
+            .background { CenaVidro(marca: true).ignoresSafeArea() }
             .navigationTitle(pasta.pasta.isEmpty ? estado.nomeBiblioteca(pasta.bib) : pasta.pasta)
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -297,7 +309,7 @@ struct TelaCategorias: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden).background(Cor.fundo)
+            .scrollContentBackground(.hidden).background { CenaVidro(marca: true).ignoresSafeArea() }
             .navigationTitle("Categorias").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }

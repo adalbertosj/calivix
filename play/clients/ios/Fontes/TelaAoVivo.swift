@@ -136,7 +136,7 @@ struct AbaNoAr: View {
                 .overlay {
                     if !f.ocupada {
                         Image(systemName: "play.fill").font(.title2).foregroundStyle(.white)
-                            .frame(width: 52, height: 52).background(.black.opacity(0.45), in: Circle())
+                            .frame(width: 52, height: 52).vidro(Circle(), sobreImagem: true)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -287,7 +287,7 @@ struct TelaNoAr: View {
                     if visiveis && !flutuante.ativo { controles.transition(.opacity) }
                     if let a = t.aviso {
                         VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
+                            .placaFlutuante().padding(.top, 70); Spacer() }
                     }
                 }
                 .noLugar(d.botoes)

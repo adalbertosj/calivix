@@ -45,6 +45,7 @@ struct FiguraView: View {
 struct IconeSuper: View {
     let b: ItemSuper
     var tam: CGFloat = 60
+    @Environment(\.luzTecla) private var luz
     var body: some View {
         let cor = b.cor ?? "", temFig = b.figura?.isEmpty == false, inteira = b.encaixe == "inteira"
         let fundo: Color = cor == "destaque" ? Cor.acento : SuperTabela.cor(cor) ?? (temFig ? (inteira ? Color(white: 0.94) : Color(red: 0.04, green: 0.06, blue: 0.12)) : Color(red: 0.23, green: 0.25, blue: 0.29))
@@ -67,7 +68,8 @@ struct IconeSuper: View {
         }
         .frame(width: tam, height: tam).clipShape(forma)
         .overlay(forma.stroke(.white.opacity(0.18), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.45), radius: 3, y: 2)
+        .shadow(color: luz.acesa ? Visual.atual.luz(nil).opacity(0.8) : .black.opacity(0.45), radius: luz.acesa ? 14 : 3, y: luz.acesa ? 0 : 2)
+        .scaleEffect(luz.acesa ? 1.06 : 1).animation(luz.acesa ? .easeOut(duration: 0.05) : .easeOut(duration: 0.6), value: luz.acesa)
     }
 }
 
@@ -220,9 +222,8 @@ struct SuperView: View {
             grade
                 .padding(.horizontal, 14).padding(.top, 40).padding(.bottom, 46)
                 .background {
-                    forma.fill(LinearGradient(colors: [Color(red: 0.14, green: 0.17, blue: 0.32), Color(red: 0.08, green: 0.1, blue: 0.2), Color(red: 0.05, green: 0.07, blue: 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .overlay(forma.stroke(Color(red: 0.18, green: 0.23, blue: 0.39)))
-                        .shadow(color: .black.opacity(0.5), radius: 16, y: 10)
+                    forma.fill(LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0.03), .white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(forma.stroke(.white.opacity(0.16)))
                 }
                 .overlay(alignment: .top) { Capsule().fill(Color.black).frame(width: 34, height: 8).overlay(Capsule().stroke(Color.red.opacity(0.3))).padding(.top, 14).allowsHitTesting(false) }
                 .overlay(alignment: .bottom) { Text("CALIVIX").font(.system(size: 10, weight: .bold)).kerning(3.5).foregroundStyle(.white.opacity(0.18)).padding(.bottom, 16).allowsHitTesting(false) }
@@ -230,8 +231,6 @@ struct SuperView: View {
                 .padding(.top, 4)
         } else {
             grade.padding(6)
-                .background(Color(red: 0.06, green: 0.08, blue: 0.19), in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Cor.linha.opacity(0.7)).allowsHitTesting(false))
         }
     }
 
@@ -297,11 +296,9 @@ struct SuperView: View {
                 }
             } else { Text(texto) }
         }.font(.system(size: mini ? (b.icone?.isEmpty == false ? 13 : 11) : (b.icone?.isEmpty == false ? 19 : 14), weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
-            .foregroundStyle(destaque ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, mini ? 1 : 0)
-            .background(destaque ? Cor.acento : (cor?.opacity(0.3) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: mini ? 9 : 14))
-            .overlay(RoundedRectangle(cornerRadius: mini ? 9 : 14).stroke(destaque ? Cor.acento : (cor ?? Cor.linha), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
+            .vidro(RoundedRectangle(cornerRadius: mini ? 10 : 16), tecla: b.varios ? nil : b.tecla, tinta: destaque ? Cor.acento : cor, tracejada: falta)
             .overlay(alignment: .topTrailing) { if b.varios { Text("\(b.lista.count)").font(.system(size: 9, weight: .bold)).foregroundStyle(Cor.fraco).padding(.top, 3).padding(.trailing, 6) } }
             .opacity(falta ? 0.5 : 1)
         if montando {

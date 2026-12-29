@@ -48,7 +48,7 @@ struct TelaPresets: View {
             }
             .padding(16)
         }
-        .background(Cor.fundo)
+        .background { CenaVidro(marca: true).ignoresSafeArea() }
         .navigationTitle("Presets")
         .sheet(item: $aplicar) { p in JanelaAplicarPreset(preset: p, tv: nil).environmentObject(g) }
         .alert("Apagar o preset?", isPresented: Binding(get: { apagar != nil }, set: { if !$0 { apagar = nil } }), presenting: apagar) { p in
@@ -101,7 +101,7 @@ struct EditorPreset: View {
             }
             .padding(16)
         }
-        .background(Cor.fundo)
+        .background { CenaVidro(marca: true).ignoresSafeArea() }
         .navigationTitle(pid == "novo" ? "Novo preset" : "Editar preset")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -427,7 +427,7 @@ struct TelaClaude: View {
             }
             .padding(16)
         }
-        .background(Cor.fundo)
+        .background { CenaVidro(marca: true).ignoresSafeArea() }
         .navigationTitle("Pedir ao Claude")
         .task { await lerToken() }
         .alert("Gerar token novo?", isPresented: $novoToken) {

@@ -114,9 +114,8 @@ struct PrincipalRelogio: View {
             Image(systemName: i).font(.system(size: 14, weight: .semibold))
             Text(t).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .foregroundStyle(cor)
         .frame(maxWidth: .infinity, minHeight: 36)
-        .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 10))
+        .vidro(RoundedRectangle(cornerRadius: 11), tinta: cor == .white ? nil : cor)
     }
 
     private var mouse: Bool { m.atual?.mouse == true && m.modoMouse && m.disposicaoAtual == "toque" }
@@ -148,7 +147,7 @@ struct PrincipalRelogio: View {
     private func tecla(_ t: String, _ i: String) -> some View {
         BotaoTecla(repete: t.hasPrefix("VOL"), acao: { m.tecla(t) }) {
             Image(systemName: i).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 10))
+                .vidro(RoundedRectangle(cornerRadius: 11), tecla: t)
         }
     }
     private func aviso(_ t: String, _ d: String) -> some View {
@@ -166,14 +165,14 @@ struct DirecionalRelogio: View {
         GeometryReader { g in
             let t = min(g.size.width, g.size.height)
             ZStack {
-                Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.linha))
+                Color.clear.vidro(Circle())
                 VStack(spacing: 0) {
                     seta("UP", "chevron.up", t)
                     HStack(spacing: 0) {
                         seta("LEFT", "chevron.left", t)
                         BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
                             Text("OK").font(.system(size: t * 0.12, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
-                                .background(Cor.cartao2, in: Circle()).overlay(Circle().stroke(Cor.linha))
+                                .vidro(Circle())
                         }
                         seta("RIGHT", "chevron.right", t)
                     }
@@ -186,6 +185,7 @@ struct DirecionalRelogio: View {
     private func seta(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
         BotaoTecla(repete: true, acao: { m.tecla(t) }) {
             Image(systemName: i).font(.system(size: tam * 0.13, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+                .vidro(Circle(), semFundo: true)
         }
     }
 }
@@ -204,8 +204,7 @@ struct SuperficieRelogio: View {
     private let passo: CGFloat = 22
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 18).fill(Cor.cartao)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(mouse ? Color.cyan.opacity(0.5) : Cor.linha))
+        Color.clear.vidro(RoundedRectangle(cornerRadius: 18), borda: mouse ? Color.cyan.opacity(0.5) : nil)
             .overlay {
                 Text(mouse ? "Deslize: seta\nToque: clique\nCoroa: rolar" : "Deslize: setas\nToque: OK\nCoroa: volume")
                     .font(.caption2).foregroundStyle(Cor.fraco).multilineTextAlignment(.center).allowsHitTesting(false)
@@ -319,9 +318,8 @@ struct MaisRelogio: View {
                         Image(systemName: i).font(.system(size: 14, weight: .semibold))
                         Text(nome).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .foregroundStyle(t == "POWER" ? Cor.vermelho : .white)
                     .frame(maxWidth: .infinity, minHeight: 38)
-                    .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 10))
+                    .vidro(RoundedRectangle(cornerRadius: 11), tecla: t, tinta: t == "POWER" ? Cor.vermelho : nil)
                 }
             }
         }
@@ -482,10 +480,8 @@ struct SuperRelogio: View {
                     .opacity(falta ? 0.5 : 1)
             } else {
             Text(texto).font(.system(size: b.icone?.isEmpty == false ? 14 : 10, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.5)
-                .foregroundStyle(destaque ? Color.black : .white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(destaque ? Cor.acento : (cor?.opacity(0.35) ?? Cor.cartao2), in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(cor ?? Cor.linha, style: StrokeStyle(lineWidth: 1, dash: falta ? [3, 2] : [])))
+                .vidro(RoundedRectangle(cornerRadius: 10), tinta: destaque ? Cor.acento : cor, tracejada: falta)
                 .opacity(falta ? 0.5 : 1)
             }
         }

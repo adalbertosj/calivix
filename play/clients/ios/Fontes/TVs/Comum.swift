@@ -7,8 +7,7 @@ struct Caixa<C: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) { conteudo }
             .padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
+            .placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -40,32 +39,28 @@ struct EstiloBotaoTV: ButtonStyle {
         c.label
             .font(pequeno ? .subheadline.weight(.medium) : .body.weight(.semibold))
             .padding(.horizontal, pequeno ? 12 : 16).padding(.vertical, pequeno ? 7 : 10)
-            .foregroundStyle(tipo == .pri || tipo == .grad ? Color(red: 0.1, green: 0.07, blue: 0.02) : tipo == .perigo ? Cor.vermelho : .primary)
+            .foregroundStyle(tipo == .pri || tipo == .grad ? Color(red: 0.1, green: 0.07, blue: 0.02) : .white)
             .background {
                 switch tipo {
-                case .pri: Capsule().fill(Cor.acento)
+                case .pri: Capsule().fill(Cor.acento.opacity(0.9))
                 case .grad: Capsule().fill(Cor.grad)
-                case .perigo: Capsule().fill(Cor.vermelho.opacity(0.12))
-                case .comum: Capsule().fill(Cor.cartao2)
+                case .perigo, .comum: Color.clear
                 }
             }
-            .overlay(Capsule().stroke(tipo == .comum ? Cor.linha : .clear))
-            .opacity(ligado ? (c.isPressed ? 0.7 : 1) : 0.45)
+            .vidro(Capsule(), tinta: tipo == .perigo ? Cor.vermelho.opacity(0.6) : nil)
+            .contentShape(Capsule())
+            .environment(\.luzTecla, LuzTecla(acesa: c.isPressed))
+            .opacity(ligado ? 1 : 0.45)
     }
 }
 extension ButtonStyle where Self == EstiloBotaoTV {
     static func tv(_ t: EstiloBotaoTV.Tipo = .comum, pequeno: Bool = false) -> EstiloBotaoTV { EstiloBotaoTV(tipo: t, pequeno: pequeno) }
 }
 
-/// Botões de sistema (bordered/borderedProminent): no iPhone/iPad ficam como estão; no Mac, o AppKit os desenha
-/// cinza-escuro sobre o fundo escuro (quase somem), então lá eles usam o mesmo desenho dos botões das TVs.
+/// Botões comuns das telas: o mesmo vidro dos botões das TVs, no iPhone, no iPad e no Mac.
 extension View {
-    @ViewBuilder func botaoSistema(principal: Bool) -> some View {
-        #if targetEnvironment(macCatalyst)
+    func botaoSistema(principal: Bool) -> some View {
         buttonStyle(.tv(principal ? .pri : .comum, pequeno: true))
-        #else
-        if principal { buttonStyle(.borderedProminent).foregroundStyle(.black) } else { buttonStyle(.bordered) }
-        #endif
     }
 }
 
@@ -78,10 +73,9 @@ struct Escolha: View {
         Button(action: acao) {
             Text((marcado ? "✓ " : "+ ") + texto).font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(marcado ? Cor.acento.opacity(0.18) : Cor.cartao2, in: Capsule())
-                .overlay(Capsule().stroke(marcado ? Cor.acento : Cor.linha))
-                .foregroundStyle(marcado ? Cor.acento : .primary)
-        }.buttonStyle(.plain)
+                .foregroundStyle(marcado ? Cor.acento : .white)
+                .vidro(Capsule(), borda: marcado ? Cor.acento : nil)
+        }.buttonStyle(EstiloVidro())
     }
 }
 

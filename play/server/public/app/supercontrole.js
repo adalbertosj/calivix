@@ -138,7 +138,7 @@ const SuperControle = (() => {
       : `${a ? a.nome : 'Aparelho que não existe mais'} · ${nomeTecla(b.tecla)}${falta ? ' (ainda não ensinada)' : ''}`;
     const mini = b.w < 1 || b.h < 1 ? 'mini' : '';
     return `<button class="supB ${mini} ${cmds.length > 1 ? 'varios' : ''} ${b.cor === 'destaque' ? 'destaque' : ''} ${cor ? 'comCor' : ''} ${b.icone ? 'simbolo' : ''} ${probs.some(Boolean) ? 'falta' : ''} ${fig ? 'comFig' : ''}"
-      data-item="${b.id}" title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${fig || h(texto)}${fig && b.rotulo ? `<span class="supFigNome">${h(b.rotulo)}</span>` : ''}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}${ctx.montando ? TIRA : ''}</button>`;
+      data-item="${b.id}" ${cmds.length === 1 ? `data-f="${h(b.tecla)}"` : ''} title="${h(dica)}" style="left:${b.x * 25}%;width:calc(${b.w * 25}% - 6px);top:${b.y * LINHA}px;height:${b.h * LINHA - 6}px;${cor}">${fig || h(texto)}${fig && b.rotulo ? `<span class="supFigNome">${h(b.rotulo)}</span>` : ''}${cmds.length > 1 ? `<i class="supQtd">${cmds.length}</i>` : ''}${ctx.montando ? TIRA : ''}</button>`;
   }
   // ---------- Meus botões (2.0.43): ícones como os do iPhone, com o nome embaixo ----------
   const botoesEmOrdem = (s) => s.itens.filter((i) => i.tipo === 'botao').sort((a, b) => a.y - b.y || a.x - b.x);

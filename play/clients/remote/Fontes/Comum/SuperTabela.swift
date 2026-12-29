@@ -121,9 +121,7 @@ struct TrackpadView: View {
         GeometryReader { g in
             let lado = max(10, min(g.size.width * 0.88, g.size.height - 26))
             ZStack {
-                RoundedRectangle(cornerRadius: 26)
-                    .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.31).opacity(inicio != nil ? 1.25 : 1), Color(red: 0.09, green: 0.11, blue: 0.19)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: falta ? [4, 3] : [])))
+                Color.clear.vidro(RoundedRectangle(cornerRadius: 26), tracejada: falta).brightness(inicio != nil ? 0.05 : 0)
                 ZStack {
                     Circle().stroke(Color.white.opacity(0.1), lineWidth: 2)
                     Circle().stroke(Color.white.opacity(aceso == "OK" ? 0.6 : 0.08), lineWidth: 1).frame(width: lado * 0.3, height: lado * 0.3)

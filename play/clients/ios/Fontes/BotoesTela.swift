@@ -131,24 +131,21 @@ struct CamadaBotoes: View {
 
     private func tecla(_ t: String, icone: String? = nil, texto: String? = nil, destaque: Bool = false, menor: Bool = false) -> some View {
         let lado = menor ? tam - 6 : tam
-        return BotaoRepete(tecla: t, repete: ["UP", "DOWN", "LEFT", "RIGHT", "CH_UP", "CH_DOWN"].contains(t), enviar: { b.tecla($0); aoMexer() }) { apertado in
+        return BotaoRepete(tecla: t, repete: ["UP", "DOWN", "LEFT", "RIGHT", "CH_UP", "CH_DOWN"].contains(t), enviar: { b.tecla($0); aoMexer() }) { _ in
             Group {
                 if let icone { Image(systemName: icone).font(.system(size: tam * 0.4, weight: .bold)) }
                 else { Text(texto ?? t).font(.system(size: tam * 0.3, weight: .semibold)) }
             }
             .frame(width: lado, height: lado)
-            .background(apertado ? Color.white.opacity(0.25) : (destaque ? Cor.acento.opacity(0.33) : Color.black.opacity(0.3)), in: Circle())
-            .overlay(Circle().stroke(destaque ? Cor.acento.opacity(0.75) : Color.white.opacity(0.33), lineWidth: 1.5))
-            .scaleEffect(apertado ? 0.9 : 1)
+            .vidro(Circle(), tecla: t, tinta: destaque ? Cor.acento : nil, sobreImagem: true)
         }
     }
     private func largo(_ t: String, _ texto: String) -> some View {
-        BotaoRepete(tecla: t, repete: false, enviar: { b.tecla($0); aoMexer() }) { apertado in rotuloLargo(texto, aceso: apertado) }
+        BotaoRepete(tecla: t, repete: false, enviar: { b.tecla($0); aoMexer() }) { _ in rotuloLargo(texto, aceso: false) }
     }
     private func rotuloLargo(_ texto: String, aceso: Bool) -> some View {
         Text(texto).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minWidth: 72, minHeight: tam < 50 ? 36 : 44)
-            .background(aceso ? Cor.acento.opacity(0.33) : Color.black.opacity(0.3), in: Capsule())
-            .overlay(Capsule().stroke(aceso ? Cor.acento : Color.white.opacity(0.33), lineWidth: 1.5))
+            .vidro(Capsule(), borda: aceso ? Cor.acento : nil, sobreImagem: true)
     }
 }
 
@@ -160,14 +157,16 @@ struct BotaoRepete<Rotulo: View>: View {
     @ViewBuilder let rotulo: (Bool) -> Rotulo
     @State private var apertado = false
     @State private var repeticao: Task<Void, Never>?
+    @State private var luz = LuzTecla()
 
     var body: some View {
         rotulo(apertado)
+            .environment(\.luzTecla, luz)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+                .onChanged { v in
                     guard !apertado else { return }
-                    apertado = true
+                    apertado = true; luz = LuzTecla(acesa: true, ponto: v.startLocation)
                     enviar(tecla)
                     guard repete else { return }
                     repeticao = Task {
@@ -175,7 +174,10 @@ struct BotaoRepete<Rotulo: View>: View {
                         while !Task.isCancelled { enviar(tecla); try? await Task.sleep(for: .milliseconds(150)) }
                     }
                 }
-                .onEnded { _ in apertado = false; repeticao?.cancel(); repeticao = nil })
+                .onEnded { _ in
+                    apertado = false; repeticao?.cancel(); repeticao = nil
+                    Task { try? await Task.sleep(for: .milliseconds(150)); if !apertado { luz.acesa = false } } // um toque rápido também acende
+                })
             .foregroundStyle(.white)
     }
 }

@@ -347,11 +347,11 @@ const Controle = (() => {
     const noControle = !sup && C.sit?.ligado && C.aba === 'controle' && pronto(atual());
     const receptor = !!(noControle && atual().ir);
     const lados = !!(noControle && !receptor && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
-    const botaoDisp = `<button class="icone ctlDispB" data-disp aria-label="Disposição do controle" title="Disposição do controle: ${DISPOSICOES[disposicao()]}">${ic('grade')}</button>`;
+    const botaoDisp = `<button class="icone ctlDispB" data-disp aria-label="Disposição do controle" title="Disposição e visual do controle: ${DISPOSICOES[disposicao()]}">${ic('grade')}</button>`;
     const topo = `<div class="ctlTopo">
         <div class="ctlAbas"><button class="aba ${C.aba === 'controle' ? 'on' : ''}" data-aba="controle">Controle</button><button class="aba ${C.aba === 'aparelhos' ? 'on' : ''}" data-aba="aparelhos">Aparelhos</button></div>
         <button class="ctlAtivado ${ativo() ? 'on' : ''}" data-teclado title="Teclado do computador ou do iPad: com Ativado, as setas, o Enter e o que você digitar vão para a TV, mesmo com o controle fechado">${ativo() ? 'Ativado' : 'Desativado'}</button>
-        ${noControle && !receptor ? botaoDisp : ''}
+        ${noControle || sup ? botaoDisp : ''}
         <button class="icone" data-fechar aria-label="Fechar o controle">${ic('fechar')}</button></div>`;
     let corpo;
     if (!C.sit) corpo = `<div class="vazio"><p>Não deu para abrir o controle.</p><p class="fraco">${h(C.erro || '')}</p><button class="b" data-tentar>Tentar de novo</button></div>`;
@@ -451,15 +451,21 @@ const Controle = (() => {
     const escolha = pref.get('controle.layout', null);
     const m = document.createElement('div');
     m.className = 'ctlMenu';
-    m.innerHTML = `<div class="fraco">Disposição do controle</div>
+    // infravermelho e super controle têm uma disposição só: aí o menu mostra apenas o visual
+    const temDisp = !C.super && !atual()?.ir;
+    m.innerHTML = `${temDisp ? `<div class="fraco">Disposição do controle</div>
       <button data-d="" class="${!escolha ? 'on' : ''}">Automática <span class="fraco">(${DISPOSICOES[automatica()]})</span></button>
-      ${Object.entries(DISPOSICOES).map(([k, n]) => `<button data-d="${k}" class="${escolha === k ? 'on' : ''}">${n}</button>`).join('')}`;
+      ${Object.entries(DISPOSICOES).map(([k, n]) => `<button data-d="${k}" class="${escolha === k ? 'on' : ''}">${n}</button>`).join('')}` : ''}
+      <div class="fraco">Visual dos botões</div>
+      ${Object.entries(Vidro.VISUAIS).map(([k, n]) => `<button data-v="${k}" class="${Vidro.atual() === k ? 'on' : ''}">${n}</button>`).join('')}`;
     C.el.appendChild(m);
     const r = botao.getBoundingClientRect(), base = C.el.getBoundingClientRect();
     m.style.top = (r.bottom - base.top + C.el.scrollTop + 4) + 'px';
     m.style.left = Math.max(6, Math.min(r.left - base.left, C.el.clientWidth - 200)) + 'px';
     const sair = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', sair, true); } };
     setTimeout(() => document.addEventListener('pointerdown', sair, true));
+    // o visual muda na hora e o menu continua aberto, para comparar
+    m.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { Vidro.aplicar(b.dataset.v); m.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('on', x === b)); });
     m.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => {
       pref.set('controle.layout', b.dataset.d || null);
       m.remove(); document.removeEventListener('pointerdown', sair, true);

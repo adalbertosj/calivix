@@ -26,6 +26,7 @@ struct TelaAjustes: View {
                         Text("Pequena").tag("p"); Text("Média").tag("m"); Text("Grande").tag("g")
                     }
                 }
+                Section { EscolhaVisual() } footer: { Text("O desenho em vidro dos botões e a luz de cada toque, no app e no controle remoto.") }
                 Section("Nome deste aparelho (aparece em \"Continuar\")") {
                     TextField("Nome", text: $nome).autocorrectionDisabled()
                 }
@@ -37,7 +38,7 @@ struct TelaAjustes: View {
                     Text("App \(app) · Servidor \(estado.cat?.versao ?? "") · \(estado.api.servidor)")
                 }
             }
-            .scrollContentBackground(.hidden).background(Cor.fundo)
+            .scrollContentBackground(.hidden).background { CenaVidro(marca: true).ignoresSafeArea() }
             .navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { salvar() } } }
             .confirmationDialog("Sair deste aparelho?", isPresented: $confirmarSaida, titleVisibility: .visible) {

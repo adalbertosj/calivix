@@ -52,7 +52,7 @@ struct Raiz: View {
     @EnvironmentObject var estado: Estado
     var body: some View {
         ZStack {
-            Cor.fundo.ignoresSafeArea()
+            CenaVidro(marca: true).ignoresSafeArea()
             switch estado.tela {
             case .carregando: ProgressView().controlSize(.large)
             case .servidor(let erro): TelaServidor(erro: erro)
@@ -63,7 +63,7 @@ struct Raiz: View {
         .overlay(alignment: .bottom) {
             if let a = estado.aviso {
                 Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
+                    .placaFlutuante()
                     .padding(.bottom, 24).padding(.horizontal, 20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .onTapGesture { estado.aviso = nil }
@@ -105,8 +105,8 @@ struct Campo<C: View>: View {
             Text(titulo).font(.subheadline).foregroundStyle(Cor.fraco)
             conteudo()
                 .padding(.horizontal, 14).padding(.vertical, 13)
-                .background(Color(red: 0.059, green: 0.082, blue: 0.188), in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
+                .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.18)))
         }
     }
 }
@@ -119,9 +119,9 @@ struct BotaoPrincipal: View {
         Button(action: acao) {
             HStack { if ocupado { ProgressView().tint(.black) }; Text(titulo).fontWeight(.semibold) }
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(Cor.acento, in: RoundedRectangle(cornerRadius: 12))
                 .foregroundStyle(Color(red: 0.1, green: 0.07, blue: 0.02))
-        }
+                .background(Cor.acento.opacity(0.9), in: RoundedRectangle(cornerRadius: 16)).vidro(RoundedRectangle(cornerRadius: 16))
+        }.buttonStyle(EstiloVidro())
         .disabled(ocupado)
     }
 }

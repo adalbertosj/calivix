@@ -25,16 +25,17 @@ public struct TelaControleRemoto: View {
             .environmentObject(m)
             .environment(\.painelControle, painel)
             .environment(\.controleDaImagem, daImagem)
+            .environment(\.cenaPropria, false) // o fundo é desenhado aqui, na largura toda
             .tint(Cor.acento)
             #if targetEnvironment(macCatalyst)
             // Mac: ao lado da imagem ocupa o painel todo (a largura é a que o usuário puxar); sozinho numa janela
             // larga, cresce com ela até ficar largo demais para um controle
             .frame(maxWidth: painel == nil || painel?.expandido == true ? 820 : .infinity).frame(maxWidth: .infinity)
-            .background(Cor.fundo.ignoresSafeArea())
+            .background { CenaVidro().ignoresSafeArea() }
             #else
             // iPad: em tela cheia o controle não estica além de um tamanho bom de usar
             .frame(maxWidth: painel?.expandido == true ? 820 : .infinity).frame(maxWidth: .infinity)
-            .background { if painel != nil { Cor.fundo.ignoresSafeArea() } }
+            .background { CenaVidro().ignoresSafeArea() }
             #endif
             .onAppear {
                 m.placa = placa

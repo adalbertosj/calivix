@@ -62,13 +62,17 @@ public struct PainelControle {
 /// O controle da imagem que está aberta no app: o mouse sobre ela (CamadaMouse) vai para o aparelho dele
 private struct ChaveDaImagem: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues { var controleDaImagem: Bool { get { self[ChaveDaImagem.self] } set { self[ChaveDaImagem.self] = newValue } } }
+private struct ChaveCena: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues { var cenaPropria: Bool { get { self[ChaveCena.self] } set { self[ChaveCena.self] = newValue } } }
 private struct ChavePainel: EnvironmentKey { static let defaultValue: PainelControle? = nil }
 extension EnvironmentValues { var painelControle: PainelControle? { get { self[ChavePainel.self] } set { self[ChavePainel.self] = newValue } } }
 
 struct ControleView: View {
     @Environment(\.painelControle) private var painel
     @Environment(\.controleDaImagem) private var daImagem
+    @Environment(\.cenaPropria) private var cenaPropria
     @EnvironmentObject var m: Modelo
+    @AppStorage(Visual.chave) private var visual: Visual = .cristal
     @State private var escolher = false
     @State private var digitando = false
     @State private var texto = ""
@@ -85,8 +89,9 @@ struct ControleView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+        topo
         ZStack {
-            Cor.fundo.ignoresSafeArea()
             if let s = m.situacao, !s.ligado {
                 aviso("O servidor ainda não está pronto para o controle remoto.", "Atualize o Calivix no servidor para a versão 2.0.0 ou mais nova.")
             } else if let s = m.superAtual {
@@ -109,7 +114,10 @@ struct ControleView: View {
                 aviso("Sem conexão", e) { Task { await m.atualizar() } }
             } else { ProgressView() }
         }
-        .safeAreaInset(edge: .top) { topo }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background { if cenaPropria { CenaVidro().ignoresSafeArea() } }
+        .onChange(of: visual) { Ponte.shared.enviar() } // o relógio usa o mesmo visual
         .overlay(alignment: .bottom) {
             if let t = m.aviso {
                 Text(t).font(.footnote).padding(12).background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12))
@@ -144,9 +152,9 @@ struct ControleView: View {
                 if !duasLinhas { acoes }
                 if let p = painel {
                     Button(action: p.expandir) {
-                        Redondo(icone: p.expandido ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", cor: Cor.cartao2, tam: 44)
+                        Redondo(icone: p.expandido ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", tam: 44)
                     }.buttonStyle(.plain).accessibilityLabel(p.expandido ? "Mostrar a transmissão" : "Controle em tela cheia")
-                    Button(action: p.fechar) { Redondo(icone: "xmark", cor: Cor.cartao2, tam: 44) }
+                    Button(action: p.fechar) { Redondo(icone: "xmark", tam: 44) }
                         .buttonStyle(.plain).accessibilityLabel("Fechar o controle")
                 }
             }
@@ -155,7 +163,7 @@ struct ControleView: View {
                 HStack(spacing: 12) { acoes; Spacer(minLength: 0) }
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, painel == nil ? 8 : 6).background(Cor.fundo)
+        .padding(.horizontal, 16).padding(.vertical, painel == nil ? 8 : 6)
     }
     private var escolhaAparelho: some View {
             Button { escolher = true } label: {
@@ -176,8 +184,8 @@ struct ControleView: View {
                     Button { m.ensinando.toggle() } label: {
                         Text(m.ensinando ? "Concluir" : "Ensinar").font(.footnote.bold())
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(m.ensinando ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
-                            .overlay(Capsule().stroke(m.ensinando ? Cor.acento : Cor.linha))
+                            .background(m.ensinando ? Cor.acento.opacity(0.2) : Color.white.opacity(0.08), in: Capsule())
+                            .overlay(Capsule().stroke(m.ensinando ? Cor.acento : Color.white.opacity(0.2)))
                     }.buttonStyle(.plain).foregroundStyle(m.ensinando ? Cor.acento : Cor.fraco)
                 }
                 if !m.ensinando {
@@ -185,23 +193,24 @@ struct ControleView: View {
                     Button { m.editandoBotoes.toggle() } label: {
                         Text(m.editandoBotoes ? "Concluir" : "Editar").font(.footnote.bold())
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(m.editandoBotoes ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
-                            .overlay(Capsule().stroke(m.editandoBotoes ? Cor.acento : Cor.linha))
+                            .background(m.editandoBotoes ? Cor.acento.opacity(0.2) : Color.white.opacity(0.08), in: Capsule())
+                            .overlay(Capsule().stroke(m.editandoBotoes ? Cor.acento : Color.white.opacity(0.2)))
                     }.buttonStyle(.plain).foregroundStyle(m.editandoBotoes ? Cor.acento : Cor.fraco)
                 }
-                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44).opacity(aprendida("POWER") ? 1 : 0.5) }
+                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", tecla: "POWER", tinta: Cor.vermelho, tam: 44).opacity(aprendida("POWER") ? 1 : 0.5) }
             } else if let a = m.atual, a.pronto {
                 Menu {
                     Picker("Disposição do controle", selection: Binding(get: { m.disposicao ?? "" }, set: { m.disposicao = $0.isEmpty ? nil : $0 })) {
                         Text("Automática (\(Modelo.disposicoes.first { $0.id == m.disposicaoAutomatica }?.nome ?? ""))").tag("")
                         ForEach(Modelo.disposicoes, id: \.id) { d in Text(d.nome).tag(d.id) }
                     }
+                    EscolhaVisual()
                 } label: {
                     Image(systemName: "square.grid.2x2").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
-                }.foregroundStyle(Cor.fraco).accessibilityLabel("Disposição do controle")
+                }.buttonStyle(.plain).foregroundStyle(Cor.fraco).accessibilityLabel("Disposição e visual do controle")
                 Button { verExtras = true } label: {
                     Image(systemName: m.anexo(de: a)?.itens.isEmpty == false ? "square.grid.3x3.square.fill" : "plus.square.on.square").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 44)
-                }.foregroundStyle(Cor.fraco).accessibilityLabel("Meus botões")
+                }.buttonStyle(.plain).foregroundStyle(Cor.fraco).accessibilityLabel("Meus botões")
                 Button { m.tecladoAtivo.toggle(); focoTeclado = m.tecladoAtivo } label: {
                     Group {
                         if painelBaixo && duasLinhas { Image(systemName: "keyboard") } // estreito: só o ícone, aceso ou apagado
@@ -209,15 +218,15 @@ struct ControleView: View {
                     }
                         .font(.footnote.bold()).accessibilityLabel(m.tecladoAtivo ? "Teclado ativado" : "Teclado desativado")
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(m.tecladoAtivo ? Cor.acento.opacity(0.2) : Cor.cartao, in: Capsule())
-                        .overlay(Capsule().stroke(m.tecladoAtivo ? Cor.acento : Cor.linha))
+                        .background(m.tecladoAtivo ? Cor.acento.opacity(0.2) : Color.white.opacity(0.08), in: Capsule())
+                        .overlay(Capsule().stroke(m.tecladoAtivo ? Cor.acento : Color.white.opacity(0.2)))
                 }.buttonStyle(.plain).foregroundStyle(m.tecladoAtivo ? Cor.acento : Cor.fraco)
                 if a.texto == true {
                     Button { digitando.toggle(); focoTexto = digitando; if !digitando { texto = "" } } label: {
-                        Redondo(icone: "keyboard", cor: digitando ? Cor.acento.opacity(0.3) : Cor.cartao2, tam: 44)
+                        Redondo(icone: "keyboard", tinta: digitando ? Cor.acento : nil, tam: 44)
                     }.buttonStyle(.plain).accessibilityLabel("Teclado")
                 }
-                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", cor: Cor.vermelho, tam: 44) }
+                BotaoTecla(repete: false, acao: { m.tecla("POWER") }) { Redondo(icone: "power", tecla: "POWER", tinta: Cor.vermelho, tam: 44) }
             }
     }
     private var situacao: String {
@@ -281,19 +290,17 @@ struct ControleView: View {
             Button { m.mouseNaImagem.toggle() } label: {
                 Label(m.mouseNaImagem ? "Mouse ligado na imagem da TV" : "Mouse desligado na imagem da TV", systemImage: "cursorarrow")
                     .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
-                    .background(m.mouseNaImagem ? Color.cyan.opacity(0.18) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(m.mouseNaImagem ? Color.cyan.opacity(0.6) : Cor.linha))
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain)
+                    .vidro(RoundedRectangle(cornerRadius: 16), borda: m.mouseNaImagem ? Color.cyan.opacity(0.6) : nil)
+            }.buttonStyle(EstiloVidro())
         }
     }
     private func grade(baixo: Bool) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: baixo); tecla("HOME", "house", alto: baixo); tecla("MENU", "line.3.horizontal", alto: baixo) }
-            HStack(spacing: 8) { tecla("VOL_DOWN", "speaker.minus", alto: baixo); tecla("MUTE", "speaker.slash", alto: baixo); tecla("VOL_UP", "speaker.plus", alto: baixo) }
-            HStack(spacing: 8) { tecla("CH_DOWN", "", texto: "CH−", alto: baixo); tecla("PLAY_PAUSE", "playpause", alto: baixo); tecla("CH_UP", "", texto: "CH+", alto: baixo) }
-            HStack(spacing: 8) { tecla("REWIND", "backward", alto: baixo); tecla("INPUT", "tv", alto: baixo); tecla("FORWARD", "forward", alto: baixo) }
-            HStack(spacing: 8) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: baixo) }
+        VStack(spacing: visual.vao) {
+            HStack(spacing: visual.vao) { tecla("BACK", "arrow.uturn.backward", alto: baixo); tecla("HOME", "house", alto: baixo); tecla("MENU", "line.3.horizontal", alto: baixo) }
+            HStack(spacing: visual.vao) { tecla("VOL_DOWN", "speaker.minus", alto: baixo); tecla("MUTE", "speaker.slash", alto: baixo); tecla("VOL_UP", "speaker.plus", alto: baixo) }
+            HStack(spacing: visual.vao) { tecla("CH_DOWN", "", texto: "CH−", alto: baixo); tecla("PLAY_PAUSE", "playpause", alto: baixo); tecla("CH_UP", "", texto: "CH+", alto: baixo) }
+            HStack(spacing: visual.vao) { tecla("REWIND", "backward", alto: baixo); tecla("INPUT", "tv", alto: baixo); tecla("FORWARD", "forward", alto: baixo) }
+            HStack(spacing: visual.vao) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: baixo) }
         }
     }
     // Videogame: Voltar/Início/Menu | direcional | volume, e as outras teclas embaixo (deitado: dois lados)
@@ -305,23 +312,23 @@ struct ControleView: View {
                 HStack(spacing: 16) {
                     VStack(spacing: 8) {
                         dpad(max: 230)
-                        HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal") }
+                        HStack(spacing: visual.vao) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal") }
                     }
                     VStack(spacing: 8) {
-                        HStack(spacing: 8) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("CH_UP", "", texto: "CH+", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }
-                        HStack(spacing: 8) { tecla("MUTE", "speaker.slash", alto: true); tecla("REWIND", "backward", alto: true); tecla("FORWARD", "forward", alto: true) }
-                        HStack(spacing: 8) { tecla("VOL_DOWN", "speaker.minus", alto: true); tecla("CH_DOWN", "", texto: "CH−", alto: true); tecla("INPUT", "tv", alto: true) }
-                        HStack(spacing: 8) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: true) }
+                        HStack(spacing: visual.vao) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("CH_UP", "", texto: "CH+", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }
+                        HStack(spacing: visual.vao) { tecla("MUTE", "speaker.slash", alto: true); tecla("REWIND", "backward", alto: true); tecla("FORWARD", "forward", alto: true) }
+                        HStack(spacing: visual.vao) { tecla("VOL_DOWN", "speaker.minus", alto: true); tecla("CH_DOWN", "", texto: "CH−", alto: true); tecla("INPUT", "tv", alto: true) }
+                        HStack(spacing: visual.vao) { tecla("SETTINGS", "gearshape", texto: "Configurações", alto: true) }
                     }
                 }
             } else {
-                HStack(spacing: 8) {
-                    VStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true) }.frame(width: 56)
+                HStack(spacing: visual.vao) {
+                    VStack(spacing: visual.vao) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true) }.frame(width: 56)
                     dpad(max: 260)
-                    VStack(spacing: 8) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("MUTE", "speaker.slash", alto: true); tecla("VOL_DOWN", "speaker.minus", alto: true) }.frame(width: 56)
+                    VStack(spacing: visual.vao) { tecla("VOL_UP", "speaker.plus", alto: true); tecla("MUTE", "speaker.slash", alto: true); tecla("VOL_DOWN", "speaker.minus", alto: true) }.frame(width: 56)
                 }.frame(maxHeight: 280)
-                HStack(spacing: 8) { tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+"); tecla("REWIND", "backward"); tecla("PLAY_PAUSE", "playpause"); tecla("FORWARD", "forward") }
-                HStack(spacing: 8) { tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape") }
+                HStack(spacing: visual.vao) { tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+"); tecla("REWIND", "backward"); tecla("PLAY_PAUSE", "playpause"); tecla("FORWARD", "forward") }
+                HStack(spacing: visual.vao) { tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape") }
             }
             botaoMouse(a)
             listaApps(a, deitado: deitado)
@@ -332,14 +339,14 @@ struct ControleView: View {
         GeometryReader { g in
             let t = min(g.size.width, g.size.height)
             ZStack {
-                Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.linha))
+                Color.clear.vidro(Circle())
                 VStack(spacing: 0) {
                     seta("UP", "chevron.up", t)
                     HStack(spacing: 0) {
                         seta("LEFT", "chevron.left", t)
                         BotaoTecla(repete: false, acao: { m.tecla("OK") }) {
                             Text("OK").font(.system(size: t * 0.09, weight: .bold)).frame(width: t * 0.34, height: t * 0.34)
-                                .background(Cor.cartao2, in: Circle()).overlay(Circle().stroke(Cor.linha))
+                                .vidro(Circle())
                                 .etiquetaTecla(kbd("OK"))
                         }
                         seta("RIGHT", "chevron.right", t)
@@ -354,19 +361,19 @@ struct ControleView: View {
     private func seta(_ t: String, _ i: String, _ tam: CGFloat) -> some View {
         BotaoTecla(repete: true, acao: { m.tecla(t) }) {
             Image(systemName: i).font(.system(size: tam * 0.1, weight: .bold)).frame(width: tam * 0.33, height: tam * 0.33)
+                .vidro(Circle(), semFundo: true)
                 .etiquetaTecla(kbd(t))
         }
     }
     @ViewBuilder private func listaApps(_ a: Aparelho, deitado: Bool) -> some View {
         if let apps = a.apps, !apps.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: visual.vao) {
                     ForEach(apps, id: \.pacote) { app in
                         Button { m.abrir(app.pacote) } label: {
                             Text(app.nome).font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
-                                .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.linha))
-                        }.buttonStyle(.plain)
+                                .vidro(RoundedRectangle(cornerRadius: 14))
+                        }.buttonStyle(EstiloVidro())
                     }
                 }
             }.fixedSize(horizontal: false, vertical: true)
@@ -378,19 +385,19 @@ struct ControleView: View {
         let deitado = alturaClasse == .compact
         VStack(spacing: deitado ? 8 : 12) {
             if digitando { caixaTexto }
-            HStack(spacing: 8) {
+            HStack(spacing: visual.vao) {
                 superficie(a)
                 VStack(spacing: 8) {
                     tecla("VOL_UP", "speaker.plus", alto: true); tecla("MUTE", "speaker.slash", alto: true); tecla("VOL_DOWN", "speaker.minus", alto: true)
                 }.frame(width: 56)
                 if deitado {
-                    VStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }.frame(width: 56)
+                    VStack(spacing: visual.vao) { tecla("BACK", "arrow.uturn.backward", alto: true); tecla("HOME", "house", alto: true); tecla("MENU", "line.3.horizontal", alto: true); tecla("PLAY_PAUSE", "playpause", alto: true) }.frame(width: 56)
                 }
             }
             if !deitado {
-                HStack(spacing: 8) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal"); tecla("PLAY_PAUSE", "playpause") }
+                HStack(spacing: visual.vao) { tecla("BACK", "arrow.uturn.backward"); tecla("HOME", "house"); tecla("MENU", "line.3.horizontal"); tecla("PLAY_PAUSE", "playpause") }
             }
-            HStack(spacing: 8) {
+            HStack(spacing: visual.vao) {
                 tecla("REWIND", "backward"); tecla("FORWARD", "forward")
                 tecla("CH_DOWN", "", texto: "CH−"); tecla("CH_UP", "", texto: "CH+")
                 tecla("INPUT", "tv"); tecla("SETTINGS", "gearshape")
@@ -402,17 +409,16 @@ struct ControleView: View {
     private func superficie(_ a: Aparelho) -> some View {
         let mouse = a.mouse == true && m.modoMouse
         return ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 24).fill(Cor.cartao)
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(mouse ? Color.cyan.opacity(0.45) : Cor.linha))
+            Color.clear.vidro(RoundedRectangle(cornerRadius: 28), borda: mouse ? Color.cyan.opacity(0.45) : nil)
             SuperficieToque(mouse: mouse, aoSeta: { m.tecla($0) }, aoMouse: { dx, dy in m.rato(dx: dx, dy: dy) }, aoPonto: { x, y in m.rato(x: x, y: y) },
                             aoBotao: { m.vibrar(); m.rato(botao: $0) }, aoRolar: { passo in if mouse { m.rato(roda: passo) } else { m.tecla(passo > 0 ? "UP" : "DOWN") } })
-                .clipShape(RoundedRectangle(cornerRadius: 24))
+                .clipShape(RoundedRectangle(cornerRadius: 28))
             VStack(spacing: 6) {
                 if a.mouse == true {
                     HStack(spacing: 0) {
                         modo("Setas", "hand.point.up", ativo: !mouse) { m.modoMouse = false }
                         modo("Mouse", "cursorarrow", ativo: mouse) { m.modoMouse = true }
-                    }.padding(2).background(Cor.fundo, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
+                    }.padding(2).background(.black.opacity(0.3), in: Capsule())
                 }
                 Spacer()
                 Text(mouse ? dicaMouse : "Deslize: move a seleção\nToque: OK · dois dedos: rolar")
@@ -432,7 +438,7 @@ struct ControleView: View {
     private func modo(_ t: String, _ i: String, ativo: Bool, acao: @escaping () -> Void) -> some View {
         Button(action: acao) {
             Label(t, systemImage: i).font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 5)
-                .background(ativo ? Cor.cartao2 : Color.clear, in: Capsule())
+                .background(ativo ? Color.white.opacity(0.18) : Color.clear, in: Capsule())
                 .foregroundStyle(ativo ? Color.white : Cor.fraco)
         }.buttonStyle(.plain)
     }
@@ -504,8 +510,7 @@ struct ControleView: View {
             }
             .padding(.bottom, kbd(t) == nil ? 0 : 10)
             .frame(maxWidth: .infinity, minHeight: alturaTecla, maxHeight: alto ? .infinity : alturaTecla)
-            .background(Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Cor.linha))
+            .vidro(RoundedRectangle(cornerRadius: visual.canto), tecla: t)
             .etiquetaTecla(kbd(t))
         }
     }
@@ -568,43 +573,43 @@ struct ControleView: View {
             HStack(spacing: 12) {
                 dpadIr.frame(maxWidth: 170)
                 VStack(spacing: 8) {
-                    HStack(spacing: 8) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("CH_UP", "", texto: "CH+") }
-                    HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("CH_DOWN", "", texto: "CH−") }
-                    HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal") }
+                    HStack(spacing: visual.vao) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("CH_UP", "", texto: "CH+") }
+                    HStack(spacing: visual.vao) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("CH_DOWN", "", texto: "CH−") }
+                    HStack(spacing: visual.vao) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal") }
                 }
             }
-            HStack(spacing: 8) { teclaIr("GUIDE", "", texto: "Guia"); teclaIr("INFO", "", texto: "Info"); teclaIr("MUTE", "speaker.slash") }
+            HStack(spacing: visual.vao) { teclaIr("GUIDE", "", texto: "Guia"); teclaIr("INFO", "", texto: "Info"); teclaIr("MUTE", "speaker.slash") }
         } else {
             dpadIr.frame(maxWidth: 230)
-            HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
-            HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
-            HStack(spacing: 8) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
+            HStack(spacing: visual.vao) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("MENU", "line.3.horizontal"); teclaIr("GUIDE", "", texto: "Guia") }
+            HStack(spacing: visual.vao) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("VOL_UP", "speaker.plus") }
+            HStack(spacing: visual.vao) { teclaIr("CH_DOWN", "", texto: "CH−"); teclaIr("INFO", "", texto: "Info"); teclaIr("CH_UP", "", texto: "CH+") }
         }
         ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
-            HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
+            HStack(spacing: visual.vao) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
         }
-        HStack(spacing: 8) { teclaIr("LAST", "arrow.counterclockwise"); teclaIr("NUM_0", "", texto: "0"); teclaIr("EXIT", "", texto: "Sair") }
-        HStack(spacing: 8) {
+        HStack(spacing: visual.vao) { teclaIr("LAST", "arrow.counterclockwise"); teclaIr("NUM_0", "", texto: "0"); teclaIr("EXIT", "", texto: "Sair") }
+        HStack(spacing: visual.vao) {
             teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
         }
-        HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
+        HStack(spacing: visual.vao) { teclaIr("REWIND", "backward"); teclaIr("PLAY_PAUSE", "playpause"); teclaIr("FORWARD", "forward") }
     }
     // 2.0.45: o controle da TV LG (OLED CX e as da mesma linha), na ordem do controle original
     @ViewBuilder private var teclasLg: some View {
-        HStack(spacing: 8) { teclaIr("INPUT", "", texto: "Entradas"); teclaIr("SETTINGS", "gearshape") }
+        HStack(spacing: visual.vao) { teclaIr("INPUT", "", texto: "Entradas"); teclaIr("SETTINGS", "gearshape") }
         ForEach([[1, 2, 3], [4, 5, 6], [7, 8, 9]], id: \.self) { l in
-            HStack(spacing: 8) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
+            HStack(spacing: visual.vao) { ForEach(l, id: \.self) { n in teclaIr("NUM_\(n)", "", texto: "\(n)") } }
         }
-        HStack(spacing: 8) { teclaIr("LIST", "", texto: "Lista"); teclaIr("NUM_0", "", texto: "0"); teclaIr("GUIDE", "", texto: "Guia") }
-        HStack(spacing: 8) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("HOME", "house"); teclaIr("CH_UP", "", texto: "CH+") }
-        HStack(spacing: 8) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("CH_DOWN", "", texto: "CH−") }
+        HStack(spacing: visual.vao) { teclaIr("LIST", "", texto: "Lista"); teclaIr("NUM_0", "", texto: "0"); teclaIr("GUIDE", "", texto: "Guia") }
+        HStack(spacing: visual.vao) { teclaIr("VOL_UP", "speaker.plus"); teclaIr("HOME", "house"); teclaIr("CH_UP", "", texto: "CH+") }
+        HStack(spacing: visual.vao) { teclaIr("VOL_DOWN", "speaker.minus"); teclaIr("MUTE", "speaker.slash"); teclaIr("CH_DOWN", "", texto: "CH−") }
         dpadIr.frame(maxWidth: 230)
-        HStack(spacing: 8) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("EXIT", "", texto: "Sair") }
-        HStack(spacing: 8) {
+        HStack(spacing: visual.vao) { teclaIr("BACK", "arrow.uturn.backward"); teclaIr("EXIT", "", texto: "Sair") }
+        HStack(spacing: visual.vao) {
             teclaIr("RED", "", cor: .red); teclaIr("GREEN", "", cor: .green); teclaIr("YELLOW", "", cor: .yellow); teclaIr("BLUE", "", cor: .blue)
         }
-        HStack(spacing: 8) { teclaIr("NETFLIX", "", texto: "Netflix"); teclaIr("PRIME", "", texto: "Prime Video") }
-        HStack(spacing: 8) { teclaIr("REWIND", "backward"); teclaIr("PLAY", "play"); teclaIr("PAUSE", "pause"); teclaIr("STOP", "stop"); teclaIr("FORWARD", "forward") }
+        HStack(spacing: visual.vao) { teclaIr("NETFLIX", "", texto: "Netflix"); teclaIr("PRIME", "", texto: "Prime Video") }
+        HStack(spacing: visual.vao) { teclaIr("REWIND", "backward"); teclaIr("PLAY", "play"); teclaIr("PAUSE", "pause"); teclaIr("STOP", "stop"); teclaIr("FORWARD", "forward") }
     }
     // ---------- 2.0.42: botões extras do controle (teclas a mais, atalhos de vários comandos, figuras) ----------
     @ViewBuilder private func extras(_ a: Aparelho) -> some View {
@@ -633,7 +638,7 @@ struct ControleView: View {
         GeometryReader { g in
             let t = min(g.size.width, g.size.height)
             ZStack {
-                Circle().fill(Cor.cartao).overlay(Circle().stroke(Cor.linha))
+                Color.clear.vidro(Circle())
                 VStack(spacing: 0) {
                     setaIr("UP", "chevron.up", t)
                     HStack(spacing: 0) {
@@ -643,8 +648,7 @@ struct ControleView: View {
                                 if let s = IconesTecla.simbolo(rotulo("OK")?.icone) { Image(systemName: s).font(.system(size: t * 0.09, weight: .bold)) }
                                 else { Text(rotulo("OK")?.texto ?? "OK").font(.system(size: t * 0.09, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5) }
                             }.frame(width: t * 0.34, height: t * 0.34)
-                                .background(Cor.cartao2, in: Circle())
-                                .overlay(Circle().stroke(m.aprendendo == "OK" ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: 1.5, dash: aprendida("OK") ? [] : [5, 4])))
+                                .vidro(Circle(), borda: m.aprendendo == "OK" ? Cor.acento : nil, tracejada: !aprendida("OK"))
                                 .etiquetaTecla(kbd("OK", ir: true))
                         }
                         setaIr("RIGHT", "chevron.right", t)
@@ -662,7 +666,9 @@ struct ControleView: View {
                 if let tx = rotulo(t)?.texto, IconesTecla.simbolo(rotulo(t)?.icone) == nil { Text(tx).font(.system(size: tam * 0.06, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5) }
                 else { Image(systemName: IconesTecla.simbolo(rotulo(t)?.icone) ?? i).font(.system(size: tam * 0.1, weight: .bold)) }
             }.frame(width: tam * 0.33, height: tam * 0.33)
-                .foregroundStyle(m.aprendendo == t ? Cor.acento : aprendida(t) ? .white : Cor.fraco)
+                .vidro(Circle(), borda: nil, semFundo: true)
+                .opacity(aprendida(t) || m.aprendendo == t ? 1 : 0.5)
+                .overlay { if m.aprendendo == t { Circle().stroke(Cor.acento, lineWidth: 2) } }
                 .etiquetaTecla(kbd(t, ir: true))
         }
     }
@@ -678,8 +684,7 @@ struct ControleView: View {
             }
             .padding(.bottom, cor == nil && kbd(t, ir: true) != nil ? 10 : 0)
             .frame(maxWidth: .infinity, minHeight: cor == nil ? 44 : 30, maxHeight: cor == nil ? 44 : 30)
-            .background(cor?.opacity(0.85) ?? Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(agora ? Cor.acento : Cor.linha, style: StrokeStyle(lineWidth: agora ? 2 : 1, dash: ok ? [] : [5, 4])))
+            .vidro(RoundedRectangle(cornerRadius: cor == nil ? visual.canto : 15), tecla: t, tinta: cor, borda: agora ? Cor.acento : nil, tracejada: !ok)
             .etiquetaTecla(kbd(t, ir: true))
             .opacity(ok || agora ? 1 : 0.55)
         }
@@ -817,6 +822,7 @@ struct AparelhosView: View {
                             }
                     }
                 } header: { Text("Aparelhos") } footer: { Text("Arraste um aparelho para a direita para trocar o nome, ou para a esquerda para esquecê-lo (ele some desta lista e a TV continua no Calivix; os adicionados só no controle são tirados). Tocar e segurar mostra as mesmas opções.") }
+                Section { EscolhaVisual() } footer: { Text("O desenho dos botões e a luz de cada toque, neste aparelho e no Apple Watch.") }
                 if !m.esquecidos.isEmpty {
                     Section("Esquecidos") {
                         ForEach(m.esquecidos) { a in

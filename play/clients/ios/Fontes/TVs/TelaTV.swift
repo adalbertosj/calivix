@@ -25,10 +25,8 @@ struct TelaTV: View {
                                 Button { aba = k } label: {
                                     Text(p > 0 ? "\(n) (\(p))" : n).font(.subheadline.weight(on ? .semibold : .regular))
                                         .padding(.horizontal, 14).padding(.vertical, 8)
-                                        .background(on ? Cor.acento : Cor.cartao, in: Capsule())
-                                        .overlay(Capsule().stroke(on ? Cor.acento : Cor.linha))
-                                        .foregroundStyle(on ? Color(red: 0.1, green: 0.07, blue: 0.02) : .primary)
-                                }
+                                        .aba(on)
+                                }.buttonStyle(EstiloVidro())
                             }
                         }
                     }
@@ -48,7 +46,7 @@ struct TelaTV: View {
                 Vazio(texto: "Esta TV não está mais no Calivix.")
             }
         }
-        .background(Cor.fundo)
+        .background { CenaVidro(marca: true).ignoresSafeArea() }
         .navigationTitle(g.tv(id)?.nome ?? "TV")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await g.atualizar() }
@@ -210,7 +208,7 @@ struct AbaLimpeza: View {
                         }
                     }
                 }
-                .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
+                .placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 HStack { Spacer(); Button("Desativar selecionados") { if marcados.isEmpty { g.avisar("Nada selecionado") } else { confirmar = true } }.buttonStyle(.tv(.grad)) }
             }
         }
@@ -453,7 +451,7 @@ struct EditorDock: View {
                 }
                 .buttonStyle(.plain).font(.caption.weight(.bold))
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha))
+                .placaFlutuante()
             }
         }
     }
@@ -530,7 +528,7 @@ struct AbaApps: View {
                     Divider().overlay(Cor.linha)
                 }
             }
-            .background(Cor.cartao, in: RoundedRectangle(cornerRadius: 14))
+            .placa(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .onChange(of: inv) { _, _ in mudados = [:] }
         .fileImporter(isPresented: $apk, allowedContentTypes: [UTType(filenameExtension: "apk") ?? .data]) { r in
@@ -578,9 +576,8 @@ struct AbaControleTV: View {
         Button { Task { await g.pedir(tv, "Tecla " + k, [["tipo": "tecla", "params": ["tecla": k]], ["tipo": "captura"]], silencioso: true) } } label: {
             Group { if let icone { Image(systemName: icone) } else { Text(texto ?? k) } }
                 .font(.title3.weight(.semibold)).frame(width: 72, height: 56)
-                .background(k == "OK" ? Cor.acento.opacity(0.25) : Cor.cartao2, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(k == "OK" ? Cor.acento : Cor.linha))
-        }.buttonStyle(.plain)
+                .vidro(RoundedRectangle(cornerRadius: 16), tecla: k, tinta: k == "OK" ? Cor.acento : nil)
+        }.buttonStyle(EstiloVidro())
     }
 }
 

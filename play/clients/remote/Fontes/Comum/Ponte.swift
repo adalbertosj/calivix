@@ -14,7 +14,7 @@ final class Ponte: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
     private var pacote: [String: Any] {
-        ["servidor": Api.shared.servidor, "token": Api.shared.token, "casa": Api.shared.casa]
+        ["servidor": Api.shared.servidor, "token": Api.shared.token, "casa": Api.shared.casa, "visual": Visual.atual.rawValue]
     }
 
     /// iPhone: deixa o acesso atual à mão do relógio (chega mesmo com o app do relógio fechado)
@@ -36,6 +36,7 @@ final class Ponte: NSObject, WCSessionDelegate {
     }
     private func receber(_ c: [String: Any]) {
         let servidor = c["servidor"] as? String ?? "", token = c["token"] as? String ?? "", casa = c["casa"] as? String
+        if let v = c["visual"] as? String, Visual(rawValue: v) != nil { DispatchQueue.main.async { UserDefaults.standard.set(v, forKey: Visual.chave) } }
         Task { @MainActor in self.modelo?.recebeu(servidor: servidor, token: token, casa: casa) }
     }
 

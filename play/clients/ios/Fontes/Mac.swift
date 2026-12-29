@@ -388,7 +388,7 @@ struct AvisoAtualizacao: ViewModifier {
                 if a.ocupado {
                     HStack(spacing: 10) { ProgressView(); Text("Baixando e instalando a versão nova…") }
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Cor.cartao2, in: Capsule()).overlay(Capsule().stroke(Cor.linha)).padding(.top, 12)
+                        .placaFlutuante().padding(.top, 12)
                 }
             }
     }

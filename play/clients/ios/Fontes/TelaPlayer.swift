@@ -28,7 +28,7 @@ struct TelaPlayer: View {
             if visiveis { controles.transition(.opacity) }
             if let a = rep.aviso {
                 VStack { Text(a).font(.subheadline).padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Cor.cartao2, in: Capsule()).padding(.top, 70); Spacer() }
+                    .placaFlutuante().padding(.top, 70); Spacer() }
                     .transition(.opacity)
             }
         }
@@ -76,7 +76,7 @@ struct TelaPlayer: View {
                 Spacer().frame(maxWidth: 48)
                 Button { rep.alternar(); acordar() } label: {
                     Image(systemName: rep.tocando ? "pause.fill" : "play.fill").font(.system(size: 32))
-                        .frame(width: 76, height: 76).background(.black.opacity(0.45), in: Circle())
+                        .frame(width: 76, height: 76).vidro(Circle(), sobreImagem: true)
                 }
                 Spacer().frame(maxWidth: 48)
                 Button { rep.andar(10); acordar() } label: { Image(systemName: "goforward.10").font(.system(size: 28, weight: .medium)).frame(width: 64, height: 64) }
@@ -94,7 +94,7 @@ struct TelaPlayer: View {
             Text(rep.video.titulo).font(.headline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 if rep.pip != nil { Button { rep.alternarPip() } label: { BotaoImagem(icone: "pip.enter") } }
-                RotaAirPlay().frame(width: 30, height: 30).frame(width: TAM_BOTAO, height: TAM_BOTAO).background(.black.opacity(0.45), in: Circle())
+                RotaAirPlay().frame(width: 30, height: 30).frame(width: TAM_BOTAO, height: TAM_BOTAO).vidro(Circle(), sobreImagem: true)
             }
         }
     }
@@ -150,7 +150,7 @@ struct BotaoImagem: View {
     let icone: String
     var body: some View {
         Image(systemName: icone).font(.system(size: 17, weight: .semibold))
-            .frame(width: TAM_BOTAO, height: TAM_BOTAO).background(.black.opacity(0.45), in: Circle())
+            .frame(width: TAM_BOTAO, height: TAM_BOTAO).vidro(Circle(), sobreImagem: true)
     }
 }
 
@@ -164,7 +164,7 @@ struct Pilula: View {
             if let texto { Text(texto).font(.subheadline.weight(.semibold)).lineLimit(1) }
         }
         .padding(.horizontal, texto == nil ? 0 : 14).frame(minWidth: TAM_BOTAO, minHeight: TAM_BOTAO)
-        .background(.black.opacity(0.45), in: Capsule())
+        .vidro(Capsule(), sobreImagem: true)
     }
 }
 

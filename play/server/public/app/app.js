@@ -321,6 +321,7 @@ function abrirAjustes() {
       <div class="fraco" style="margin-top:4px">Automática mede a conexão e baixa a qualidade se o vídeo travar.</div></label>
     <label class="campo linha" style="flex-wrap:nowrap"><input type="checkbox" id="leg" style="width:auto" ${pref.get('legendas', true) ? 'checked' : ''}><span style="margin:0;color:var(--texto)">Mostrar legendas quando houver</span></label>
     <label class="campo"><span>Tamanho da legenda</span><select id="tam">${[['p', 'Pequena'], ['m', 'Média'], ['g', 'Grande']].map(([k, n]) => `<option value="${k}" ${k === pref.get('tamLegenda', 'm') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <div class="campo"><span>Visual (neste aparelho)</span><div class="visuais">${Object.entries(Vidro.VISUAIS).map(([k, n]) => `<button type="button" class="b ${Vidro.atual() === k ? 'p' : ''}" data-v="${k}">${n}</button>`).join('')}</div></div>
     <label class="campo"><span>Nome deste aparelho (aparece em "Continuar")</span><input id="nome" value="${h(eu)}"></label>
     <div class="linha" style="margin-top:6px">
       <a class="b" href="/" style="text-decoration:none">Pastas e categorias</a>
@@ -330,6 +331,7 @@ function abrirAjustes() {
     </div>
     <div class="fraco" style="margin-top:14px">${versaoApp}Servidor ${h(cat?.versao || '')} · ${h(location.host)}</div>
     <div class="acoes"><button class="b p" id="ok">Pronto</button></div>`, (m, fechar) => {
+    m.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { Vidro.aplicar(b.dataset.v); m.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('p', x === b)); });
     $('#ok', m).onclick = async () => {
       pref.set('qualidade', $('#q', m).value);
       pref.set('legendas', $('#leg', m).checked);

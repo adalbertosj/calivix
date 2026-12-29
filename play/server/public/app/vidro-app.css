@@ -1,0 +1,61 @@
+/* Calivix — o visual em vidro nas telas do Calivix (biblioteca, Ao vivo, player), na gestão (/) e nas TVs (/tvs/).
+   O fundo leva as cores do logotipo (rosa, âmbar e ciano). O vidro usa transparência simples: o desfoque, que pesa nas
+   boxes e nos celulares antigos, fica só onde algo passa por baixo (topo, janelas e botões sobre o vídeo). */
+html{background:#0a0e1f}
+body,html[data-vidro] body{background:none}
+body::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(60% 38% at 0% 0%,rgb(244 63 94/.2),transparent),radial-gradient(50% 30% at 52% -6%,rgb(245 158 11/.13),transparent),radial-gradient(60% 42% at 100% 6%,rgb(34 211 238/.15),transparent),var(--v-cena)}
+html[data-vidro=contorno] body::before{background:radial-gradient(60% 24% at 0% 0%,rgb(244 63 94/.12),transparent),radial-gradient(60% 26% at 100% 0%,rgb(34 211 238/.1),transparent),var(--v-cena)}
+:root{--v-placa:rgb(255 255 255/.06);--v-fio:rgb(255 255 255/.14)}
+html[data-vidro=contorno]{--v-placa:rgb(255 255 255/.025);--v-fio:rgb(255 255 255/.2)}
+
+/* superfícies */
+.agora,.pasta,.caixaAo,.sub:not(p),.cartao,.video,.lista,.faixa{background:var(--v-placa);border-color:var(--v-fio);box-shadow:inset 0 1px 0 rgb(255 255 255/.12)}
+.agora,.pasta,.caixaAo,.sub:not(p),.cartao,.video{border-radius:18px}
+.agora{border-left-color:var(--ok,#22d3ee)}
+.card .capa,.tv .tela{border-radius:16px;box-shadow:0 0 0 1px rgb(255 255 255/.1),0 8px 22px rgb(0 0 0/.3)}
+.card .mais,.card .dur{background:rgb(10 14 31/.62)}
+.item,.grupo{background:none;border-color:rgb(255 255 255/.09)}
+.modal .caixa,.modal .cartao,.janela{background:rgb(24 32 64/.88);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);border-color:rgb(255 255 255/.18);border-radius:26px;box-shadow:inset 0 1px 0 rgb(255 255 255/.28),0 24px 60px rgb(0 0 0/.5)}
+.modal{background:rgb(4 6 16/.6)}
+.aviso{background:rgb(27 34 66/.9);border-color:rgb(255 255 255/.2);border-radius:18px}
+#app>header{background:linear-gradient(rgb(10 14 31/.82),rgb(10 14 31/.55) 75%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:transparent;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.lateral{background:rgb(255 255 255/.035);border-color:rgb(255 255 255/.1)}
+.barra-inferior{background:rgb(10 14 31/.78);border-color:rgb(255 255 255/.12)}
+input:not([type=checkbox]):not([type=range]),select,textarea,.ent{background-color:rgb(0 0 0/.26);border-color:rgb(255 255 255/.16);border-radius:14px}
+select option{background:#141a33}
+.busca input{border-radius:99px}
+
+/* botões */
+.b,button.b,.aba,.chip,.bt,.opcao,.pasta,.sub:not(p),.nav,#player .pilula,#player>.barraTopo .icone{position:relative;isolation:isolate;transition:transform .35s cubic-bezier(.2,1.6,.4,1),box-shadow .7s ease-out,color .5s}
+.b,button.b,.bt,.aba,.chip{background:var(--v-vidro);border-color:transparent;box-shadow:var(--v-aresta)}
+.b,button.b,.bt{border-radius:14px}
+.b.p,button.b.p,.bt.pri{background:linear-gradient(160deg,rgb(255 255 255/.34),transparent 55%),rgb(245 158 11/.9);color:#1a1205}
+.bt.grad{background:linear-gradient(180deg,rgb(255 255 255/.3),transparent 60%),var(--grad)}
+.bt.perigo{background:rgb(244 63 94/.18)}
+.chip.on{background:linear-gradient(160deg,rgb(255 255 255/.34),transparent 55%),rgb(245 158 11/.9);color:#1a1205}
+/* a aba escolhida: vidro claro com o degradê do logotipo por baixo */
+.aba.on,.aba.ativa{background:rgb(255 255 255/.9);color:#0b1022}
+#app>header .aba.on::after,.abas .aba.ativa::after{content:"";position:absolute;left:22%;right:22%;bottom:3px;height:2.5px;border-radius:9px;background:linear-gradient(90deg,#f43f5e,#f59e0b,#22d3ee)}
+.sub.on{border-color:var(--acento,#f59e0b);box-shadow:inset 0 0 0 1px var(--acento,#f59e0b),0 0 24px rgb(245 158 11/.22)}
+nav button.ativo,.nav.ativo{background:rgb(255 255 255/.12)}
+.opcao:hover,.pasta:hover,.icone:hover,.nav:hover{background:rgb(255 255 255/.1)}
+#player .pilula,#player>.barraTopo .icone{background:linear-gradient(160deg,rgb(255 255 255/.24),rgb(255 255 255/.06) 50%,rgb(255 255 255/.14)),rgb(10 14 31/.32);box-shadow:var(--v-aresta)}
+#player .pilula.on{background:linear-gradient(160deg,rgb(255 255 255/.34),transparent 55%),rgb(245 158 11/.88)}
+#player .estado{background:rgb(10 14 31/.7);border-radius:18px}
+html[data-vidro=contorno] .b.p,html[data-vidro=contorno] button.b.p,html[data-vidro=contorno] .bt.pri,html[data-vidro=contorno] .chip.on{background:rgb(245 158 11/.12);box-shadow:inset 0 0 0 1.5px rgb(245 158 11);color:#fbd38d}
+html[data-vidro=contorno] .aba.on,html[data-vidro=contorno] .aba.ativa{background:rgb(255 255 255/.08);color:#fff;box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.75)}
+
+/* a luz do toque (as peças grandes acendem de leve e não crescem) */
+html[data-vidro=aura] .b,html[data-vidro=aura] .aba,html[data-vidro=aura] .chip,html[data-vidro=aura] .bt,html[data-vidro=aura] .pilula,html[data-vidro=aura] .icone{--k:var(--v-neutra)}
+.b.x,.bt.perigo{--k:var(--v-vivo)!important}
+.b.acesa,.bt.acesa,.aba.acesa,.chip.acesa,.pilula.acesa,#player .icone.acesa{box-shadow:var(--v-aresta),0 0 24px rgb(var(--k)/.6);transform:scale(1.05);transition-duration:.35s,.04s,.04s;z-index:2}
+html[data-vidro=aura] .acesa:not(.pasta):not(.sub):not(.nav):not(.opcao){color:#0b1022}
+html[data-vidro=aura] .b.acesa,html[data-vidro=aura] .bt.acesa,html[data-vidro=aura] .aba.acesa,html[data-vidro=aura] .chip.acesa{transform:scale(.97)}
+html[data-vidro=contorno] .acesa{transform:none!important}
+.pasta.acesa>.luz,.sub.acesa>.luz,.nav.acesa>.luz,.opcao.acesa>.luz{opacity:.45}
+.visuais{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (prefers-reduced-motion:reduce){.acesa{transform:none!important}}
+a.b{color:inherit}a.b.p{color:#1a1205}
+header>a.b{padding:7px 13px;margin-left:4px;text-decoration:none}
+@media(max-width:700px){header:has(>nav){flex-wrap:wrap}header>nav{order:9;width:100%;margin-left:0;overflow-x:auto}header:has(>nav)>a.b{margin-left:auto}header:has(>nav)>a.b+a.b{margin-left:4px}}
