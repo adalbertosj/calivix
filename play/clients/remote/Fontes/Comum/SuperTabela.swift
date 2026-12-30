@@ -18,7 +18,8 @@ enum SuperTabela {
                  "PLAY_PAUSE": "Tocar/pausar", "STOP": "Parar", "NEXT": "Próximo", "PREV": "Anterior", "REWIND": "Voltar o vídeo", "FORWARD": "Avançar o vídeo",
                  "GUIDE": "Guia", "INFO": "Info", "INPUT": "Entrada", "SEARCH": "Buscar", "ASSIST": "Assistente", "CAPTIONS": "Legendas", "DEL": "Apagar", "ENTER": "Enter",
                  "LAST": "Canal anterior", "EXIT": "Sair", "RED": "Vermelho", "GREEN": "Verde", "YELLOW": "Amarelo", "BLUE": "Azul",
-                 "NETFLIX": "Netflix", "PRIME": "Prime Video", "LIST": "Lista de canais", "PLAY": "Play", "PAUSE": "Pausa"]
+                 "NETFLIX": "Netflix", "PRIME": "Prime Video", "LIST": "Lista de canais", "PLAY": "Play", "PAUSE": "Pausa",
+                 "APPS": "Apps abertos", "CONTROL_CENTER": "Central de Controle", "SCREENSAVER": "Protetor de tela", "POWER_ON": "Ligar", "POWER_OFF": "Desligar"]
         for n in 0...9 { d["NUM_\(n)"] = "\(n)" }
         return d
     }()
@@ -26,14 +27,15 @@ enum SuperTabela {
     static let teclasLg = ["POWER", "INPUT", "SETTINGS", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "EXIT", "GUIDE", "VOL_UP", "VOL_DOWN", "MUTE",
                            "CH_UP", "CH_DOWN", "LIST", "NETFLIX", "PRIME", "RED", "GREEN", "YELLOW", "BLUE", "REWIND", "PLAY", "PAUSE", "STOP", "FORWARD"]
         + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map { "NUM_\($0)" }
-    static func teclasIr(_ layout: String?) -> [String] { layout == "tv-lg" ? teclasLg : teclasIr }
+    static func teclasIr(_ layout: String?) -> [String] { layout == "tv-lg" || layout == "tv" ? teclasLg : teclasIr }
     static let teclasIr = ["POWER", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "MENU", "GUIDE", "VOL_UP", "VOL_DOWN", "MUTE", "CH_UP", "CH_DOWN", "INFO", "LAST", "EXIT",
                            "RED", "GREEN", "YELLOW", "BLUE", "REWIND", "PLAY_PAUSE", "FORWARD"] + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map { "NUM_\($0)" }
     static let simboloDaTecla: [String: String] = {
         var d = ["POWER": "⏻", "UP": "▲", "DOWN": "▼", "LEFT": "◀", "RIGHT": "▶", "OK": "OK", "BACK": "↩︎", "HOME": "⌂", "MENU": "☰", "SETTINGS": "⚙︎",
                  "VOL_UP": "VOL+", "VOL_DOWN": "VOL−", "MUTE": "MUDO", "CH_UP": "CH+", "CH_DOWN": "CH−", "PLAY_PAUSE": "⏯︎", "STOP": "⏹︎", "NEXT": "⏭︎", "PREV": "⏮︎",
                  "REWIND": "⏪︎", "FORWARD": "⏩︎", "GUIDE": "▦", "INFO": "ⓘ", "INPUT": "⇄", "SEARCH": "⌕", "ASSIST": "🎤", "CAPTIONS": "CC", "LAST": "↺", "EXIT": "✕",
-                 "NETFLIX": "N", "PRIME": "prime", "LIST": "LIST", "PLAY": "▶︎", "PAUSE": "⏸︎"]
+                 "NETFLIX": "N", "PRIME": "prime", "LIST": "LIST", "PLAY": "▶︎", "PAUSE": "⏸︎",
+                 "APPS": "▣", "CONTROL_CENTER": "☷", "SCREENSAVER": "☾", "POWER_ON": "⏻", "POWER_OFF": "⏻"]
         for n in 0...9 { d["NUM_\(n)"] = "\(n)" }
         return d
     }()
@@ -65,8 +67,8 @@ enum SuperTabela {
     }
     static let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "DEL", "REWIND", "FORWARD"]
     /// as teclas na ordem de um controle: ligar primeiro, depois navegação, volume e canais, mídia, números e cores
-    static let ordem: [String] = ["POWER", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "VOL_UP", "VOL_DOWN", "MUTE", "CH_UP", "CH_DOWN", "LAST",
-        "GUIDE", "INFO", "EXIT", "INPUT", "LIST", "NETFLIX", "PRIME", "PLAY_PAUSE", "PLAY", "PAUSE", "STOP", "REWIND", "FORWARD", "PREV", "NEXT", "SEARCH", "ASSIST", "CAPTIONS"]
+    static let ordem: [String] = ["POWER", "POWER_ON", "POWER_OFF", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "VOL_UP", "VOL_DOWN", "MUTE", "CH_UP", "CH_DOWN", "LAST",
+        "GUIDE", "INFO", "EXIT", "INPUT", "LIST", "NETFLIX", "PRIME", "PLAY_PAUSE", "PLAY", "PAUSE", "STOP", "REWIND", "FORWARD", "PREV", "NEXT", "APPS", "CONTROL_CENTER", "SCREENSAVER", "SEARCH", "ASSIST", "CAPTIONS"]
         + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map { "NUM_\($0)" } + ["RED", "GREEN", "YELLOW", "BLUE", "DEL", "ENTER"]
     static func ordenar(_ l: [String]) -> [String] { l.sorted { (ordem.firstIndex(of: $0) ?? 99) < (ordem.firstIndex(of: $1) ?? 99) } }
     /// 0,1 s de cada vez até 1 s; depois, 0,5 s (até 10 s)

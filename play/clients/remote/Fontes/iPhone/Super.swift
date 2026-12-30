@@ -740,7 +740,7 @@ struct EditorBotao: View {
             if ap?.id == item.aparelho, let t = item.tecla, !l.contains(t) { l.append(t) }
             return SuperTabela.ordenar(l)
         }
-        return SuperTabela.ordenar((m.situacao?.teclas ?? []).filter { SuperTabela.nomes[$0] != nil })
+        return SuperTabela.ordenar((ap?.teclas ?? m.situacao?.teclas ?? []).filter { SuperTabela.nomes[$0] != nil })
     }
     /// "Netflix" → NETFLIX (o formato das teclas: letras maiúsculas, números e _)
     static func teclaDoNome(_ n: String) -> String {

@@ -330,3 +330,16 @@
 .controle .ctlB.comKbd{padding-bottom:13px}
 .controle .ctlGrade .ctlB.comKbd{height:50px}
 .controle .ctlDpad .ctlB.comKbd{padding-bottom:12px}.controle .ctlDpad .ctlKbd{bottom:5px}
+
+/* Apple TV: a superfície (ou o anel de setas) e as duas colunas do Siri Remote */
+.controle .ctlApple{display:flex;flex-direction:column;align-items:center;gap:14px}
+.controle .ctlApple .ctlToque{width:100%;min-height:200px;flex:none}
+.controle .ctlAppleCol{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;width:100%;max-width:240px}
+.controle .ctlAppleCol .ctlB{min-width:0;height:54px;border-radius:27px}
+.controle .ctlApple~.ctlLinhaB{margin-top:14px}
+@media (max-height:480px) and (orientation:landscape){
+  .controle .ctlApple{flex-direction:row;gap:10px}
+  .controle .ctlApple .ctlToque{flex:1;width:auto;min-height:150px}
+  .controle .ctlAppleCol{flex:1}
+  .controle .ctlAppleCol .ctlB{height:42px}
+}

@@ -276,6 +276,13 @@ struct MaisRelogio: View {
                     linha([("NUM_7", "7.circle", "7"), ("NUM_8", "8.circle", "8"), ("NUM_9", "9.circle", "9")])
                     linha([("NUM_0", "0.circle", "0")])
                 }
+            } else if m.atual?.appleTv == true {
+                Section("Teclas") {
+                    linha([("BACK", "chevron.left", "Voltar"), ("HOME", "tv", "Início"), ("APPS", "square.on.square", "Apps")])
+                    linha([("VOL_DOWN", "speaker.minus", "Vol −"), ("PLAY_PAUSE", "playpause", "Play"), ("VOL_UP", "speaker.plus", "Vol +")])
+                    linha([("PREV", "backward.end", "Anterior"), ("CONTROL_CENTER", "switch.2", "Central"), ("NEXT", "forward.end", "Próximo")])
+                    linha([("REWIND", "gobackward.10", "−10 s"), ("FORWARD", "goforward.10", "+10 s"), ("POWER", "power", "Ligar")])
+                }
             } else {
             Section("Teclas") {
                 linha([("BACK", "arrow.uturn.backward", "Voltar"), ("HOME", "house", "Início"), ("MENU", "line.3.horizontal", "Menu")])
@@ -347,10 +354,10 @@ struct AparelhosRelogio: View {
                         }
                         Text(detalhe(a)).font(.caption2).foregroundStyle(a.pronto ? Cor.fraco : Cor.acento)
                         if a.pronto && a.id != m.atual?.id { Button("Controlar") { m.usar(a); fechar() } }
-                        if a.metodo == "v2" { Button(a.pronto ? "Parear de novo" : "Parear") { parear(a) } }
+                        if a.pareavel { Button(a.pronto ? "Parear de novo" : "Parear") { parear(a) } }
                         if pareando == a.id {
-                            TextField("Código da TV", text: $codigo).onSubmit { confirmar() }
-                            Button("Confirmar") { confirmar() }.disabled(codigo.count < 6)
+                            TextField(a.appleTv ? "4 números na TV" : "Código da TV", text: $codigo).onSubmit { confirmar() }
+                            Button("Confirmar") { confirmar() }.disabled(codigo.count < (a.appleTv ? 4 : 6))
                         }
                     }
                     .swipeActions { Button("Esquecer", role: .destructive) { m.esquecer(a, true) } }

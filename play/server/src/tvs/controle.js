@@ -6,7 +6,8 @@
 //     "ir" (infravermelho por um Broadlink na rede de casa: receptor de TV a cabo e outros aparelhos sem rede;
 //     cada tecla é ensinada uma vez com o controle original e o Broadlink repete o sinal). 2.0.45: o emissor
 //     também pode ser um Tuya (Geonav, Smart Life), pela rede de casa (ver tuya.js); e o controle de um aparelho
-//     infravermelho tem um modelo de botões ("layout"): receptor de TV a cabo ou TV LG.
+//     infravermelho tem um modelo de botões ("layout"): receptor de TV a cabo, TV LG ou outra TV;
+//     "apple" (Apple TV pela rede, o protocolo do controle do iPhone: ver apple-tv.js; pareamento por 4 números).
 // As conexões ficam abertas enquanto alguém usa o controle e fecham sozinhas depois de 10 min parado.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { Pareamento, ConexaoRemoto, novaChaveRemoto, TECLAS } from './remoto-v2.
 import { sondarPorta } from './transporte-node.js';
 import { procurar, Broadlink } from './broadlink.js';
 import { NuvemTuya, EmissorTuya, localizar as localizarTuya, REGIOES as REGIOES_TUYA } from './tuya.js';
+import { procurarApple, PareamentoApple, ConexaoApple, TECLAS_APPLE } from './apple-tv.js';
 import { codigoPadrao, MODELOS_COM_CODIGOS } from './codigos-ir.js';
 
 const OCIOSO = 10 * 60000;
@@ -72,7 +74,7 @@ const NOME_V = /^[\w .\-()À-ÿ]{1,60}$/;
 // Infravermelho: além das teclas do Android, as comuns nos controles de receptor (sair, cores, canal anterior…)
 const TECLA_IR = /^[A-Z][A-Z0-9_]{0,19}$/;
 // Modelos de controle dos aparelhos infravermelho (os apps desenham os botões de cada um)
-const LAYOUTS = ['receptor', 'tv-lg'];
+const LAYOUTS = ['receptor', 'tv-lg', 'tv'];
 const PACOTE_RE = /^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/;
 
 // Atalhos de apps (o painel mostra só os instalados, quando o Calivix conhece o inventário do aparelho).
@@ -86,6 +88,10 @@ export const ATALHOS = [
   { pacote: 'com.apple.atve.androidtv.appletv', nome: 'Apple TV' },
   { pacote: 'com.calivix.play', nome: 'Calivix' },
 ];
+
+// Os apps que vêm primeiro nos atalhos da Apple TV; ela mesma diz quais tem instalados
+const APPS_APPLE = ['com.google.ios.youtube', 'com.netflix.Netflix', 'com.amazon.aiv.AIVApp', 'com.apple.TVWatchList', 'com.disney.disneyplus', 'com.wbd.stream',
+  'com.globo.hydra', 'br.com.netcombo.now.iphone', 'com.crunchyroll.iphone', 'com.cbs.canada.app', 'com.spotify.client', 'com.apple.TVMusic', 'com.apple.TVPhotos', 'com.apple.Arcade', 'com.apple.TVAppStore', 'com.apple.TVSettings'];
 
 export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontrar }) {
   db.controle ||= {};
@@ -103,18 +109,19 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     const tv = db.tvs[id];
     const f = fichas[id];
     if (!tv && !f) return null;
-    const ir = !tv && f?.metodo === 'ir';
+    const ir = !tv && f?.metodo === 'ir', apple = !tv && f?.metodo === 'apple';
     return {
       id, nome: f?.nome || tv?.nome || 'Aparelho', local: tv?.local || f?.local || '',
       hosts: [...new Set([tv?.tailnetIp, tv?.ip, f?.tailnetIp, f?.ip].filter(Boolean))],
-      tvId: tv ? id : null, tipo: ir ? 'ir' : (tv?.tipo || 'tv'),
+      tvId: tv ? id : null, tipo: ir ? 'ir' : apple ? 'apple' : (tv?.tipo || 'tv'), apple,
+      teclas: apple ? TECLAS_APPLE : undefined, // só as que o aparelho entende (sem a lista: as do Android)
       ir: ir ? { mac: f.mac || null, tipo: f.tipoBroadlink || null, emissor: f.emissor || 'broadlink', tuyaId: f.tuyaId || null } : null,
-      emissor: ir ? f.emissor || 'broadlink' : undefined, layout: ir ? f.layout || 'receptor' : undefined,
+      emissor: ir ? f.emissor || 'broadlink' : undefined, layout: ir ? f.layout || 'receptor' : apple ? 'apple-tv' : undefined,
       // 2.0.47: nome ou ícone próprio de cada tecla ({ TECLA: { texto?, icone? } }) e se o modelo tem códigos prontos
       rotulos: ir ? f.rotulos || {} : undefined, visual: f?.visual || null, codigosProntos: ir ? MODELOS_COM_CODIGOS[f.layout]?.nome || null : undefined,
       metodo: f?.metodo || metodoPadrao(tv), pareadoEm: f?.pareadoEm || null, hostV2: f?.hostV2 || null,
       modelo: tv?.sondagem ? [tv.sondagem.fabricante, tv.sondagem.modelo].filter(Boolean).join(' ') : (f?.modelo || ''),
-      apps: ir ? [] : appsDe(tv), visto: tv?.visto || f?.visto || null, oculto: !!f?.oculto,
+      apps: ir ? [] : apple ? f.apps || [] : appsDe(tv), visto: tv?.visto || f?.visto || null, oculto: !!f?.oculto,
     };
   }
   // Sem escolha guardada: ADB quando o Calivix sabe que o aparelho não tem o serviço de controle do Google
@@ -141,8 +148,8 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
       return { ...f, hostV2: undefined, conectado: !!e?.autenticado, estado: null, pareando: false, texto: false, mouse: false,
         aprendidas: Object.keys(fichas[id].codigos || {}), aprendendo: aprendendo.get(id)?.tecla || null };
     }
-    return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id),
-      oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb'), mouse: !!(f.tvId || f.metodo === 'adb') };
+    return { ...f, hostV2: undefined, conectado: !!(c?.v2?.pronta || c?.apple?.pronta || c?.adb), estado: c?.estado || null, pareando: pareamentos.has(id),
+      oculto: !!fichas[id]?.oculto, texto: !!(f.tvId || f.metodo === 'adb' || f.apple), mouse: !!(f.tvId || f.metodo === 'adb') };
   }
   const lista = () => [...new Set([...Object.keys(db.tvs), ...Object.keys(fichas)])].map(publico).filter(Boolean)
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
@@ -170,6 +177,37 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     c.on('fechou', () => { const x = conexoes.get(id); if (x?.v2 === c) { conexoes.delete(id); mudou(id); } });
     return c;
   }
+  // Apple TV: a porta do controle muda quando ela reinicia, e o endereço, quando o roteador quer. Tenta o último
+  // lugar conhecido e, se não for ela, procura de novo pelo número de série.
+  async function lugarApple(id) {
+    const f = fichas[id];
+    const x = (await procurarApple({ ips: [f.ip], ms: 700 })).find((a) => a.serie === f.serie)
+      || (await procurarApple({ redes: redes(), ips: [f.ip] })).find((a) => a.serie === f.serie);
+    if (!x) throw erro(502, `${f.nome}: a Apple TV não responde. Ela está na tomada e na rede de casa?`);
+    if (x.ip !== f.ip || x.porta !== f.porta) { f.ip = x.ip; f.porta = x.porta; banco.gravar(); }
+    return x;
+  }
+  async function abrirApple(id) {
+    const f = fichas[id];
+    const tentar = async (ip, porta) => { const c = new ConexaoApple(ip, porta, f.chaveApple, 'Calivix'); await c.conectar(); return c; };
+    let c = null;
+    try { c = f.porta ? await tentar(f.ip, f.porta) : null; } catch (e) { if (e.naoPareado) return semPareamento(id); }
+    if (!c) {
+      const x = await lugarApple(id);
+      try { c = await tentar(x.ip, x.porta); } catch (e) { if (e.naoPareado) return semPareamento(id); throw erro(502, `${f.nome}: ${e.message}`); }
+    }
+    c.on('estado', (e) => { const x = conexoes.get(id); if (x) { x.estado = { ...(x.estado || {}), ...e }; mudou(id); } });
+    c.on('fechou', () => { const x = conexoes.get(id); if (x?.apple === c) { conexoes.delete(id); mudou(id); } });
+    c.apps().then((l) => {
+      const ordem = (a) => { const i = APPS_APPLE.indexOf(a.pacote); return i < 0 ? 99 : i; }, apps = [...l].sort((a, b) => ordem(a) - ordem(b)); // os outros, em ordem alfabética
+      if (fichas[id] && JSON.stringify(apps) !== JSON.stringify(fichas[id].apps || [])) { fichas[id].apps = apps; banco.gravar(); mudou(id); }
+    }, () => {});
+    return c;
+  }
+  function semPareamento(id) {
+    const f = fichas[id]; f.pareadoEm = null; delete f.chaveApple; banco.gravar(); mudou(id);
+    throw erro(409, `${f.nome} não reconhece o Calivix: pareie de novo`);
+  }
   async function abrirAdb(id, f) {
     if (!f.tvId) throw erro(400, `${f.nome} não é uma TV do Calivix: sem ADB, use o método v2`);
     const adb = await conectarAdb(db.tvs[f.tvId]);
@@ -186,14 +224,14 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
       if (conexoes.get(id) === c) fecharConexao(id);
       c = conexoes.get(id);
     }
-    if (c && (c.v2?.pronta || c.adb)) { c.usado = Date.now(); return c; }
+    if (c && (c.v2?.pronta || c.apple?.pronta || c.adb)) { c.usado = Date.now(); return c; }
     if (c?.abrindo) return c.abrindo;
-    if (f.metodo === 'v2' && !f.pareadoEm) throw erro(409, `${f.nome} ainda não foi pareado com o controle`);
+    if ((f.metodo === 'v2' || f.apple) && !f.pareadoEm) throw erro(409, `${f.nome} ainda não foi pareado com o controle`);
     c = { usado: Date.now(), estado: null };
     c.abrindo = (async () => {
       try {
-        if (f.metodo === 'adb') { c.adb = await abrirAdb(id, f); tecladoDe(c, c.adb); } else c.v2 = await abrirV2(id, f);
-        if (c.v2) c.estado = { ...c.v2.estado };
+        if (f.metodo === 'adb') { c.adb = await abrirAdb(id, f); tecladoDe(c, c.adb); } else if (f.apple) c.apple = await abrirApple(id); else c.v2 = await abrirV2(id, f);
+        if (c.v2 || c.apple) c.estado = { ...(c.v2 || c.apple).estado };
         conexoes.set(id, c); return c;
       } catch (e) { conexoes.delete(id); throw e; } finally { c.abrindo = null; mudou(id); }
     })();
@@ -205,6 +243,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     conexoes.delete(id);
     try { c.teclado?.fechar(); } catch {}
     try { c.v2?.fechar(); } catch {}
+    try { c.apple?.fechar(); } catch {}
     try { c.adb?.fechar(); } catch {}
     try { c.adbTexto?.fechar(); } catch {}
   }
@@ -284,6 +323,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
       const c = await conexao(id);
       try { await fn(c); } catch (e) {
         if (e.status) throw e;
+        if (e.recusado) throw erro(422, `${f.nome}: ${e.message}`); // entendeu e disse não: a conexão está boa
         fecharConexao(id);
         await fn(await conexao(id));
       }
@@ -292,6 +332,10 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
   }
   function tecla(id, nome, acao = 'curto') {
     if (ficha(id)?.ir) return teclaIr(id, nome, acao);
+    if (ficha(id)?.apple) {
+      if (!TECLAS_APPLE.includes(nome)) throw erro(400, 'A Apple TV não tem essa tecla');
+      return usar(id, (c) => c.apple.tecla(nome, ['apertar', 'soltar'].includes(acao) ? acao : 'curto'));
+    }
     if (!TECLAS[nome] && !/^\d+$/.test(String(nome))) throw erro(400, 'Tecla desconhecida: ' + nome);
     if (!['curto', 'apertar', 'soltar'].includes(acao)) acao = 'curto';
     return usar(id, async (c) => {
@@ -386,6 +430,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     s = String(s ?? '').normalize('NFC').slice(0, 500);
     if (!s) throw erro(400, 'Texto vazio');
     return usar(id, async (c) => {
+      if (c.apple) return c.apple.texto(s);
       const adb = await adbDe(id, c);
       const t = await tecladoDe(c, adb);
       if (t) return t.enviar([...s].flatMap(teclasDe).map(([u, m]) => `t ${u} ${m}\n`).join(''));
@@ -399,6 +444,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     if (!PACOTE_RE.test(app) && !/^[a-z][\w+.-]*:\/\/[^\s'"]+$/i.test(app)) throw erro(400, 'App inválido');
     return usar(id, async (c) => {
       if (c.v2) return c.v2.abrir(app);
+      if (c.apple) return c.apple.abrir(app);
       if (PACOTE_RE.test(app)) {
         // O monkey sai com sucesso mesmo quando não acha a tela do app: por isso a saída é conferida.
         const r = String(await c.adb.shell(`monkey -p ${app} -c android.intent.category.LEANBACK_LAUNCHER 1 2>&1 | grep -q 'No activities' && monkey -p ${app} -c android.intent.category.LAUNCHER 1 2>&1 | grep -q 'No activities' && echo NAO_ABRE`, 15000) || '');
@@ -597,8 +643,36 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     return publico(id);
   }
 
+  // ---------- Apple TV ----------
+  async function procurarAppleTv(b = {}) {
+    const ips = /^[\d.]{7,15}$/.test(String(b.ip || '')) ? [String(b.ip)] : [];
+    const usados = new Map(Object.values(fichas).filter((f) => f.metodo === 'apple').map((f) => [f.serie, f.nome]));
+    return { aparelhos: (await procurarApple({ redes: redes(), ips })).map((x) => ({ ...x, usadoPor: usados.get(x.serie) || null })) };
+  }
+  async function cadastrarApple(b) {
+    const nome = String(b.nome || '').trim(), ip = String(b.ip || '').trim();
+    if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
+    if (!/^[\d.]{7,15}$/.test(ip)) throw erro(400, 'Endereço inválido');
+    const x = (await procurarApple({ ips: [ip], ms: 1200 }))[0];
+    if (!x) throw erro(502, 'Nenhuma Apple TV respondeu nesse endereço. Ela está ligada e na rede de casa?');
+    if (Object.values(fichas).some((f) => f.metodo === 'apple' && f.serie === x.serie)) throw erro(409, 'Essa Apple TV já está no controle');
+    const id = crypto.randomBytes(8).toString('hex');
+    fichas[id] = { nome, metodo: 'apple', ip: x.ip, porta: x.porta, serie: x.serie, modelo: x.modelo, local: String(b.local || '').slice(0, 60), pareadoEm: null, criadoEm: new Date().toISOString() };
+    banco.gravar(); mudou(id);
+    return publico(id);
+  }
+
   async function iniciarPareamento(id) {
     const f = exigir(id);
+    if (f.apple) {
+      pareamentos.get(id)?.p.fechar();
+      const x = await lugarApple(id), p = new PareamentoApple(x.ip, 'Calivix');
+      try { await p.iniciar(); } catch (e) { p.fechar(); throw erro(e.status || 502, `${f.nome}: ${e.message}`); }
+      pareamentos.set(id, { p, em: Date.now(), apple: true }); mudou(id);
+      // a Apple TV desiste sozinha em uns 35 segundos: o código some da tela dela
+      p.c.once('fechou', () => { if (pareamentos.get(id)?.p === p) { pareamentos.delete(id); mudou(id); } });
+      return { ok: true, mensagem: `Digite os 4 números que apareceram na tela de ${f.nome}`, digitos: 4 };
+    }
     if (f.ir) throw erro(400, 'Aparelhos por infravermelho não precisam de pareamento');
     pareamentos.get(id)?.p.fechar();
     const host = await hostV2(f);
@@ -613,6 +687,14 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     const f = exigir(id);
     const pa = pareamentos.get(id);
     if (!pa) throw erro(409, 'O pareamento expirou: comece de novo');
+    if (pa.apple) {
+      if (String(codigo || '').replace(/\D/g, '').length !== 4) throw erro(400, 'Digite os 4 números que aparecem na tela da Apple TV');
+      pareamentos.delete(id); // cada código vale uma tentativa: errou, começa de novo
+      try { fichas[id].chaveApple = await pa.p.confirmar(codigo); } catch (e) { mudou(id); throw erro(400, e.message); }
+      fichas[id].pareadoEm = new Date().toISOString();
+      banco.gravar(); fecharConexao(id); mudou(id);
+      return publico(id);
+    }
     try { await pa.p.confirmar(codigo); } catch (e) {
       if (/Código errado/.test(e.message) && !pa.p.encerrado) throw erro(400, e.message); // dá para tentar de novo
       pa.p.fechar(); pareamentos.delete(id); mudou(id); throw erro(400, e.message);
@@ -626,6 +708,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
 
   function cadastrar(b) {
     if (b.metodo === 'ir') return cadastrarIr(b);
+    if (b.metodo === 'apple') return cadastrarApple(b);
     const nome = String(b.nome || '').trim();
     if (!NOME_V.test(nome)) throw erro(400, 'Dê um nome ao aparelho');
     const ip = String(b.ip || '').trim();
@@ -656,7 +739,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
     exigir(id);
     const f = (fichas[id] ||= {});
     if (b.visual !== undefined) f.visual = visualDe(b.visual);
-    if (b.metodo !== undefined) { if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
+    if (b.metodo !== undefined) { if (exigir(id).apple) throw erro(400, 'A Apple TV tem um método só'); if (!['v2', 'adb'].includes(b.metodo)) throw erro(400, 'Método inválido'); if (b.metodo === 'adb' && !db.tvs[id]) throw erro(400, 'Só as TVs do Calivix têm ADB'); f.metodo = b.metodo; fecharConexao(id); }
     if (b.layout !== undefined) { if (f.metodo !== 'ir' || !LAYOUTS.includes(b.layout)) throw erro(400, 'Modelo de controle inválido'); f.layout = b.layout; }
     if (b.oculto !== undefined) f.oculto = !!b.oculto || undefined; // "Esquecer": some da lista do controle (dá para mostrar de novo)
     if (b.nome !== undefined) { // apelido no controle; numa TV do Calivix, nome vazio volta ao nome da TV
@@ -683,6 +766,7 @@ export function criarControle({ db, banco, avisar, erro, conectarAdb, reencontra
   function rotas(rota, corpo) {
     rota('GET', '/api/controle', () => situacao());
     rota('POST', '/api/controle/ir/procurar', async (req) => procurarIr(await corpo(req)));
+    rota('POST', '/api/controle/apple/procurar', async (req) => procurarAppleTv(await corpo(req)));
     rota('GET', '/api/controle/tuya', () => situacaoTuya());
     rota('PUT', '/api/controle/tuya', async (req) => guardarTuya(await corpo(req)));
     rota('POST', '/api/controle', async (req) => {

@@ -47,6 +47,10 @@ struct Aparelho: Codable, Identifiable, Equatable {
     }
     var visual: Visual?
     var infravermelho: Bool { metodo == "ir" }
+    /// Apple TV: pareia com 4 números e só entende as teclas da lista que o servidor manda
+    var appleTv: Bool { metodo == "apple" }
+    var teclas: [String]?
+    var pareavel: Bool { metodo == "v2" || appleTv }
     /// Endereço de casa (192.168…) primeiro; o da Tailnet só quando é o único.
     var endereco: String? { hosts?.first { !$0.hasPrefix("100.") } ?? hosts?.first }
     var pronto: Bool { metodo == "adb" || pareadoEm != nil }
@@ -261,6 +265,12 @@ final class Api {
     func procurarIr(ip: String? = nil) async throws -> [Emissor] { try await procurarEmissores(ip: ip).broadlinks }
     func procurarEmissores(ip: String? = nil) async throws -> Emissores {
         try await chamar("POST", "/api/controle/ir/procurar", ip.map { ["ip": $0] } ?? [:], espera: 60)
+    }
+    struct AppleTvAchada: Decodable, Identifiable, Hashable { let ip: String; let nome: String; let modelo: String?; let serie: String; let usadoPor: String?; var id: String { serie } }
+    private struct AppleTvs: Decodable { let aparelhos: [AppleTvAchada] }
+    func procurarAppleTv() async throws -> [AppleTvAchada] {
+        let r: AppleTvs = try await chamar("POST", "/api/controle/apple/procurar", [:], espera: 20)
+        return r.aparelhos
     }
     struct ContaTuya: Decodable { let configurada: Bool; let regiao: String?; let clientId: String?; let regioes: [String: String]? }
     func contaTuya() async throws -> ContaTuya { try await chamar("GET", "/api/controle/tuya") }

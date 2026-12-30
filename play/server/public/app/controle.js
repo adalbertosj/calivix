@@ -22,6 +22,10 @@ const Controle = (() => {
     seta: '<path d="M5 3l14 8-6 2-3 6z"/>',
     grade: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     teclado: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+    // Apple TV: apps abertos (duas janelas), Central de Controle (dois botões deslizantes), próximo e anterior
+    apps: '<rect x="8" y="4" width="13" height="12" rx="2"/><path d="M16 20H5a2 2 0 0 1-2-2V9"/>',
+    central: '<rect x="3" y="4" width="18" height="7" rx="3.5"/><circle cx="7" cy="7.5" r="1.3"/><rect x="3" y="13" width="18" height="7" rx="3.5"/><circle cx="17" cy="16.5" r="1.3"/>',
+    ant: '<path d="M18 6l-9 6 9 6zM6 6v12"/>', prox: '<path d="M6 6l9 6-9 6zM18 6v12"/>',
     // 2.0.47: mais ícones para os botões editados à mão (os mesmos nomes no Calivix Remote)
     tocar: '<path d="M7 5v14l11-7z"/>', pausa: '<path d="M8 5v14M16 5v14"/>', parar: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', lista: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -346,7 +350,7 @@ const Controle = (() => {
     if (C.super && C.sit && !sup && (C.sit.supers || []).every((x) => x.id !== C.super)) C.super = null;
     const noControle = !sup && C.sit?.ligado && C.aba === 'controle' && pronto(atual());
     const receptor = !!(noControle && atual().ir);
-    const lados = !!(noControle && !receptor && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
+    const lados = !!(noControle && !receptor && !atual().apple && disposicao() === 'jogo' && LADOS?.matches && SISTEMA !== 'box');
     const botaoDisp = `<button class="icone ctlDispB" data-disp aria-label="Disposição do controle" title="Disposição e visual do controle: ${DISPOSICOES[disposicao()]}">${ic('grade')}</button>`;
     const topo = `<div class="ctlTopo">
         <div class="ctlAbas"><button class="aba ${C.aba === 'controle' ? 'on' : ''}" data-aba="controle">Controle</button><button class="aba ${C.aba === 'aparelhos' ? 'on' : ''}" data-aba="aparelhos">Aparelhos</button></div>
@@ -497,7 +501,7 @@ const Controle = (() => {
   const situacao = (a) => {
     if (!a) return '';
     if (a.ir) { const n = (a.aprendidas || []).length; return [a.conectado ? 'Emissor conectado' : 'Infravermelho', n ? `${n} ${n === 1 ? 'tecla ensinada' : 'teclas ensinadas'}` : 'nenhuma tecla ensinada'].join(' · '); }
-    if (a.metodo === 'v2' && !a.pareadoEm) return 'Não pareado';
+    if ((a.metodo === 'v2' || a.apple) && !a.pareadoEm) return 'Não pareado';
     const e = a.estado || {};
     const p = [];
     if (e.ligada === false) p.push('Em espera'); else if (a.conectado) p.push('Conectado');
@@ -520,6 +524,7 @@ const Controle = (() => {
   const DICA = '<p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Tab (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>';
   function telaControle(lados) {
     const a = atual();
+    if (a.apple) return telaApple(a);
     const outros = visiveis(C.sit).length > 1;
     const cabeca = `<div class="ctlAparelho">
         <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
@@ -571,6 +576,31 @@ const Controle = (() => {
       ${listaApps(a)}${DICA}`;
   }
 
+  // ---------- Apple TV ----------
+  // A cara do Siri Remote: em cima a superfície (deslizar = setas, toque = OK) ou, na disposição Botões ou Videogame, o
+  // anel de setas; embaixo as duas colunas do controle original e, depois, o que ele faz com gestos (apps abertos, Central de Controle).
+  function telaApple(a) {
+    const outros = visiveis(C.sit).length > 1, toque = disposicao() === 'toque';
+    return `<div class="ctlAparelho">
+        <button class="ctlNome" data-trocar ${outros ? '' : 'disabled'}><b>${h(a.nome)}</b>${outros ? ' <span class="fraco">▾</span>' : ''}</button>
+        <div class="ctlSit fraco">${h(situacao(a))}</div>
+        ${botaoTeclado(a)}
+        ${btn('POWER', 'power', 'Ligar ou pôr em repouso', 'ctlPower')}
+      </div>
+      <div class="ctlTexto" ${C.digitando ? '' : 'hidden'}><input id="ctlTexto" placeholder="Digite: o texto vai para o campo aberto na Apple TV" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"></div>
+      <div class="ctlApple">
+        ${toque ? '<div class="ctlToque" data-toque><div class="ctlToqueDica">Deslize: move a seleção<br>Toque: OK</div></div>' : `<div class="ctlAppleAnel">${dpad()}</div>`}
+        <div class="ctlAppleCol">
+          ${btn('BACK', 'left', 'Voltar')}${btn('HOME', 'tv', 'Início')}
+          ${btn('PLAY_PAUSE', 'play', 'Tocar/pausar')}${btn('VOL_UP', 'volUp', 'Volume +')}
+          ${btn('APPS', 'apps', 'Apps abertos')}${btn('VOL_DOWN', 'volDown', 'Volume −')}
+        </div>
+      </div>
+      <div class="ctlLinhaB">${btn('PREV', 'ant', 'Anterior')}${btn('REWIND', 'rew', 'Voltar 10 segundos')}${btn('FORWARD', 'ff', 'Avançar 10 segundos')}${btn('NEXT', 'prox', 'Próximo')}${btn('CONTROL_CENTER', 'central', 'Central de Controle')}</div>
+      ${listaApps(a)}
+      <p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Tab (voltar) e Home (início). As letras vão para o campo de texto aberto na Apple TV. Com Option/Alt: H início, ↑ ↓ volume, espaço tocar/pausar.</p>`;
+  }
+
   // ---------- receptor por infravermelho (Broadlink) ----------
   // Os botões de um controle de receptor de TV a cabo. Cada tecla é ensinada uma vez: com "Ensinar teclas" ligado,
   // toca-se no botão daqui e aperta-se a mesma tecla no controle original, apontado para o Broadlink.
@@ -602,7 +632,7 @@ const Controle = (() => {
         ${C.ensinando ? '' : `<button class="ctlB ctlEnsinarB ${C.editando ? 'on' : ''}" data-editar title="Trocar o nome ou o ícone de um botão, ou esquecer uma tecla ensinada">${C.editando ? 'Concluir' : 'Editar'}</button>`}</span>
         ${b('POWER', 'power', 'Liga/desliga', 'ctlPower')}
       </div>${dica}
-      ${a.layout === 'tv-lg' ? corpoTvLg(b, x, dp) : `<div class="ctlP1">
+      ${a.layout === 'tv-lg' || a.layout === 'tv' ? corpoTvLg(b, x, dp) : `<div class="ctlP1">
         <div class="ctlP1Dpad">${dp}</div>
         <div class="ctlGrade">
           ${b('BACK', 'back', 'Voltar')}${b('MENU', 'menu', 'Menu')}${x('GUIDE', 'Guia', 'Guia de programação')}
@@ -654,7 +684,7 @@ const Controle = (() => {
     C.el.appendChild(d);
   }
   // 2.0.45: modelos de controle de um aparelho infravermelho (os botões que aparecem)
-  const MODELOS_IR = [['receptor', 'Receptor de TV a cabo'], ['tv-lg', 'TV LG (OLED, NanoCell, UHD)']];
+  const MODELOS_IR = [['receptor', 'Receptor de TV a cabo'], ['tv-lg', 'TV LG (OLED, NanoCell, UHD)'], ['tv', 'TV de outra marca']];
   const ROTULOS_IR = { UP: 'Cima', DOWN: 'Baixo', LEFT: 'Esquerda', RIGHT: 'Direita', OK: 'OK', POWER: 'Liga/desliga', BACK: 'Voltar', MENU: 'Menu',
     GUIDE: 'Guia', VOL_DOWN: 'Volume −', VOL_UP: 'Volume +', MUTE: 'Mudo', CH_DOWN: 'Canal −', CH_UP: 'Canal +', INFO: 'Info', LAST: 'Canal anterior',
     EXIT: 'Sair', HOME: 'Início', SETTINGS: 'Configurações', INPUT: 'Entradas', LIST: 'Lista de canais', NETFLIX: 'Netflix', PRIME: 'Prime Video',
@@ -1038,7 +1068,7 @@ const Controle = (() => {
             <div class="fraco">${h(situacao(a))}</div></div>
           <div class="linha">
             ${usar ? `<button class="b p" data-usar="${a.id}">Controlar</button>` : ''}
-            ${a.metodo === 'v2' ? `<button class="b" data-parear="${a.id}">${a.pareadoEm ? 'Parear de novo' : 'Parear'}</button>` : ''}
+            ${a.metodo === 'v2' || a.apple ? `<button class="b" data-parear="${a.id}">${a.pareadoEm ? 'Parear de novo' : 'Parear'}</button>` : ''}
             ${daPlaca && daPlaca.aparelho !== a.id ? `<button class="b" data-placa="${a.id}" title="O aparelho ligado no HDMI da placa ${h(daPlaca.nome)}">Ligado nesta placa</button>` : ''}
             ${a.tvId ? `<button class="b" data-metodo="${a.id}" title="v2: o controle do app Google TV. ADB: pela depuração, para aparelhos sem o serviço de controle.">${a.metodo === 'v2' ? 'Usar ADB' : 'Usar v2'}</button>` : ''}
             ${a.ir ? `<select data-layout="${a.id}" title="Modelo do controle (os botões que aparecem)">${MODELOS_IR.map(([v, n]) => `<option value="${v}" ${(a.layout || 'receptor') === v ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>` : ''}
@@ -1052,8 +1082,8 @@ const Controle = (() => {
             <div class="erro"></div>
           </div>
           <div class="ctlPareio" id="par-${a.id}" hidden>
-            <p class="fraco">Digite o código de 6 caracteres que apareceu na tela de ${h(a.nome)}:</p>
-            <div class="linha"><input maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="A1B2C3" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="b p" data-codigo="${a.id}">Confirmar</button></div>
+            <p class="fraco">Digite ${a.apple ? 'os 4 números que apareceram' : 'o código de 6 caracteres que apareceu'} na tela${a.apple ? ' da Apple TV (valem por pouco tempo). Se não apareceram, veja se o AirPlay dela está com senha (Ajustes › AirPlay e Apple Home): com senha, eles não aparecem' : ' de ' + h(a.nome)}:</p>
+            <div class="linha"><input ${a.apple ? 'maxlength="4" inputmode="numeric" placeholder="1234"' : 'maxlength="6" autocapitalize="characters" placeholder="A1B2C3"'} autocomplete="off" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="b p" data-codigo="${a.id}">Confirmar</button></div>
             <div class="erro"></div>
           </div></div>`;
       }).join('') || '<p class="fraco">Nenhum aparelho. As TVs cadastradas no Calivix aparecem aqui sozinhas.</p>'}</div>
@@ -1072,6 +1102,9 @@ const Controle = (() => {
         <label class="campo"><span>Endereço (IP da rede de casa ou da Tailnet)</span><input id="novoIp" placeholder="192.168.0.50"></label>
         <div class="linha ctlIconeNovo" data-iconenovo="novo"></div>
         <div class="erro" id="novoErro"></div><button class="b" id="novoOk">Adicionar</button></details>
+      <details class="ctlNovo"><summary>Adicionar Apple TV</summary>
+        <p class="fraco">A Apple TV precisa estar ligada e na rede de casa. Ela mostra 4 números na tela para confirmar.</p>
+        <button class="b" id="appleProcurar">Procurar Apple TV</button><div id="appleAchadas"></div></details>
       <details class="ctlNovo"><summary>Adicionar aparelho por infravermelho</summary>
         <p class="fraco">Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.</p>
         <button class="b" id="irProcurar">Procurar emissor</button>
@@ -1162,7 +1195,7 @@ const Controle = (() => {
       const ir = async () => {
         b.disabled = true;
         try { await api(`/api/controle/${id}/codigo`, 'POST', { codigo: inp.value }); C.atual = id; C.manual = true; pref.set('controle.aparelho', id); C.aba = 'controle'; aviso('Pareado. O controle está pronto.'); await recarregar(); }
-        catch (e) { caixa.querySelector('.erro').textContent = e.message; b.disabled = false; }
+        catch (e) { caixa.querySelector('.erro').textContent = e.message; b.disabled = false; const pb = el.querySelector(`[data-parear="${id}"]`); if (pb) { pb.disabled = false; pb.textContent = 'Pedir outro código'; } }
       };
       b.onclick = ir; inp.onkeydown = (e) => { if (e.key === 'Enter') ir(); };
     });
@@ -1210,6 +1243,23 @@ const Controle = (() => {
       if (!confirm('Tirar este aparelho do controle remoto?')) return;
       try { await api('/api/controle/' + b.dataset.tirar, 'DELETE'); await recarregar(); } catch (e) { aviso(e.message); }
     });
+    const macas = el.querySelector('#appleAchadas');
+    el.querySelector('#appleProcurar').onclick = async () => {
+      macas.innerHTML = '<p class="fraco">Procurando…</p>';
+      let l;
+      try { l = (await api('/api/controle/apple/procurar', 'POST', {})).aparelhos; } catch (e) { macas.innerHTML = `<p class="erro">${h(e.message)}</p>`; return; }
+      macas.innerHTML = l.map((x, i) => `<div class="ctlItem"><div class="ctlItemT"><b>${h(x.nome)}</b><div class="fraco">${h(x.modelo)} · ${h(x.ip)}${x.usadoPor ? ' · já adicionada como ' + h(x.usadoPor) : ''}</div></div>
+        ${x.usadoPor ? '' : `<div class="linha"><input maxlength="60" value="Apple TV" aria-label="Nome no controle" style="flex:1"><button class="b p" data-maca="${i}">Adicionar</button></div><div class="erro"></div>`}</div>`).join('')
+        || '<p class="fraco">Nenhuma Apple TV respondeu. Ela está ligada e na mesma rede do servidor?</p>';
+      macas.querySelectorAll('[data-maca]').forEach((b) => b.onclick = async () => {
+        const item = b.closest('.ctlItem'); b.disabled = true;
+        try {
+          const a = await api('/api/controle', 'POST', { metodo: 'apple', nome: item.querySelector('input').value, ip: l[+b.dataset.maca].ip });
+          await recarregar(); C.el.querySelector(`[data-parear="${a.id}"]`)?.click(); // já pede os números
+          C.el.querySelector(`[data-parear="${a.id}"]`)?.scrollIntoView({ block: 'center' });
+        } catch (e) { item.querySelector('.erro').textContent = e.message; b.disabled = false; }
+      });
+    };
     const achados = el.querySelector('#irAchados');
     const procurarIr = async (ip) => {
       achados.innerHTML = '<p class="fraco">Procurando…</p>';

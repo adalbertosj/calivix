@@ -252,10 +252,46 @@ struct ControleView: View {
     // Deitado (altura compacta): Voltar/Início/Menu/Play viram uma coluna ao lado do volume.
     @Environment(\.verticalSizeClass) private var alturaClasse
     @ViewBuilder private func controle(_ a: Aparelho) -> some View {
+        if a.appleTv { apple(a) } else {
         switch m.disposicaoAtual {
         case "classico": classico(a)
         case "jogo": jogo(a)
         default: toque(a)
+        }
+        }
+    }
+
+    // Apple TV: a cara do Siri Remote. A superfície (ou, nas disposições Botões e Videogame, o anel de setas) e as duas
+    // colunas do controle original; embaixo, a mídia e o que o Siri Remote faz com gestos (Central de Controle).
+    @ViewBuilder private func apple(_ a: Aparelho) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let deitado = alturaClasse == .compact
+        #else
+        let deitado = alturaClasse == .compact || (painel?.expandido == false && painel?.alto == false)
+        #endif
+        VStack(spacing: deitado ? 8 : 12) {
+            if digitando { caixaTexto }
+            let anel = m.disposicaoAtual != "toque"
+            if deitado {
+                HStack(spacing: 14) {
+                    if anel { dpad(max: 260) } else { superficie(a) }
+                    colunasApple(alto: true).frame(maxWidth: 220)
+                }
+            } else {
+                if anel { dpad(max: Self.dpadMax) } else { superficie(a) }
+                colunasApple(alto: false).frame(maxWidth: 300)
+            }
+            HStack(spacing: visual.vao) {
+                tecla("PREV", "backward.end"); tecla("REWIND", "gobackward.10"); tecla("FORWARD", "goforward.10"); tecla("NEXT", "forward.end")
+                tecla("CONTROL_CENTER", "switch.2")
+            }
+            listaApps(a, deitado: deitado)
+        }
+    }
+    private func colunasApple(alto: Bool) -> some View {
+        HStack(spacing: visual.vao) {
+            VStack(spacing: visual.vao) { tecla("BACK", "chevron.left", alto: alto); tecla("PLAY_PAUSE", "playpause", alto: alto); tecla("APPS", "square.on.square", alto: alto) }
+            VStack(spacing: visual.vao) { tecla("HOME", "tv", alto: alto); tecla("VOL_UP", "speaker.plus", alto: alto); tecla("VOL_DOWN", "speaker.minus", alto: alto) }
         }
     }
 
@@ -458,7 +494,7 @@ struct ControleView: View {
                     if i < n.count { m.digitar(String(n[i...])) }
                 }
                 .onSubmit { m.tecla("ENTER"); texto = ""; focoTexto = true }
-            Text("Acentos saem sem o acento. Enter confirma na TV.").font(.caption).foregroundStyle(Cor.fraco)
+            Text(m.atual?.appleTv == true ? "Abra antes um campo de texto na Apple TV." : "Acentos saem sem o acento. Enter confirma na TV.").font(.caption).foregroundStyle(Cor.fraco)
         }
     }
 
@@ -543,7 +579,7 @@ struct ControleView: View {
                     .background(Cor.acento.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Cor.acento.opacity(0.4)))
                 }
-                if a.layout == "tv-lg" { teclasLg } else { teclasReceptor }
+                if a.layout == "tv-lg" || a.layout == "tv" { teclasLg } else { teclasReceptor }
                 extras(a)
                 if UIDevice.current.userInterfaceIdiom == .pad || m.tecladoFisico {
                     // discreto: só interessa a quem tem teclado ligado no iPad
@@ -759,6 +795,8 @@ struct AparelhosView: View {
     @State private var achados: [Api.Emissor]?
     @State private var tuyas: Api.ListaTuya?
     @State private var irLayout = "receptor"
+    @State private var appleTvs: [Api.AppleTvAchada]?
+    @State private var nomeApple = "Apple TV"
     @State private var conta: Api.ContaTuya?
     @State private var contaId = ""
     @State private var contaSegredo = ""
@@ -862,6 +900,24 @@ struct AparelhosView: View {
                         botaoIcone("novo", nome: novoNome, visualNovo)
                         Button("Adicionar") { adicionar(["nome": novoNome, "ip": novoIp].merging(visualNovo.map { ["visual": $0.json] } ?? [:]) { a, _ in a }) }.disabled(ocupado || novoNome.isEmpty || novoIp.isEmpty)
                     }
+                    DisclosureGroup("Adicionar Apple TV") {
+                        Text("A Apple TV precisa estar ligada e na rede de casa. Ela mostra 4 números na tela para confirmar.").font(.footnote).foregroundStyle(Cor.fraco)
+                        TextField("Nome no controle", text: $nomeApple)
+                        Button(procurando ? "Procurando…" : "Procurar Apple TV") { procurarApple() }.disabled(procurando)
+                        if let l = appleTvs {
+                            if l.isEmpty { Text("Nenhuma Apple TV respondeu. Ela está ligada e na mesma rede do servidor?").font(.footnote).foregroundStyle(Cor.fraco) }
+                            ForEach(l) { x in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(x.nome)
+                                        Text([x.modelo, x.ip, x.usadoPor.map { "já adicionada como \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Cor.fraco)
+                                    }
+                                    Spacer()
+                                    if x.usadoPor == nil { Button("Adicionar") { adicionarApple(x) }.buttonStyle(.bordered).font(.footnote).disabled(ocupado || nomeApple.trimmingCharacters(in: .whitespaces).isEmpty) }
+                                }
+                            }
+                        }
+                    }
                     DisclosureGroup("Adicionar aparelho por infravermelho") {
                         Text("Para receptor de TV a cabo e outros aparelhos com controle infravermelho. Um emissor infravermelho no Wi-Fi de casa, de frente para o aparelho, repete os sinais do controle original (Broadlink, como RM Mini 3 e RM4, e os Tuya do app Smart Life, como o Geonav). Depois de adicionar, ensine as teclas com o controle original.").font(.footnote).foregroundStyle(Cor.fraco)
                         Button(procurando ? "Procurando…" : "Procurar emissor") { procurar(nil) }.disabled(procurando)
@@ -943,10 +999,10 @@ struct AparelhosView: View {
                 }.environmentObject(m)
             }
             .alert("Código da TV", isPresented: Binding(get: { pareando != nil }, set: { if !$0 { pareando = nil } })) {
-                TextField("A1B2C3", text: $codigo).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                TextField(pareandoApple ? "1234" : "A1B2C3", text: $codigo).keyboardType(pareandoApple ? .numberPad : .default).textInputAutocapitalization(.characters).autocorrectionDisabled()
                 Button("Confirmar") { confirmar() }
                 Button("Cancelar", role: .cancel) { pareando = nil }
-            } message: { Text("Digite o código de 6 caracteres que apareceu na tela da TV.") }
+            } message: { Text(pareandoApple ? "Digite os 4 números que apareceram na tela da Apple TV (valem por pouco tempo). Se não apareceram, veja se o AirPlay dela está com senha (Ajustes › AirPlay e Apple Home): com senha, eles não aparecem." : "Digite o código de 6 caracteres que apareceu na tela da TV.") }
             .alert("Renomear", isPresented: Binding(get: { renomeando != nil }, set: { if !$0 { renomeando = nil } })) {
                 TextField("Nome", text: $novoNomeAparelho)
                 Button("Salvar") { salvarNome() }
@@ -964,7 +1020,7 @@ struct AparelhosView: View {
                 Text(a.infravermelho ? "Infravermelho · \(a.aprendidas?.count ?? 0) teclas" : a.pronto ? (a.metodo == "adb" ? "Pelo ADB" : "Pareado") : "Não pareado").font(.caption).foregroundStyle(a.pronto ? Cor.fraco : Cor.acento)
             }
             Spacer()
-            if a.metodo == "v2" {
+            if a.pareavel {
                 Button(a.pronto ? "Parear de novo" : "Parear") { parear(a) }.buttonStyle(.bordered).font(.footnote).disabled(ocupado)
             }
             if a.pronto {
@@ -989,7 +1045,7 @@ struct AparelhosView: View {
             procurando = false
         }
     }
-    static let modelosIr = [("receptor", "Receptor de TV a cabo"), ("tv-lg", "TV LG (OLED, NanoCell, UHD)")]
+    static let modelosIr = [("receptor", "Receptor de TV a cabo"), ("tv-lg", "TV LG (OLED, NanoCell, UHD)"), ("tv", "TV de outra marca")]
     private func mudarLayout(_ a: Aparelho, _ layout: String) {
         Task { do { _ = try await Api.shared.mudarLayout(a.id, layout); await m.atualizar() } catch { erro = error.localizedDescription } }
     }
@@ -1063,6 +1119,25 @@ struct AparelhosView: View {
         Task {
             do { try await Api.shared.tirar(a.id); if m.escolhido == a.id { m.usar(nil) }; await m.atualizar() }
             catch { erro = error.localizedDescription }
+        }
+    }
+    private var pareandoApple: Bool { m.aparelhos.first { $0.id == pareando }?.appleTv == true }
+    private func procurarApple() {
+        procurando = true
+        Task {
+            do { appleTvs = try await Api.shared.procurarAppleTv() } catch { erro = error.localizedDescription }
+            procurando = false
+        }
+    }
+    /// Adiciona e já pede os 4 números na tela dela
+    private func adicionarApple(_ x: Api.AppleTvAchada) {
+        ocupado = true
+        Task {
+            do {
+                let a = try await Api.shared.adicionar(["metodo": "apple", "nome": nomeApple.trimmingCharacters(in: .whitespaces), "ip": x.ip], espera: 15)
+                appleTvs = nil
+                await m.atualizar(); parear(a)
+            } catch { erro = error.localizedDescription; ocupado = false }
         }
     }
     private func parear(_ a: Aparelho) {
