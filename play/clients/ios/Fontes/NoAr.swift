@@ -7,6 +7,7 @@
 import AVKit
 import CoreAudio
 import MediaPlayer
+import Network
 import SwiftUI
 import WebRTC
 
@@ -14,6 +15,28 @@ import WebRTC
 final class TelaImagem: UIView {
     override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
     var camada: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+}
+
+/// Há cabo de rede ligado neste aparelho? (Mac, ou iPad com adaptador.) Com cabo e Wi-Fi ao mesmo tempo, o WebRTC
+/// escolhia o Wi-Fi, e cada pacote perdido no ar parava a imagem por até meio segundo.
+@MainActor
+final class CaboDeRede {
+    static let shared = CaboDeRede()
+    static let mudou = Notification.Name("caboDeRedeMudou")
+    private(set) var ligado = false
+    private let monitor = NWPathMonitor(requiredInterfaceType: .wiredEthernet)
+
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] c in
+            let tem = c.status == .satisfied
+            Task { @MainActor in
+                guard let self, self.ligado != tem else { return }
+                self.ligado = tem
+                NotificationCenter.default.post(name: Self.mudou, object: nil)
+            }
+        }
+        monitor.start(queue: .global(qos: .utility))
+    }
 }
 
 @MainActor
@@ -41,6 +64,10 @@ final class Transmissao: NSObject, ObservableObject {
     private var trilhaSom: RTCAudioTrack?
     private var tentativas = 0
     private var fechado = false
+    /// esta conexão deixou o Wi-Fi de fora (há cabo de rede)
+    private var peloCabo = false
+    /// o cabo está ligado, mas o servidor não respondeu por ele: usa qualquer rede até o cabo mudar
+    private var caboFalhou = false
     private var timerRe: Task<Void, Never>?
     private var vigia: Task<Void, Never>?
     private var alvos: [(MPRemoteCommand, Any)] = []
@@ -52,7 +79,8 @@ final class Transmissao: NSObject, ObservableObject {
         RTCInitializeSSL()
         // reserva de imagem no aparelho, como a web em casa (noar.js, RESERVA_CASA = 200 ms): os pacotes que chegam
         // atrasados pelo Wi-Fi (o iPad travava cerca de 1 vez a cada 30 s, por meio segundo) não viram imagem parada
-        RTCInitFieldTrialDictionary(["WebRTC-ForcePlayoutDelay": "min_ms:200,max_ms:500/"])
+        // e o tipo de cada rede dito pelo sistema: sem isso, o WebRTC toma o cabo de rede do Mac e do iPad por Wi-Fi
+        RTCInitFieldTrialDictionary(["WebRTC-ForcePlayoutDelay": "min_ms:200,max_ms:500", kRTCFieldTrialUseNWPathMonitor: kRTCFieldTrialEnabledValue])
         return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory(), audioDevice: SaidaSom.shared)
     }()
 
@@ -77,6 +105,14 @@ final class Transmissao: NSObject, ObservableObject {
         // de volta ao app: a camada pode ter parado em segundo plano (sem a miniatura)
         notifs.append(NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.desenhista.destravar() }
+        })
+        // o cabo foi tirado ou voltou: troca de rede sem aviso (a última imagem fica na tela enquanto reconecta)
+        notifs.append(NotificationCenter.default.addObserver(forName: CaboDeRede.mudou, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.fechado else { return }
+                self.caboFalhou = false
+                if CaboDeRede.shared.ligado != self.peloCabo { self.timerRe?.cancel(); self.ligar(calado: true) }
+            }
         })
         ligarTelaBloqueada()
         ligar()
@@ -105,15 +141,21 @@ final class Transmissao: NSObject, ObservableObject {
 
     func religar() { tentativas = 0; ligar() }
 
-    private func ligar() {
+    private func ligar(calado: Bool = false) {
         guard !fechado else { return }
         limpar()
-        if tentativas == 0 { mensagem = "Conectando ao servidor…" }
+        if tentativas == 0 && !calado { mensagem = "Conectando ao servidor…" }
         let cfg = RTCConfiguration()
         cfg.sdpSemantics = .unifiedPlan
         cfg.bundlePolicy = .maxBundle
         cfg.iceServers = []
         let regras = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        // com cabo de rede, o Wi-Fi fica de fora; sem cabo (ou se por ele o servidor não responder), valem todas as redes
+        peloCabo = CaboDeRede.shared.ligado && !caboFalhou
+        let redes = RTCPeerConnectionFactoryOptions()
+        redes.ignoreLoopbackNetworkAdapter = true
+        redes.ignoreWiFiNetworkAdapter = peloCabo
+        Transmissao.fabrica.setOptions(redes)
         guard let p = Transmissao.fabrica.peerConnection(with: cfg, constraints: regras, delegate: ponte) else { return reconectar("Não deu para abrir a conexão.") }
         pc = p
         let so = RTCRtpTransceiverInit()
@@ -152,7 +194,8 @@ final class Transmissao: NSObject, ObservableObject {
 
     fileprivate func mudouConexao(_ p: RTCPeerConnection, _ s: RTCPeerConnectionState) {
         guard p === pc else { return }
-        if s == .failed { reconectar("A conexão com o servidor caiu.") }
+        if s == .failed && peloCabo { caboFalhou = true; ligar(calado: true) } // tenta pelas outras redes, sem aviso
+        else if s == .failed { reconectar("A conexão com o servidor caiu.") }
         else if s == .disconnected {
             timerRe?.cancel()
             timerRe = Task { [weak self] in
@@ -184,6 +227,11 @@ final class Transmissao: NSObject, ObservableObject {
                     continue
                 } else {
                     nunca += 1
+                    // 3 s sem conexão pelo cabo: ele não chega ao servidor; tenta por todas as redes, sem aviso
+                    if self.peloCabo && nunca >= 2 && ![.connected, .completed].contains(p.iceConnectionState) {
+                        self.caboFalhou = true
+                        return self.ligar(calado: true)
+                    }
                     if nunca >= 8 { return self.reconectar("A placa não está mandando imagem (está sendo usada por outro app?).") }
                     continue
                 }

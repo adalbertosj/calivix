@@ -22,7 +22,7 @@ struct CalivixApp: App {
                 .environmentObject(estado)
                 .preferredColorScheme(.dark)
                 .tint(Cor.acento)
-                .task { await estado.iniciar() }
+                .task { _ = CaboDeRede.shared; await estado.iniciar() }
                 #if targetEnvironment(macCatalyst)
                 // Mac: botões sem a moldura cinza do AppKit (o desenho é o mesmo do iPad), janela com tamanho mínimo
                 // e aviso de versão nova (ao entrar no servidor e a cada 6 h)

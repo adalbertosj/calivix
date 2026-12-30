@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.58"
+version: "2.0.59"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,10 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Visual novo, de vidro transparente, no Calivix, no Calivix Remote e nos controles embutidos: os botões se iluminam ao toque e as telas usam as cores do logotipo.
-
-
-  São três opções, em Ajustes ou no menu do controle: Cristal (a padrão), Contorno e Aura.
+  Mac e iPad: a transmissão do No Ar usa o cabo de rede quando ele está ligado, e passa sozinha para o Wi-Fi quando o cabo falta ou não chega ao servidor. Antes, com os dois ligados, ela ia pelo Wi-Fi e a imagem podia engasgar.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
