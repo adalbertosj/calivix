@@ -78,7 +78,7 @@ export function simular({ pin = '1234', porta = 0, gemea = null } = {}) { // gem
       if (m._i === 'FetchAttentionState') r = { state: sim.estado };
       if (m._i === '_hidC' && m._c._hBtS === 2 && m._c._hidC === 12) sim.estado = 1;
       if (m._i === '_hidC' && m._c._hBtS === 2 && m._c._hidC === 13) sim.estado = 3;
-      if (m._i === 'FetchLaunchableApplicationsEvent') r = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['com.app.n' + i, 'App ' + i]).concat([['com.netflix.Netflix', 'Netflix']]));
+      if (m._i === 'FetchLaunchableApplicationsEvent') r = sim.apps || Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['com.app.n' + i, 'App ' + i]).concat([['com.netflix.Netflix', 'Netflix']]));
       if (m._i === '_tiStart' && sim.teclado) r = { _tiD: A.escreverPlist({ $top: { sessionUUID: new A.Uid(1) }, $objects: ['$null', { 'NS.uuidbytes': sim.teclado }] }) };
       manda(8, m._i === '_launchApp' && m._c._bundleID === 'nao.existe' ? { _t: 3, _x: m._x, _em: 'sem app' } : { _t: 3, _x: m._x, _c: r });
     }

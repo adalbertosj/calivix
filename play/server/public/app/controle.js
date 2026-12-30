@@ -520,7 +520,13 @@ const Controle = (() => {
   // Botão Mouse (Botões e Videogame): liga o mouse do aparelho sobre a imagem da TV
   const botaoMouse = (a) => (a.mouse ? `<button class="ctlB ctlRatoB ${(SISTEMA === 'computador' ? imagemLigada() : mouseLigado()) ? 'on' : ''}" data-rato aria-label="Mouse" title="Mouse: o mouse ou o trackpad deste aparelho sobre a imagem vira a seta do mouse na TV (clique, botão direito e rolagem)">${ic('seta')}<span>Mouse</span></button>` : '');
   const botaoTeclado = (a, sozinho) => (a.texto ? `<button class="ctlB ctlTeclar ${C.digitando ? 'on' : ''}" data-digitar aria-label="Teclado" title="Teclado: digitar nos campos de texto da TV">${ic('teclado')}${sozinho ? '' : ''}</button>` : '');
-  const listaApps = (a) => (a.apps?.length ? `<div class="ctlApps">${a.apps.map((x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`).join('')}</div>` : '');
+  // Os atalhos quebram em linhas; com muitos (a Apple TV manda todos os instalados), só os primeiros, e o resto a um toque
+  const APPS_A_MOSTRA = 8;
+  const listaApps = (a) => {
+    const l = a.apps || [], sobra = l.length > APPS_A_MOSTRA + 1 ? l.length - APPS_A_MOSTRA : 0;
+    const b = (x) => `<button class="ctlApp" data-app="${h(x.pacote)}">${h(x.nome)}</button>`;
+    return l.length ? `<div class="ctlApps">${(sobra && !C.maisApps ? l.slice(0, APPS_A_MOSTRA) : l).map(b).join('')}${sobra ? `<button class="ctlApp ctlMaisApps" data-mais-apps aria-expanded="${!!C.maisApps}">${C.maisApps ? 'Mostrar menos' : `Mais ${sobra} apps`}</button>` : ''}</div>` : '';
+  };
   const DICA = '<p class="fraco ctlDica">Teclado (com Ativado): setas, Enter (OK), Tab (voltar), Backspace (apagar), Home (início) e as letras vão para a TV. Com Option/Alt: H início, M mudo, ↑ ↓ volume, espaço play/pausa, B voltar, N menu.</p>';
   function telaControle(lados) {
     const a = atual();
@@ -993,6 +999,7 @@ const Controle = (() => {
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     });
     el.querySelectorAll('[data-app]').forEach((b) => b.onclick = () => abrirApp(b.dataset.app));
+    el.querySelector('[data-mais-apps]')?.addEventListener('click', () => { C.maisApps = !C.maisApps; desenhar(); });
     const area = el.querySelector('[data-toque]');
     if (area) ligarToque(area);
     el.querySelectorAll('[data-modo]').forEach((b) => b.onclick = () => trocarModo(b.dataset.modo));

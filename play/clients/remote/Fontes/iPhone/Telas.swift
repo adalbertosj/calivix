@@ -67,6 +67,48 @@ extension EnvironmentValues { var cenaPropria: Bool { get { self[ChaveCena.self]
 private struct ChavePainel: EnvironmentKey { static let defaultValue: PainelControle? = nil }
 extension EnvironmentValues { var painelControle: PainelControle? { get { self[ChavePainel.self] } set { self[ChavePainel.self] = newValue } } }
 
+/// Botões lado a lado que passam para a linha de baixo quando não cabem
+struct FluxoApps: Layout {
+    var vao: CGFloat = 8
+    private func lugares(_ largura: CGFloat, _ itens: Subviews) -> ([CGRect], CGSize) {
+        var r: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, linha: CGFloat = 0, maior: CGFloat = 0
+        for v in itens {
+            var t = v.sizeThatFits(.unspecified)
+            if t.width > largura { t = v.sizeThatFits(ProposedViewSize(width: largura, height: nil)) }
+            if x > 0, x + t.width > largura { x = 0; y += linha + vao; linha = 0 }
+            r.append(CGRect(origin: CGPoint(x: x, y: y), size: t))
+            x += t.width + vao; linha = max(linha, t.height); maior = max(maior, x - vao)
+        }
+        return (r, CGSize(width: maior, height: y + linha))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { lugares(proposal.width ?? .infinity, subviews).1 }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (v, r) in zip(subviews, lugares(b.width, subviews).0) { v.place(at: CGPoint(x: b.minX + r.minX, y: b.minY + r.minY), proposal: ProposedViewSize(r.size)) }
+    }
+}
+/// Todos os apps do aparelho, para quando são muitos
+private struct TodosOsApps: View {
+    let apps: [Aparelho.App]
+    let abrir: (String) -> Void
+    @Environment(\.dismiss) private var fechar
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                    ForEach(apps, id: \.pacote) { app in
+                        Button { abrir(app.pacote); fechar() } label: {
+                            Text(app.nome).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48)
+                                .vidro(RoundedRectangle(cornerRadius: 14))
+                        }.buttonStyle(EstiloVidro())
+                    }
+                }.padding(16)
+            }
+            .background(Cor.fundo).navigationTitle("Apps").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fechar") { fechar() }.fontWeight(.semibold).foregroundStyle(Cor.acento) } }
+        }
+    }
+}
+
 struct ControleView: View {
     @Environment(\.painelControle) private var painel
     @Environment(\.controleDaImagem) private var daImagem
@@ -81,6 +123,7 @@ struct ControleView: View {
     @ObservedObject private var tecladoFisico = TecladoFisico.shared
     @State private var verAtalhos = false
     @State private var verExtras = false
+    @State private var verApps = false
     private let repete: Set<String> = ["UP", "DOWN", "LEFT", "RIGHT", "VOL_UP", "VOL_DOWN", "CH_UP", "CH_DOWN", "REWIND", "FORWARD"]
     /// A tecla do teclado físico que aciona o botão (para a etiqueta), ou nil sem teclado ou com o Teclado desativado.
     private func kbd(_ t: String, ir: Bool = false) -> String? {
@@ -403,17 +446,35 @@ struct ControleView: View {
     }
     @ViewBuilder private func listaApps(_ a: Aparelho, deitado: Bool) -> some View {
         if let apps = a.apps, !apps.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: visual.vao) {
-                    ForEach(apps, id: \.pacote) { app in
-                        Button { m.abrir(app.pacote) } label: {
-                            Text(app.nome).font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
-                                .vidro(RoundedRectangle(cornerRadius: 14))
-                        }.buttonStyle(EstiloVidro())
+            Group {
+                if deitado {
+                    // pouca altura: uma linha só, com quantos couberem
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array(stride(from: min(apps.count, 12), through: 1, by: -1)), id: \.self) { n in
+                            HStack(spacing: visual.vao) { atalhos(apps, n, deitado: true) }
+                        }
                     }
+                } else {
+                    FluxoApps(vao: visual.vao) { atalhos(apps, apps.count > 9 ? 8 : apps.count, deitado: false) }
                 }
-            }.fixedSize(horizontal: false, vertical: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .sheet(isPresented: $verApps) { TodosOsApps(apps: apps) { m.abrir($0) }.folha() }
         }
+    }
+    /// Os primeiros apps e, se sobrar algum, o botão que mostra todos
+    @ViewBuilder private func atalhos(_ apps: [Aparelho.App], _ n: Int, deitado: Bool) -> some View {
+        ForEach(apps.prefix(n), id: \.pacote) { app in
+            Button { m.abrir(app.pacote) } label: { rotuloApp(app.nome, deitado: deitado) }.buttonStyle(EstiloVidro())
+        }
+        if n < apps.count {
+            Button { verApps = true } label: { rotuloApp("Mais \(apps.count - n)", deitado: deitado).foregroundStyle(Color.cyan) }
+                .buttonStyle(EstiloVidro()).accessibilityLabel("Mostrar todos os apps")
+        }
+    }
+    private func rotuloApp(_ t: String, deitado: Bool) -> some View {
+        Text(t).font(.subheadline.bold()).lineLimit(1).padding(.horizontal, 14).padding(.vertical, deitado ? 8 : 11)
+            .vidro(RoundedRectangle(cornerRadius: 14))
     }
 
     // Toque: a superfície de deslizar com o volume ao lado

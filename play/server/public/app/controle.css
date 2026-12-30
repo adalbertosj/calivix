@@ -343,3 +343,8 @@
   .controle .ctlAppleCol{flex:1}
   .controle .ctlAppleCol .ctlB{height:42px}
 }
+
+/* Atalhos dos apps: em quantas linhas precisar, sem sair da janela */
+.controle .ctlApps{flex-wrap:wrap;overflow:visible;touch-action:manipulation}
+.controle .ctlApps .ctlApp{flex:0 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.controle .ctlApps .ctlMaisApps{color:var(--ok)}

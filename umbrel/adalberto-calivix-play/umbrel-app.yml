@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.60"
+version: "2.0.61"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle da Apple TV no Calivix e no Calivix Remote: adicione em Aparelhos › Adicionar Apple TV e digite os 4 números que ela mostra. Se o AirPlay dela pedir senha, desligue a senha para parear e ligue de novo depois. Tem setas ou superfície de deslizar, volume, tocar/pausar, apps abertos, Central de Controle, texto e atalhos dos apps instalados, e as teclas também servem nos super controles. Os aparelhos por infravermelho ganharam o modelo de controle "TV de outra marca".
+  Controle: os atalhos dos apps passam para a linha de baixo em vez de sair da janela. Quando são muitos, como na Apple TV, aparecem os principais e um botão que mostra todos.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
