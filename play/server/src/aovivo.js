@@ -65,7 +65,9 @@ fi
 antes=$(cksum < "$arq")
 # placa travada (2.0.39): a placa USB às vezes para de entregar quadros (o ffmpeg abre e fica esperando) e depois
 # responde "Resource busy" para sempre, derrubando a transmissão em todos os aparelhos até alguém tirar o cabo.
-# Se em 20 s nenhum quadro sair, ou se ela responder ocupada, reinicia a placa pela USB (no máximo a cada 2 min).
+# Se em 20 s nenhum quadro sair, reinicia a placa pela USB (no máximo a cada 2 min).
+# 2.0.63: "ocupada" só reinicia se ela travou aqui nos últimos 10 min; senão é outro app usando (OmniView…), e
+# reiniciar derrubava a câmera nele.
 dev=$(sed -n 's/.*-f v4l2 .*-i \\(\\/dev\\/video[0-9]*\\).*/\\1/p' "$arq")
 prog="/config/vagas/$1.prog"; log="/config/vagas/$1.log"
 rm -f "$prog"
@@ -95,12 +97,15 @@ while kill -0 $pid 2>/dev/null; do
     q=$(tail -c 600 "$prog" 2>/dev/null | sed -n 's/^frame=\\([0-9]*\\)$/\\1/p' | tail -n 1); q=\${q:-0}
     if [ "$q" = "$ult" ] || [ "$q" = 0 ]; then parado=$((parado + 10)); else parado=0; fi
     ult=$q
-    [ $parado -ge 20 ] && { parar; reiniciar; exit 1; }
+    [ $parado -ge 20 ] && { touch "/config/vagas/$(basename "$dev").travada"; parar; reiniciar; exit 1; }
   fi
 done
 wait $pid; r=$?
 cat "$log" >&2
-grep -qi 'resource busy' "$log" && reiniciar
+if [ -n "$dev" ] && grep -qi 'resource busy' "$log"; then
+  tr="/config/vagas/$(basename "$dev").travada"
+  [ -e "$tr" ] && [ $(($(date +%s) - $(stat -c %Y "$tr"))) -lt 600 ] && reiniciar
+fi
 exit $r
 `;
 // 2.0.41: perfil high. A box agora recebe os degraus como vídeo contínuo por TCP (nada se perde), então a imagem
