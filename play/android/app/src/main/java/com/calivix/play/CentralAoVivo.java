@@ -320,7 +320,7 @@ public class CentralAoVivo extends Activity {
         View focado = dialogoAd != null && dialogoAd.getWindow() != null ? dialogoAd.getWindow().getCurrentFocus() : null;
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         listaAd.removeAllViews();
-        TextView exp = texto("Placas ligadas no servidor. Só as que nenhum outro app está usando podem ser adicionadas.", 14, 0xff64748b);
+        TextView exp = texto("Placas ligadas no servidor e câmeras do OmniView. Para ligar o OmniView, use o Calivix no navegador, no Mac ou no iPhone.", 14, 0xff64748b);
         exp.setPadding(0, 0, 0, dp(10));
         listaAd.addView(exp);
         JSONArray fs = ultimaAr.optJSONArray("fontes");
@@ -409,8 +409,10 @@ public class CentralAoVivo extends Activity {
         JSONObject aj = f.optJSONObject("ajustes");
         JSONObject modo = f.optJSONObject("modo");
         StringBuilder d = new StringBuilder();
+        boolean omni = f.has("origem");
+        if (omni) d.append(f.optString("origem")).append(" · ");
         if (modo != null) d.append(modo.optInt("saidaAltura")).append("p · ").append(Math.round(modo.optDouble("fps"))).append(" fps · ");
-        if (aj != null) d.append(nomeQualidade(j, aj.optString("qualidade"))).append(" · ");
+        if (aj != null) d.append(omni && "maxima".equals(aj.optString("qualidade")) ? "Original" : nomeQualidade(j, aj.optString("qualidade"))).append(" · ");
         d.append(f.optBoolean("temSom") ? (aj != null && aj.optBoolean("som", true) ? "com som" : "som desligado") : "sem som");
         int n = f.optInt("assistindo");
 

@@ -48,19 +48,20 @@ struct AbaNoAr: View {
                     Vazio(texto: "A transmissão pelo servidor não está funcionando.", detalhe: l.motivo)
                 } else if l.fontes.isEmpty {
                     Vazio(texto: "Nenhuma placa de captura ligada no servidor.", detalhe: "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.")
+                    Button("Usar câmeras do OmniView…") { adicionar = true }.botaoSistema(principal: true)
                 } else {
                     let minhas = escolhidas
                     let naLista = l.fontes.filter { minhas.contains($0.id) }
                     let fora = l.fontes.filter { !minhas.contains($0.id) }
                     if naLista.isEmpty {
-                        Vazio(texto: "Nenhuma placa na sua lista.", detalhe: "Toque em Adicionar placa para escolher entre as placas ligadas no servidor.").padding(.top, -30)
+                        Vazio(texto: "Nada na sua lista ainda.", detalhe: "Toque em Adicionar para escolher entre as placas ligadas no servidor e as câmeras do OmniView.").padding(.top, -30)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
                         ForEach(naLista) { f in cartao(f, l) }
                     }
-                    if !fora.isEmpty {
+                    Group {
                         Button { adicionar = true } label: {
-                            Label("Adicionar placa (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
+                            Label(fora.isEmpty ? "Adicionar placa ou câmera" : "Adicionar placa ou câmera (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         #if targetEnvironment(macCatalyst)
                         .buttonStyle(.tv(naLista.isEmpty ? .pri : .comum, pequeno: true))
@@ -105,7 +106,7 @@ struct AbaNoAr: View {
     private func atualizar(_ f: FonteAr) {
         if let l = lista, let i = l.fontes.firstIndex(where: { $0.id == f.id }) {
             var fs = l.fontes; fs[i] = f
-            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs)
+            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs, omniview: l.omniview)
         }
         if estado.noAr?.fonte.id == f.id { estado.noAr?.mudou(f) }
     }
@@ -151,7 +152,7 @@ struct AbaNoAr: View {
                     }
                 }
             Text(f.nome).font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(f.ocupada ? "Aberta por outro app do servidor. Fica livre quando ele soltar a câmera." : f.descricao(l.qualidades))
+            Text(f.ocupada ? "Aberta por outro app do servidor. Se for o OmniView, adicione a câmera dele em Adicionar." : f.descricao(l.qualidades))
                 .font(.caption).foregroundStyle(Cor.fraco).lineLimit(2)
         }
         .contentShape(Rectangle())
@@ -165,12 +166,12 @@ struct AbaNoAr: View {
                 let minhas = escolhidas
                 let fora = (lista?.fontes ?? []).filter { !minhas.contains($0.id) }
                 Section {
-                    if fora.isEmpty { Text("Todas as placas do servidor já estão na sua lista.").foregroundStyle(Cor.fraco) }
+                    if fora.isEmpty { Text("Todas as placas e câmeras já estão na sua lista.").foregroundStyle(Cor.fraco) }
                     ForEach(fora) { f in
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(f.nome).font(.headline)
-                                Text(f.ocupada ? "Em uso por outro app do servidor. Só dá para adicionar quando ele soltar a câmera." : f.descricao(lista?.qualidades ?? []))
+                                Text(f.ocupada ? "Em uso por outro app do servidor. Se for o OmniView, adicione a câmera dele nesta mesma lista." : f.descricao(lista?.qualidades ?? []))
                                     .font(.caption).foregroundStyle(Cor.fraco)
                             }
                             Spacer()
@@ -178,9 +179,10 @@ struct AbaNoAr: View {
                         }
                         .opacity(f.ocupada ? 0.6 : 1)
                     }
-                } footer: { Text("Placas ligadas no servidor. Só as que nenhum outro app está usando podem ser adicionadas.") }
+                } footer: { Text("Placas ligadas no servidor e câmeras do OmniView.") }
+                SecaoOmniView(situacao: lista?.omniview) { await carregar() }
             }
-            .navigationTitle("Adicionar placa").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Adicionar").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { adicionar = false } } }
             .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); await carregar() } }
         }
@@ -189,8 +191,46 @@ struct AbaNoAr: View {
 }
 
 extension ListaAr {
-    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr]) {
+    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr], omniview: OmniViewAr?) {
+        self.omniview = omniview
         self.disponivel = disponivel; self.motivo = motivo; self.qualidades = qualidades; self.fontes = fontes
+    }
+}
+
+/// Ligar o servidor do Calivix ao OmniView: endereço e código de um acesso criado lá (Ajustes › OmniView Elo)
+struct SecaoOmniView: View {
+    let situacao: OmniViewAr?
+    let aoMudar: () async -> Void
+    @EnvironmentObject var estado: Estado
+    @State private var url = ""
+    @State private var codigo = ""
+    @State private var indo = false
+
+    var body: some View {
+        if let s = situacao, s.conectado {
+            Section("OmniView") {
+                Text("Conectado a \(s.servidor ?? "OmniView") · \(s.cameras == 1 ? "1 câmera liberada" : "\(s.cameras ?? 0) câmeras liberadas")")
+                if let e = s.erro, !e.isEmpty { Text(e).font(.footnote).foregroundStyle(Cor.fraco) }
+                Button("Desconectar", role: .destructive) { fazer { _ = try await estado.api.desconectarOmniView() } }.disabled(indo)
+            }
+        } else if situacao != nil {
+            Section {
+                TextField("Endereço, ex.: http://192.168.0.10:8788", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Código do acesso", text: $codigo).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                Button(indo ? "Conectando…" : "Conectar") { fazer { _ = try await estado.api.conectarOmniView(url: url, codigo: codigo); codigo = "" } }
+                    .disabled(indo || url.isEmpty || codigo.isEmpty)
+            } header: { Text("Câmeras do OmniView") } footer: {
+                Text("No OmniView, abra Ajustes › OmniView Elo, crie um acesso com o nome Calivix, escolha as câmeras e traga o código para cá. Todos os aparelhos do seu Calivix vão poder ver essas câmeras.")
+            }
+        }
+    }
+
+    private func fazer(_ acao: @escaping () async throws -> Void) {
+        indo = true
+        Task {
+            do { try await acao(); await aoMudar() } catch { estado.mostrar(error) }
+            indo = false
+        }
     }
 }
 
@@ -212,7 +252,7 @@ struct JanelaQualidade: View {
         NavigationStack {
             Form {
                 Section("Imagem") {
-                    Picker("Imagem", selection: $aj.qualidade) { ForEach(qualidades, id: \.id) { Text($0.nome).tag($0.id) } }
+                    Picker("Imagem", selection: $aj.qualidade) { ForEach(qualidades, id: \.id) { Text(fonte.origem != nil && $0.id == "maxima" ? "Original (sem perda)" : $0.nome).tag($0.id) } }
                         .pickerStyle(.inline).labelsHidden()
                 }
                 Section("Quadros por segundo") {

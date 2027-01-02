@@ -16,8 +16,10 @@ struct FonteAr: Decodable, Identifiable, Hashable {
     let assistindo: Int
     let ocupada: Bool
     let maxF: Double
+    /// "OmniView" nas câmeras que vêm dele; nil nas placas do servidor
+    let origem: String?
 
-    enum K: String, CodingKey { case id, nome, nomeOriginal, temSom, ajustes, modo, assistindo, ocupada, maxF }
+    enum K: String, CodingKey { case id, nome, nomeOriginal, temSom, ajustes, modo, assistindo, ocupada, maxF, origem }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -29,21 +31,27 @@ struct FonteAr: Decodable, Identifiable, Hashable {
         assistindo = (try? c.decode(Int.self, forKey: .assistindo)) ?? 0
         ocupada = (try? c.decode(Bool.self, forKey: .ocupada)) ?? false
         maxF = (try? c.decode(Double.self, forKey: .maxF)) ?? 30
+        origem = try? c.decode(String.self, forKey: .origem)
     }
 }
+
+/// Ligação do servidor do Calivix com o OmniView (as câmeras dele aparecem no No Ar)
+struct OmniViewAr: Decodable, Hashable { let conectado: Bool; let servidor: String?; let cameras: Int?; let erro: String? }
 
 struct ListaAr: Decodable {
     let disponivel: Bool
     let motivo: String?
     let qualidades: [QualidadeAr]
     let fontes: [FonteAr]
-    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes }
+    var omniview: OmniViewAr? = nil
+    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes, omniview }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         disponivel = (try? c.decode(Bool.self, forKey: .disponivel)) ?? false
         motivo = try? c.decode(String.self, forKey: .motivo)
         qualidades = (try? c.decode([QualidadeAr].self, forKey: .qualidades)) ?? []
         fontes = (try? c.decode([FonteAr].self, forKey: .fontes)) ?? []
+        omniview = try? c.decode(OmniViewAr.self, forKey: .omniview)
     }
 }
 
@@ -51,9 +59,10 @@ extension FonteAr {
     /// "1080p · 30 fps · Alta · com som · 1 assistindo"
     func descricao(_ qualidades: [QualidadeAr]) -> String {
         var p: [String] = []
+        if let o = origem { p.append(o) }
         if let m = modo, let a = m.saidaAltura { p.append("\(a)p · \(Int((m.fps ?? 30).rounded())) fps") }
         if let q = qualidades.first(where: { $0.id == ajustes.qualidade }) {
-            p.append(q.nome.replacingOccurrences(of: #" \(.*\)"#, with: "", options: .regularExpression))
+            p.append(origem != nil && q.id == "maxima" ? "Original" : q.nome.replacingOccurrences(of: #" \(.*\)"#, with: "", options: .regularExpression))
         }
         p.append(temSom ? (ajustes.som ? "com som" : "som desligado") : "sem som")
         if assistindo > 0 { p.append(assistindo == 1 ? "1 assistindo" : "\(assistindo) assistindo") }
@@ -63,6 +72,8 @@ extension FonteAr {
 
 extension Api {
     func listaAr() async throws -> ListaAr { try await chamar("GET", "/api/aovivo", espera: 15) }
+    func conectarOmniView(url: String, codigo: String) async throws -> OmniViewAr { try await chamar("POST", "/api/aovivo/omniview", ["url": url, "codigo": codigo], espera: 20) }
+    func desconectarOmniView() async throws -> OmniViewAr { try await chamar("DELETE", "/api/aovivo/omniview") }
     func alterarAr(_ id: String, _ corpo: [String: Any]) async throws -> FonteAr { try await chamar("PATCH", "/api/aovivo/\(id)", corpo) }
 
     /// Oferta SDP deste aparelho → resposta SDP do go2rtc

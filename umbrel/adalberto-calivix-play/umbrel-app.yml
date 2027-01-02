@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.61"
+version: "2.0.62"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  Controle: os atalhos dos apps passam para a linha de baixo em vez de sair da janela. Quando são muitos, como na Apple TV, aparecem os principais e um botão que mostra todos.
+  No Ar: as câmeras do OmniView agora aparecem ao lado das placas, mesmo em uso por ele, com a imagem original e som. Para ligar, crie um acesso no OmniView (Ajustes, OmniView Elo) e use o código em Ao vivo, No Ar, Adicionar.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto
