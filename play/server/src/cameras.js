@@ -314,7 +314,8 @@ export function criarCameras({ dir, aoMudar = () => {}, portasProprias = [], fai
     const res = [];
     for (const c of D.conexoes) if (c.token) for (const k of c.cameras) {
       const id = idFonte(c, k.id), m = lerJson(path.join(dir, 'medidas', id + '.json'));
-      const w = k.w || m?.w, h = k.h || m?.h;
+      // há câmera que anuncia um tamanho falso (128x96) numa imagem de 720 linhas: melhor não mostrar
+      const certo = m?.w >= 160, w = k.w || (certo && m.w), h = k.h || (certo && m.h);
       res.push({
         id, cam: { conexao: c.id, id: k.id }, disp: null, nomeOriginal: k.nome, fabricante: c.app, origem: c.app, codec: k.codec, usb: k.usb || null,
         som: k.som ? { cartao: -1 } : null, formatos: [], // 1088: a altura interna do H.265 em Full HD (a imagem é 1080)

@@ -200,6 +200,9 @@ export function criarAoVivo({ dados, db, gravar }) {
   db.aovivo.nomes ||= {};
   db.aovivo.ajustes ||= {};
   db.aovivo.controle ||= {}; // placa -> aparelho do controle remoto ligado no HDMI dela (id do Calivix)
+  // grupos da aba No Ar (2.0.65), iguais em todos os aparelhos: [{ id, nome }] na ordem da tela e fonte -> id do grupo
+  db.aovivo.grupos ||= [];
+  db.aovivo.grupoDe ||= {};
   const A = db.aovivo;
 
   // ---------- configuração do go2rtc (escrita aqui; o contêiner dele espera o arquivo existir) ----------
@@ -562,6 +565,7 @@ export function criarAoVivo({ dados, db, gravar }) {
     return {
       disponivel: true,
       ...cameras.situacao(),
+      grupos: A.grupos,
       qualidades: Object.entries(QUALIDADES_AO_VIVO).map(([id, q]) => ({ id, nome: q.nome })),
       fontes: fontes.map((f) => {
         const aj = ajustesDe(f.id);
@@ -571,7 +575,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         return {
           id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
           temSom: !!f.som, ajustes: aj, modo, niveis: niveis(modo, aj), ...resumoModos(f),
-          assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null, ocupada: emUso.has(f.id),
+          assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null, grupo: A.grupoDe[f.id] || null, ocupada: emUso.has(f.id),
           ...(f.cam ? { origem: f.origem } : {}),
         };
       }),
@@ -584,8 +588,54 @@ export function criarAoVivo({ dados, db, gravar }) {
     return f;
   }
 
+  // ---------- grupos ----------
+  const falha = (m, status) => Object.assign(new Error(m), { status });
+  const nomeGrupo = (v, menos) => {
+    const n = String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!n) throw falha('Dê um nome ao grupo', 400);
+    if (A.grupos.some((g) => g.id !== menos && g.nome.toLocaleLowerCase('pt-BR') === n.toLocaleLowerCase('pt-BR'))) throw falha('Já existe um grupo com esse nome', 409);
+    return n;
+  };
+  const ids = (v) => (Array.isArray(v) ? v : []).map(String).filter((x) => /^\w{1,40}$/.test(x)).slice(0, 200);
+  function porNoGrupo(g, b) {
+    for (const f of ids(b.por)) A.grupoDe[f] = g.id;
+    for (const f of ids(b.tirar)) if (A.grupoDe[f] === g.id) delete A.grupoDe[f];
+  }
+  // um grupo que fica sem nenhuma transmissão some sozinho
+  const limparGrupos = () => { const usados = new Set(Object.values(A.grupoDe)); A.grupos = A.grupos.filter((g) => usados.has(g.id)); };
+  // b: { nome, por: [fontes] }
+  function criarGrupo(b) {
+    if (A.grupos.length >= 50) throw falha('São grupos demais', 409);
+    const g = { id: crypto.randomBytes(5).toString('hex'), nome: nomeGrupo(b.nome) };
+    if (!ids(b.por).length) throw falha('Escolha pelo menos uma transmissão para o grupo', 400);
+    A.grupos.push(g); porNoGrupo(g, b); limparGrupos(); gravar();
+    return { grupos: A.grupos, novo: g.id };
+  }
+  // b: { nome, por: [fontes], tirar: [fontes], ordem: [ids dos grupos] }
+  function alterarGrupo(id, b) {
+    const g = A.grupos.find((x) => x.id === id);
+    if (!g) throw falha('Esse grupo não existe mais', 404);
+    if (b.nome !== undefined) g.nome = nomeGrupo(b.nome, id);
+    porNoGrupo(g, b);
+    if (Array.isArray(b.ordem)) { const pos = (x) => { const i = b.ordem.indexOf(x.id); return i < 0 ? b.ordem.length : i; }; A.grupos.sort((x, y) => pos(x) - pos(y)); }
+    limparGrupos(); gravar();
+    return { grupos: A.grupos };
+  }
+  // apagar o grupo não mexe nas transmissões: elas voltam a ficar sem grupo
+  function apagarGrupo(id) {
+    A.grupos = A.grupos.filter((g) => g.id !== id);
+    for (const [f, g] of Object.entries(A.grupoDe)) if (g === id) delete A.grupoDe[f];
+    gravar();
+    return { grupos: A.grupos };
+  }
+
   async function alterar(id, b) {
     const f = await fonte(id);
+    if (b.grupo !== undefined) {
+      if (b.grupo && !A.grupos.some((g) => g.id === b.grupo)) throw falha('Esse grupo não existe mais', 404);
+      if (b.grupo) A.grupoDe[id] = b.grupo; else delete A.grupoDe[id];
+      limparGrupos();
+    }
     if (typeof b.nome === 'string') {
       const n = b.nome.trim().slice(0, 60);
       if (n && n !== f.nomeOriginal) A.nomes[id] = n; else delete A.nomes[id];
@@ -654,5 +704,5 @@ export function criarAoVivo({ dados, db, gravar }) {
     removerRede: (id) => refazer(cameras.removerRede(id)),
   };
 
-  return { origens, lista, alterar, webrtc, hls, quadro, continuo };
+  return { origens, lista, alterar, criarGrupo, alterarGrupo, apagarGrupo, webrtc, hls, quadro, continuo };
 }

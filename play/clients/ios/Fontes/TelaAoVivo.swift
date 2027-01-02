@@ -33,6 +33,7 @@ struct AbaNoAr: View {
     @State private var renomear: FonteAr?
     @State private var novoNome = ""
     @State private var qualidade: FonteAr?
+    @State private var editarGrupo: EdicaoGrupoAr?
 
     private var escolhidas: [String] { (try? JSONDecoder().decode([String].self, from: Data(listaGuardada.utf8))) ?? [] }
     private func guardar(_ v: [String]) {
@@ -56,9 +57,23 @@ struct AbaNoAr: View {
                     if naLista.isEmpty {
                         Vazio(texto: "Nada na sua lista ainda.", detalhe: "Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.").padding(.top, -30)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
-                        ForEach(naLista) { f in cartao(f, l) }
+                    // 2.0.65: em grupos, na ordem deles; no fim, as que não estão em nenhum
+                    let grupos = (l.grupos ?? []).filter { g in naLista.contains { $0.grupo == g.id } }
+                    let soltas = naLista.filter { f in !grupos.contains { $0.id == f.grupo } }
+                    ForEach(grupos) { g in
+                        HStack {
+                            Text(g.nome).font(.title3.weight(.semibold)).lineLimit(1)
+                            Spacer()
+                            Button("Editar") { editarGrupo = EdicaoGrupoAr(grupo: g, marcadas: naLista.filter { $0.grupo == g.id }.map(\.id)) }
+                                .font(.subheadline).accessibilityLabel("Editar o grupo \(g.nome)")
+                        }
+                        .padding(.top, 8)
+                        gradeAr(naLista.filter { $0.grupo == g.id }, l)
                     }
+                    if !grupos.isEmpty && !soltas.isEmpty {
+                        Text("Sem grupo").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    }
+                    gradeAr(soltas, l)
                     Group {
                         Button { adicionar = true } label: {
                             Label(fora.isEmpty ? "Adicionar placa ou câmera" : "Adicionar placa ou câmera (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -69,7 +84,11 @@ struct AbaNoAr: View {
                         .buttonStyle(.bordered).tint(naLista.isEmpty ? Cor.acento : .white)
                         #endif
                     }
-                    Text("A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.")
+                    if l.grupos != nil && naLista.count > 1 {
+                        Button { editarGrupo = EdicaoGrupoAr(grupo: nil, marcadas: []) } label: { Label("Novo grupo…", systemImage: "rectangle.3.group") }
+                            .font(.subheadline)
+                    }
+                    Text("A lista é só deste aparelho. Os nomes, os grupos e a qualidade valem para todos os seus aparelhos.")
                         .font(.footnote).foregroundStyle(Cor.fraco).multilineTextAlignment(.center)
                 }
             } else if let e = erro {
@@ -87,6 +106,10 @@ struct AbaNoAr: View {
         }
         .sheet(isPresented: $adicionar) {
             AdicionarAr(lista: lista, escolhidas: escolhidas, guardar: guardar, carregar: carregar) { adicionar = false }.environmentObject(estado)
+        }
+        .sheet(item: $editarGrupo) { e in
+            JanelaGrupoAr(edicao: e, fontes: (lista?.fontes ?? []).filter { escolhidas.contains($0.id) }, grupos: lista?.grupos ?? [], carregar: carregar)
+                .environmentObject(estado)
         }
         .sheet(item: $qualidade) { f in
             JanelaQualidade(fonte: f, qualidades: lista?.qualidades ?? []) { r in atualizar(r) }
@@ -108,7 +131,7 @@ struct AbaNoAr: View {
     private func atualizar(_ f: FonteAr) {
         if let l = lista, let i = l.fontes.firstIndex(where: { $0.id == f.id }) {
             var fs = l.fontes; fs[i] = f
-            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs, conexoes: l.conexoes, rede: l.rede)
+            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs, conexoes: l.conexoes, rede: l.rede, grupos: l.grupos)
         }
         if estado.noAr?.fonte.id == f.id { estado.noAr?.mudou(f) }
     }
@@ -117,6 +140,19 @@ struct AbaNoAr: View {
         Task {
             do { atualizar(try await estado.api.alterarAr(f.id, ["nome": nome.trimmingCharacters(in: .whitespaces)])) }
             catch { estado.mostrar(error) }
+        }
+    }
+
+    private func mover(_ f: FonteAr, _ grupo: String) {
+        Task {
+            do { atualizar(try await estado.api.alterarAr(f.id, ["grupo": grupo])); await carregar() }
+            catch { estado.mostrar(error) }
+        }
+    }
+
+    private func gradeAr(_ fontes: [FonteAr], _ l: ListaAr) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
+            ForEach(fontes) { f in cartao(f, l) }
         }
     }
 
@@ -147,6 +183,15 @@ struct AbaNoAr: View {
                     Menu {
                         Button { novoNome = f.nome; renomear = f } label: { Label("Renomear", systemImage: "pencil") }
                         if !f.ocupada { Button { qualidade = f } label: { Label("Qualidade", systemImage: "slider.horizontal.3") } }
+                        if let grupos = l.grupos {
+                            Menu {
+                                ForEach(grupos) { g in
+                                    Button { mover(f, g.id) } label: { if f.grupo == g.id { Label(g.nome, systemImage: "checkmark") } else { Text(g.nome) } }
+                                }
+                                if f.grupo != nil { Button("Sem grupo") { mover(f, "") } }
+                                Button { editarGrupo = EdicaoGrupoAr(grupo: nil, marcadas: [f.id]) } label: { Label("Novo grupo…", systemImage: "plus") }
+                            } label: { Label("Grupo", systemImage: "rectangle.3.group") }
+                        }
                         Button(role: .destructive) { guardar(escolhidas.filter { $0 != f.id }) } label: { Label("Tirar da lista", systemImage: "minus.circle") }
                     } label: {
                         Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(.white)
@@ -166,8 +211,8 @@ struct AbaNoAr: View {
 private let emUsoAr = "Em uso por outro aplicativo do servidor. Se ele compartilhar câmeras, peça acesso em Adicionar."
 
 extension ListaAr {
-    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr], conexoes: [ConexaoAr]?, rede: [CameraRedeAr]) {
-        self.conexoes = conexoes; self.rede = rede
+    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr], conexoes: [ConexaoAr]?, rede: [CameraRedeAr], grupos: [GrupoAr]?) {
+        self.conexoes = conexoes; self.rede = rede; self.grupos = grupos
         self.disponivel = disponivel; self.motivo = motivo; self.qualidades = qualidades; self.fontes = fontes
     }
 }
@@ -355,6 +400,104 @@ struct NovaCameraRedeAr: View {
             .disabled(indo || endereco.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .navigationTitle("Câmera de rede")
+    }
+}
+
+/// O grupo aberto para editar; grupo nil = novo
+struct EdicaoGrupoAr: Identifiable { let id = UUID(); let grupo: GrupoAr?; let marcadas: [String] }
+
+/// Criar ou editar um grupo da aba No Ar: nome, transmissões e posição (guardado no servidor, igual em todos os aparelhos)
+struct JanelaGrupoAr: View {
+    let edicao: EdicaoGrupoAr
+    let fontes: [FonteAr]
+    let grupos: [GrupoAr]
+    let carregar: () async -> Void
+    @EnvironmentObject var estado: Estado
+    @Environment(\.dismiss) private var fechar
+    @State private var nome: String
+    @State private var marcadas: Set<String>
+    @State private var indo = false
+
+    init(edicao: EdicaoGrupoAr, fontes: [FonteAr], grupos: [GrupoAr], carregar: @escaping () async -> Void) {
+        self.edicao = edicao; self.fontes = fontes; self.grupos = grupos; self.carregar = carregar
+        _nome = State(initialValue: edicao.grupo?.nome ?? "")
+        _marcadas = State(initialValue: Set(edicao.marcadas))
+    }
+
+    /// Os grupos que aparecem neste aparelho, na ordem da tela
+    private var visiveis: [String] { grupos.filter { g in fontes.contains { $0.grupo == g.id } }.map(\.id) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Nome") { TextField("Casa", text: $nome) }
+                Section("Transmissões") {
+                    ForEach(fontes) { f in
+                        Button { if marcadas.remove(f.id) == nil { marcadas.insert(f.id) } } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(f.nome).foregroundStyle(.white)
+                                    if f.grupo != edicao.grupo?.id, let g = grupos.first(where: { $0.id == f.grupo }) {
+                                        Text("Hoje em \(g.nome)").font(.caption).foregroundStyle(Cor.fraco)
+                                    }
+                                }
+                                Spacer()
+                                Image(systemName: marcadas.contains(f.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(marcadas.contains(f.id) ? Cor.acento : Cor.fraco)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(marcadas.contains(f.id) ? .isSelected : [])
+                    }
+                }
+                if let g = edicao.grupo {
+                    let onde = visiveis.firstIndex(of: g.id) ?? 0
+                    if visiveis.count > 1 {
+                        Section("Posição na tela") {
+                            Button("Subir") { mover(g, -1) }.disabled(indo || onde == 0)
+                            Button("Descer") { mover(g, 1) }.disabled(indo || onde == visiveis.count - 1)
+                        }
+                    }
+                    Section {
+                        Button("Desfazer grupo", role: .destructive) { fazer { _ = try await estado.api.desfazerGrupoAr(g.id) } }.disabled(indo)
+                    } footer: { Text("As transmissões continuam na lista, sem grupo.") }
+                }
+            }
+            .navigationTitle(edicao.grupo == nil ? "Novo grupo" : "Editar grupo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { fechar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") { salvar() }
+                        .disabled(indo || nome.trimmingCharacters(in: .whitespaces).isEmpty || (edicao.grupo == nil && marcadas.isEmpty))
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func salvar() {
+        let corpo: [String: Any] = ["nome": nome, "por": Array(marcadas), "tirar": fontes.map(\.id).filter { !marcadas.contains($0) }]
+        fazer {
+            if let g = edicao.grupo { _ = try await estado.api.alterarGrupoAr(g.id, corpo) } else { _ = try await estado.api.criarGrupoAr(corpo) }
+        }
+    }
+
+    /// Troca com o grupo vizinho desta tela; os que não aparecem aqui ficam onde estão
+    private func mover(_ g: GrupoAr, _ passo: Int) {
+        var todos = grupos.map(\.id)
+        guard let i = visiveis.firstIndex(of: g.id), visiveis.indices.contains(i + passo),
+              let a = todos.firstIndex(of: g.id), let b = todos.firstIndex(of: visiveis[i + passo]) else { return }
+        todos.swapAt(a, b)
+        fazer { _ = try await estado.api.alterarGrupoAr(g.id, ["ordem": todos]) }
+    }
+
+    private func fazer(_ acao: @escaping () async throws -> Void) {
+        indo = true
+        Task {
+            do { try await acao(); await carregar(); fechar() } catch { estado.mostrar(error) }
+            indo = false
+        }
     }
 }
 

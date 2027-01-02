@@ -18,8 +18,10 @@ struct FonteAr: Decodable, Identifiable, Hashable {
     let maxF: Double
     /// O aplicativo que compartilha a câmera, ou "Câmera de rede"; nil nas placas do servidor
     let origem: String?
+    /// id do grupo na aba No Ar
+    var grupo: String?
 
-    enum K: String, CodingKey { case id, nome, nomeOriginal, temSom, ajustes, modo, assistindo, ocupada, maxF, origem }
+    enum K: String, CodingKey { case id, nome, nomeOriginal, temSom, ajustes, modo, assistindo, ocupada, maxF, origem, grupo }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(String.self, forKey: .id)
@@ -32,6 +34,7 @@ struct FonteAr: Decodable, Identifiable, Hashable {
         ocupada = (try? c.decode(Bool.self, forKey: .ocupada)) ?? false
         maxF = (try? c.decode(Double.self, forKey: .maxF)) ?? 30
         origem = try? c.decode(String.self, forKey: .origem)
+        grupo = try? c.decode(String.self, forKey: .grupo)
     }
 }
 
@@ -43,6 +46,9 @@ struct AplicativoAr: Decodable, Identifiable, Hashable { let id: String; let app
 struct AplicativosAr: Decodable { let aplicativos: [AplicativoAr] }
 struct OrigensAr: Decodable { let conexoes: [ConexaoAr]; let rede: [CameraRedeAr]; let nova: String? }
 
+struct GrupoAr: Decodable, Identifiable, Hashable { let id: String; let nome: String }
+struct GruposAr: Decodable { let grupos: [GrupoAr] }
+
 struct ListaAr: Decodable {
     let disponivel: Bool
     let motivo: String?
@@ -51,7 +57,9 @@ struct ListaAr: Decodable {
     /// nil quando o servidor é antigo e não conhece as câmeras compartilhadas
     var conexoes: [ConexaoAr]? = nil
     var rede: [CameraRedeAr] = []
-    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes, conexoes, rede }
+    /// na ordem da tela; nil quando o servidor é antigo
+    var grupos: [GrupoAr]? = nil
+    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes, conexoes, rede, grupos }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         disponivel = (try? c.decode(Bool.self, forKey: .disponivel)) ?? false
@@ -60,6 +68,7 @@ struct ListaAr: Decodable {
         fontes = (try? c.decode([FonteAr].self, forKey: .fontes)) ?? []
         conexoes = try? c.decode([ConexaoAr].self, forKey: .conexoes)
         rede = (try? c.decode([CameraRedeAr].self, forKey: .rede)) ?? []
+        grupos = try? c.decode([GrupoAr].self, forKey: .grupos)
     }
 }
 
@@ -89,6 +98,9 @@ extension Api {
     func desconectarAr(_ id: String) async throws -> OrigensAr { try await chamar("DELETE", "/api/aovivo/conexoes/\(id)") }
     func adicionarRedeAr(_ corpo: [String: Any]) async throws -> OrigensAr { try await chamar("POST", "/api/aovivo/rede", corpo, espera: 45) }
     func removerRedeAr(_ id: String) async throws -> OrigensAr { try await chamar("DELETE", "/api/aovivo/rede/\(id)") }
+    func criarGrupoAr(_ corpo: [String: Any]) async throws -> GruposAr { try await chamar("POST", "/api/aovivo/grupos", corpo) }
+    func alterarGrupoAr(_ id: String, _ corpo: [String: Any]) async throws -> GruposAr { try await chamar("PATCH", "/api/aovivo/grupos/\(id)", corpo) }
+    func desfazerGrupoAr(_ id: String) async throws -> GruposAr { try await chamar("DELETE", "/api/aovivo/grupos/\(id)") }
     func alterarAr(_ id: String, _ corpo: [String: Any]) async throws -> FonteAr { try await chamar("PATCH", "/api/aovivo/\(id)", corpo) }
 
     /// Oferta SDP deste aparelho → resposta SDP do go2rtc

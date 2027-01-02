@@ -30,6 +30,7 @@ export function simular({ pin = '1234', porta = 0, gemea = null } = {}) { // gem
         const responde = (b) => s.write(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Length: ${b.length}\r\n\r\n`), b]));
         if (/^GET \/info /.test(cab)) responde(A.escreverPlist({ statusFlags: sim.senha ? 0x184c4 : 0x18644 }));
         else if (/^POST \/pair-pin-start /.test(cab)) { sim.cliente = /x-apple-client-name: (.*)/i.exec(cab)?.[1]; responde(Buffer.alloc(0)); }
+        else if (/^GET /.test(cab)) s.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n'); // outro teste procurando câmeras nas portas vizinhas
         else { const guarda = manda2; manda2 = (_t, o) => responde(o._pd); const t = lerTlv(c); trata(t[6][0] === 1 ? 3 : 4, { _pd: c }); manda2 = guarda; }
       }
       while (buf.length >= 4 && buf.length >= 4 + buf.readUIntBE(1, 3)) {

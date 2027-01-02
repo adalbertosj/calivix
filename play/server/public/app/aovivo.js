@@ -371,13 +371,24 @@ const AoVivo = (() => {
       const cartao = (f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}">
         <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
         <p class="fraco">${f.ocupada ? EM_USO : h(descricaoFonte(f))}</p>
-        <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}<button class="b" data-tirar="${h(f.id)}">Tirar da lista</button></div>
+        <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}${j.grupos ? `<button class="b" data-grupo="${h(f.id)}">Grupo</button>` : ''}<button class="b" data-tirar="${h(f.id)}" title="Tirar da lista deste aparelho">Tirar</button></div>
       </div>`;
-      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nada na sua lista ainda.</p><p class="fraco">Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.</p></div>`}
+      // 2.0.65: em grupos, na ordem deles; no fim, as que não estão em nenhum
+      const grupos = (j.grupos || []).map((g) => ({ ...g, fontes: naLista.filter((f) => f.grupo === g.id) })).filter((g) => g.fontes.length);
+      const soltas = naLista.filter((f) => !grupos.some((g) => g.id === f.grupo));
+      const secoes = grupos.map((g) => `<section class="grupoAr"><div class="tituloGrupo"><h3>${h(g.nome)}</h3><button class="b" data-editargrupo="${h(g.id)}" aria-label="Editar o grupo ${h(g.nome)}">Editar</button></div>${g.fontes.map(cartao).join('')}</section>`).join('')
+        + (grupos.length && soltas.length ? `<section class="grupoAr"><div class="tituloGrupo"><h3>Sem grupo</h3></div>${soltas.map(cartao).join('')}</section>` : soltas.map(cartao).join(''));
+      el.innerHTML = `<div class="fontesAr">${secoes || `<div class="vazio" style="padding:30px 20px"><p>Nada na sua lista ainda.</p><p class="fraco">Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.</p></div>`}
         <button class="b${naLista.length ? '' : ' p'}" data-adicionar>＋ Adicionar placa ou câmera${fora.length ? ` <span class="fraco">(${fora.length})</span>` : ''}</button>
-        <p class="fraco" style="text-align:center;font-size:13px">A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.</p></div>`;
+        ${j.grupos && naLista.length > 1 ? '<button class="b" data-novogrupo>Novo grupo…</button>' : ''}
+        <p class="fraco" style="text-align:center;font-size:13px">A lista é só deste aparelho. Os nomes, os grupos e a qualidade valem para todos os seus aparelhos.</p></div>`;
       el.querySelectorAll('[data-tirar]').forEach((b) => b.onclick = () => { guardarEscolhidas(escolhidas().filter((x) => x !== b.dataset.tirar)); ultimaLista = ''; desenharNoAr(el, true); });
     }
+    const reler = () => { ultimaLista = ''; desenharNoAr(el, true); };
+    el.querySelectorAll('[data-grupo]').forEach((b) => b.onclick = () => escolherGrupoAr(NA.fontes.find((f) => f.id === b.dataset.grupo), reler));
+    el.querySelectorAll('[data-editargrupo]').forEach((b) => b.onclick = () => grupoAr(NA.grupos.find((g) => g.id === b.dataset.editargrupo), [], reler));
+    const ng = $('[data-novogrupo]', el);
+    if (ng) ng.onclick = () => grupoAr(null, [], reler);
     const ad = $('[data-adicionar]', el);
     if (ad) ad.onclick = () => adicionarAr(el);
     const achar = (id) => NA.fontes.find((f) => f.id === id);
@@ -396,6 +407,59 @@ const AoVivo = (() => {
     renomear(f.nomeOriginal, f.nome, 'O nome vale para todos os seus aparelhos.', async (nome) => {
       try { await api('/api/aovivo/' + f.id, 'PATCH', { nome }); ultimaLista = ''; depois?.(); }
       catch (e) { aviso(e.message); }
+    });
+  }
+
+  // ---------- grupos (2.0.65): guardados no servidor, iguais em todos os aparelhos ----------
+  function escolherGrupoAr(f, depois) {
+    if (!f) return;
+    const op = (id, nome) => `<button class="chip ${(f.grupo || '') === id ? 'on' : ''}" data-g="${h(id)}">${h(nome)}</button>`;
+    janela(`<h2>Grupo · ${h(f.nome)}</h2><div>${op('', 'Sem grupo')}${NA.grupos.map((g) => op(g.id, g.nome)).join('')}</div>
+      <div class="acoes"><button class="b" data-fechar>Cancelar</button><button class="b" data-novo>Novo grupo…</button></div>`, (cx, fecharJ) => {
+      cx.querySelector('[data-fechar]').onclick = fecharJ;
+      cx.querySelector('[data-novo]').onclick = () => { fecharJ(); grupoAr(null, [f.id], depois); };
+      cx.querySelectorAll('[data-g]').forEach((b) => b.onclick = async () => {
+        try { await api('/api/aovivo/' + f.id, 'PATCH', { grupo: b.dataset.g }); fecharJ(); depois(); } catch (e) { aviso(e.message); }
+      });
+    });
+  }
+
+  // criar (g = null) ou editar um grupo: nome, transmissões, posição
+  function grupoAr(g, marcadas, depois) {
+    const minhas = escolhidas(), fontes = NA.fontes.filter((f) => minhas.includes(f.id));
+    const on = new Set(g ? fontes.filter((f) => f.grupo === g.id).map((f) => f.id) : marcadas);
+    const visiveis = NA.grupos.filter((x) => fontes.some((f) => f.grupo === x.id));
+    const ordem = visiveis.map((x) => x.id), onde = g ? ordem.indexOf(g.id) : -1;
+    const nomeDe = (id) => NA.grupos.find((x) => x.id === id)?.nome;
+    janela(`<h2>${g ? 'Editar grupo' : 'Novo grupo'}</h2>
+      <label class="campo"><span>Nome</span><input id="grupoNome" maxlength="40" value="${h(g?.nome || '')}" placeholder="Casa"></label>
+      <div class="campo"><span>Transmissões</span><div>${fontes.map((f) => `<button class="chip ${on.has(f.id) ? 'on' : ''}" aria-pressed="${on.has(f.id)}" data-f="${h(f.id)}">${h(f.nome)}${f.grupo && f.grupo !== g?.id && nomeDe(f.grupo) ? ` <span class="fraco">(${h(nomeDe(f.grupo))})</span>` : ''}</button>`).join('')}</div></div>
+      ${g && ordem.length > 1 ? `<div class="campo"><span>Posição na tela</span><div><button class="b" data-mover="-1" ${onde === 0 ? 'disabled' : ''}>Subir</button> <button class="b" data-mover="1" ${onde === ordem.length - 1 ? 'disabled' : ''}>Descer</button></div></div>` : ''}
+      <div class="acoes">${g ? '<button class="b" data-desfazer>Desfazer grupo</button>' : ''}<button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Salvar</button></div>`, (cx, fecharJ) => {
+      const inp = cx.querySelector('#grupoNome'), rota = '/api/aovivo/grupos' + (g ? '/' + g.id : '');
+      const fazer = async (metodo, b) => { try { await api(rota, metodo, b); fecharJ(); depois(); } catch (e) { aviso(e.message); } };
+      if (!g) inp.focus();
+      cx.querySelector('[data-fechar]').onclick = fecharJ;
+      cx.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
+        const id = b.dataset.f;
+        if (!on.delete(id)) on.add(id);
+        b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id));
+      });
+      cx.querySelectorAll('[data-mover]').forEach((b) => b.onclick = () => {
+        // troca com o grupo vizinho desta tela; os que não aparecem aqui ficam onde estão
+        const todos = NA.grupos.map((x) => x.id), a = todos.indexOf(g.id), v = todos.indexOf(ordem[onde + Number(b.dataset.mover)]);
+        [todos[a], todos[v]] = [todos[v], todos[a]];
+        fazer('PATCH', { ordem: todos });
+      });
+      const des = cx.querySelector('[data-desfazer]');
+      if (des) des.onclick = () => fazer('DELETE');
+      const salvarG = () => {
+        if (!inp.value.trim()) return inp.focus();
+        if (!on.size && !g) return aviso('Escolha pelo menos uma transmissão para o grupo');
+        fazer(g ? 'PATCH' : 'POST', { nome: inp.value, por: [...on], tirar: fontes.filter((f) => !on.has(f.id)).map((f) => f.id) });
+      };
+      cx.querySelector('[data-ok]').onclick = salvarG;
+      inp.onkeydown = (e) => { if (e.key === 'Enter') salvarG(); };
     });
   }
 

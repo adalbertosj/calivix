@@ -270,8 +270,41 @@ public class CentralAoVivo extends Activity {
             TextView d = texto("Use Adicionar para escolher entre as placas ligadas no servidor e as câmeras de outros aplicativos.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
         }
         // 2.0.35: cartões com a miniatura do que está passando em cada placa, como no app do iPhone
+        // 2.0.65: em grupos, na ordem deles; no fim, as que não estão em nenhum
+        vistasQuadro.clear();
+        java.util.List<JSONObject> soltas = minhasFontes();
+        JSONArray gs = gruposAr();
+        boolean temGrupo = false;
+        for (int g = 0; g < gs.length(); g++) {
+            String gid = gs.optJSONObject(g).optString("id"), gnome = gs.optJSONObject(g).optString("nome");
+            java.util.List<JSONObject> dele = new java.util.ArrayList<>();
+            for (JSONObject f : soltas) if (gid.equals(f.optString("grupo"))) dele.add(f);
+            if (dele.isEmpty()) continue;
+            soltas.removeAll(dele);
+            temGrupo = true;
+            LinearLayout cab = new LinearLayout(this);
+            cab.setGravity(Gravity.CENTER_VERTICAL);
+            cab.setPadding(0, dp(8), 0, dp(8));
+            TextView t = texto(gnome, 19, Color.WHITE);
+            t.setTypeface(Typeface.DEFAULT_BOLD); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            cab.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView ed = botao("Editar", false);
+            ed.setTag("grupo:" + gid);
+            ed.setContentDescription("Editar o grupo " + gnome);
+            ed.setOnClickListener(v -> editarGrupo(gid, gnome));
+            cab.addView(ed);
+            corpo.addView(cab, new LinearLayout.LayoutParams(-1, -2));
+            comecarGrade();
+            for (JSONObject f : dele) naGrade(cartaoAr(j, f));
+            fecharGrade();
+        }
+        if (temGrupo && !soltas.isEmpty()) {
+            TextView t = texto("Sem grupo", 19, Color.WHITE);
+            t.setTypeface(Typeface.DEFAULT_BOLD); t.setPadding(0, dp(8), 0, dp(8));
+            corpo.addView(t);
+        }
         comecarGrade();
-        for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naGrade(cartaoAr(j, fs.optJSONObject(i)));
+        for (JSONObject f : soltas) naGrade(cartaoAr(j, f));
         fecharGrade();
         {
             TextView ad = botao("＋  Adicionar placa ou câmera" + (fora > 0 ? "  (" + fora + ")" : ""), naLista == 0);
@@ -281,11 +314,112 @@ public class CentralAoVivo extends Activity {
             lp.bottomMargin = dp(12);
             corpo.addView(ad, lp);
         }
-        TextView nota = texto("A lista é só desta box. Os nomes e a qualidade das placas valem para todos os seus aparelhos.", 13, 0xff94a3b8);
+        if (j.has("grupos") && naLista > 1) {
+            TextView ng = botao("Novo grupo…", false);
+            ng.setTag("novogrupo");
+            ng.setOnClickListener(v -> editarGrupo(null, ""));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.bottomMargin = dp(12);
+            corpo.addView(ng, lp);
+        }
+        TextView nota = texto("A lista é só desta box. Os nomes, os grupos e a qualidade valem para todos os seus aparelhos.", 13, 0xff94a3b8);
         corpo.addView(nota);
         if (focadoTag != null) { View v = corpo.findViewWithTag(focadoTag); if (v != null) v.requestFocus(); }
         else if (naLista == 0) { View v = corpo.findViewWithTag("adicionar"); if (v != null) v.requestFocus(); }
         if (dialogoAd != null && dialogoAd.isShowing()) encherAdicionar();
+    }
+
+    // ---------- grupos (2.0.65): guardados no servidor, iguais em todos os aparelhos ----------
+    private JSONArray gruposAr() { JSONArray g = ultimaAr != null ? ultimaAr.optJSONArray("grupos") : null; return g != null ? g : new JSONArray(); }
+    /** As transmissões da lista desta box, na ordem do servidor. */
+    private java.util.List<JSONObject> minhasFontes() {
+        java.util.List<JSONObject> l = new java.util.ArrayList<>();
+        JSONArray fs = ultimaAr != null ? ultimaAr.optJSONArray("fontes") : null;
+        java.util.Set<String> minhas = escolhidas();
+        for (int i = 0; fs != null && i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) l.add(fs.optJSONObject(i));
+        return l;
+    }
+    private void mandarGrupo(String metodo, String caminho, JSONObject b) { Api.pedir(this, metodo, caminho, b, r -> relerAr(), this::falhou); }
+
+    private void escolherGrupo(JSONObject f) {
+        JSONArray gs = gruposAr();
+        String[] nomes = new String[gs.length() + 2];
+        int atual = 0;
+        nomes[0] = "Sem grupo";
+        for (int i = 0; i < gs.length(); i++) {
+            nomes[i + 1] = gs.optJSONObject(i).optString("nome");
+            if (gs.optJSONObject(i).optString("id").equals(f.optString("grupo"))) atual = i + 1;
+        }
+        nomes[gs.length() + 1] = "Novo grupo…";
+        new AlertDialog.Builder(this).setTitle("Grupo · " + f.optString("nome"))
+            .setSingleChoiceItems(nomes, atual, (d, i) -> {
+                d.dismiss();
+                if (i == gs.length() + 1) editarGrupo(null, f.optString("id"));
+                else mandarGrupo("PATCH", "/api/aovivo/" + f.optString("id"), corpoJson("grupo", i == 0 ? "" : gs.optJSONObject(i - 1).optString("id")));
+            })
+            .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Criar (id nulo; texto = a transmissão já marcada) ou editar um grupo (texto = o nome dele). */
+    private void editarGrupo(String id, String texto) {
+        java.util.List<JSONObject> fontes = minhasFontes();
+        EditText e = new EditText(this);
+        e.setText(id != null ? texto : ""); e.setHint("Nome, ex.: Casa"); e.setSingleLine(true);
+        e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(20), dp(8), dp(20), 0);
+        c.addView(e);
+        java.util.List<android.widget.CheckBox> caixas = new java.util.ArrayList<>();
+        for (JSONObject f : fontes) {
+            android.widget.CheckBox k = new android.widget.CheckBox(this);
+            k.setText(f.optString("nome"));
+            k.setChecked(id != null ? id.equals(f.optString("grupo")) : texto.equals(f.optString("id")));
+            caixas.add(k);
+            c.addView(k);
+        }
+        // trocar de lugar com o grupo vizinho desta tela; os que não aparecem aqui ficam onde estão
+        java.util.List<String> todos = new java.util.ArrayList<>(), visiveis = new java.util.ArrayList<>();
+        JSONArray gs = gruposAr();
+        for (int i = 0; i < gs.length(); i++) {
+            String g = gs.optJSONObject(i).optString("id");
+            todos.add(g);
+            for (JSONObject f : fontes) if (g.equals(f.optString("grupo"))) { visiveis.add(g); break; }
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(c);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+            .setTitle(id == null ? "Novo grupo" : "Editar grupo")
+            .setView(sv)
+            .setPositiveButton("Salvar", null)
+            .setNegativeButton("Cancelar", null);
+        if (id != null) b.setNeutralButton("Desfazer grupo", (d, i) -> mandarGrupo("DELETE", "/api/aovivo/grupos/" + id, null));
+        AlertDialog dlg = b.create();
+        int onde = id == null ? -1 : visiveis.indexOf(id);
+        if (onde >= 0) for (int passo = -1; passo <= 1; passo += 2) {
+            int alvo = onde + passo;
+            if (alvo < 0 || alvo >= visiveis.size()) continue;
+            TextView m = botao(passo < 0 ? "Subir na tela" : "Descer na tela", false);
+            m.setOnClickListener(v -> {
+                java.util.Collections.swap(todos, todos.indexOf(id), todos.indexOf(visiveis.get(alvo)));
+                dlg.dismiss();
+                try { mandarGrupo("PATCH", "/api/aovivo/grupos/" + id, new JSONObject().put("ordem", new JSONArray(todos))); } catch (org.json.JSONException ignore) {}
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = dp(8);
+            c.addView(m, lp);
+        }
+        dlg.show();
+        // fica aberta se faltar o nome ou a transmissão
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            JSONArray por = new JSONArray(), tirar = new JSONArray();
+            for (int i = 0; i < caixas.size(); i++) (caixas.get(i).isChecked() ? por : tirar).put(fontes.get(i).optString("id"));
+            String nome = e.getText().toString().trim();
+            if (nome.isEmpty()) { e.requestFocus(); Toast.makeText(this, "Dê um nome ao grupo", Toast.LENGTH_LONG).show(); return; }
+            if (id == null && por.length() == 0) { Toast.makeText(this, "Escolha pelo menos uma transmissão", Toast.LENGTH_LONG).show(); return; }
+            dlg.dismiss();
+            try { mandarGrupo(id == null ? "POST" : "PATCH", "/api/aovivo/grupos" + (id == null ? "" : "/" + id), new JSONObject().put("nome", nome).put("por", por).put("tirar", tirar)); } catch (org.json.JSONException ignore) {}
+        });
     }
 
     // ---------- lista desta box ----------
@@ -458,7 +592,6 @@ public class CentralAoVivo extends Activity {
         grade.setOrientation(LinearLayout.VERTICAL);
         corpo.addView(grade, new LinearLayout.LayoutParams(-1, -2));
         linhaGrade = null; coluna = 0;
-        vistasQuadro.clear();
     }
 
     private void naGrade(View v) {
@@ -591,12 +724,14 @@ public class CentralAoVivo extends Activity {
         android.widget.PopupMenu m = new android.widget.PopupMenu(this, ancora);
         m.getMenu().add(0, 1, 0, "Renomear");
         if (!presa) m.getMenu().add(0, 2, 1, "Qualidade");
-        m.getMenu().add(0, 3, 2, "Tirar da lista");
+        if (j.has("grupos")) m.getMenu().add(0, 4, 2, "Grupo");
+        m.getMenu().add(0, 3, 3, "Tirar da lista");
         m.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 1) renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", novo -> {
                 try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
             });
             else if (it.getItemId() == 2) qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); });
+            else if (it.getItemId() == 4) escolherGrupo(f);
             else { java.util.Set<String> s = escolhidas(); s.remove(id); guardarEscolhidas(s); assinaturaAr = ""; mostrarAr(j); }
             return true;
         });

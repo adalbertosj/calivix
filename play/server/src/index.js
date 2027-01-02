@@ -319,6 +319,10 @@ async function api(req, res, url) {
   if ((r = /^\/api\/aovivo\/conexoes\/([\w-]+)$/.exec(p)) && m === 'DELETE') return json(res, 200, await aoVivo.origens.desconectar(r[1]));
   if (p === '/api/aovivo/rede' && m === 'POST') return json(res, 200, await aoVivo.origens.adicionarRede(await corpo(req)));
   if ((r = /^\/api\/aovivo\/rede\/(\w+)$/.exec(p)) && m === 'DELETE') return json(res, 200, await aoVivo.origens.removerRede(r[1]));
+  // grupos da aba No Ar
+  if (p === '/api/aovivo/grupos' && m === 'POST') return json(res, 200, aoVivo.criarGrupo(await corpo(req)));
+  if ((r = /^\/api\/aovivo\/grupos\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, aoVivo.alterarGrupo(r[1], await corpo(req)));
+  if ((r = /^\/api\/aovivo\/grupos\/(\w+)$/.exec(p)) && m === 'DELETE') return json(res, 200, aoVivo.apagarGrupo(r[1]));
   if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
   // miniatura da placa: um quadro da imagem dela, renovado no máximo a cada minuto e guardado em disco (se a placa
   // não responder agora, vale o último). A aba Ao vivo dos apps mostra o que está passando, como as capturas das TVs.
