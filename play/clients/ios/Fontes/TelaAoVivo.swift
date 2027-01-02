@@ -60,20 +60,16 @@ struct AbaNoAr: View {
                     // 2.0.65: em grupos, na ordem deles; no fim, as que não estão em nenhum
                     let grupos = (l.grupos ?? []).filter { g in naLista.contains { $0.grupo == g.id } }
                     let soltas = naLista.filter { f in !grupos.contains { $0.id == f.grupo } }
-                    ForEach(grupos) { g in
-                        HStack {
-                            Text(g.nome).font(.title3.weight(.semibold)).lineLimit(1)
-                            Spacer()
-                            Button("Editar") { editarGrupo = EdicaoGrupoAr(grupo: g, marcadas: naLista.filter { $0.grupo == g.id }.map(\.id)) }
-                                .font(.subheadline).accessibilityLabel("Editar o grupo \(g.nome)")
+                    // 2.0.66: cada grupo num painel, com uma das cores da marca
+                    VStack(spacing: 34) {
+                        ForEach(Array(grupos.enumerated()), id: \.element.id) { i, g in
+                            let dele = naLista.filter { $0.grupo == g.id }
+                            PainelGrupoAr(nome: g.nome, quantas: dele.count, posicao: i, editar: { editarGrupo = EdicaoGrupoAr(grupo: g, marcadas: dele.map(\.id)) }) { gradeAr(dele, l) }
                         }
-                        .padding(.top, 8)
-                        gradeAr(naLista.filter { $0.grupo == g.id }, l)
+                        if grupos.isEmpty { gradeAr(soltas, l) }
+                        else if !soltas.isEmpty { PainelGrupoAr(nome: "Sem grupo", quantas: soltas.count, posicao: nil, editar: nil) { gradeAr(soltas, l) } }
                     }
-                    if !grupos.isEmpty && !soltas.isEmpty {
-                        Text("Sem grupo").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    }
-                    gradeAr(soltas, l)
+                    .padding(.vertical, grupos.isEmpty ? 0 : 10)
                     Group {
                         Button { adicionar = true } label: {
                             Label(fora.isEmpty ? "Adicionar placa ou câmera" : "Adicionar placa ou câmera (\(fora.count))", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -118,10 +114,15 @@ struct AbaNoAr: View {
         .alert("Renomear", isPresented: Binding(get: { renomear != nil }, set: { if !$0 { renomear = nil } })) {
             TextField(renomear?.nomeOriginal ?? "Nome", text: $novoNome)
             Button("Cancelar", role: .cancel) {}
-            Button("Usar o de fábrica") { if let f = renomear { salvarNome(f, "") } }
+            Button(deOutroApp(renomear) ? "Usar o original" : "Usar o de fábrica") { if let f = renomear { salvarNome(f, "") } }
             Button("Salvar") { if let f = renomear { salvarNome(f, novoNome) } }
-        } message: { Text("O nome vale para todos os seus aparelhos.") }
+        } message: {
+            if let f = renomear, deOutroApp(f) { Text("O nome vale para todos os seus aparelhos. Em \(f.origem ?? ""), ela continua como “\(f.nomeOriginal)”.") }
+            else { Text("O nome vale para todos os seus aparelhos.") }
+        }
     }
+
+    private func deOutroApp(_ f: FonteAr?) -> Bool { f?.origem != nil && f?.origem != "Câmera de rede" }
 
     private func carregar() async {
         do { lista = try await estado.api.listaAr(); erro = nil }
@@ -400,6 +401,51 @@ struct NovaCameraRedeAr: View {
             .disabled(indo || endereco.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .navigationTitle("Câmera de rede")
+    }
+}
+
+/// rosa, âmbar e ciano da marca (marca/identidade.py), na ordem da tela: grupos vizinhos nunca têm a mesma cor
+private let coresGrupoAr = [Color(red: 0.957, green: 0.247, blue: 0.369), Color(red: 0.961, green: 0.620, blue: 0.043), Color(red: 0.133, green: 0.827, blue: 0.933)]
+
+/// Um grupo da aba No Ar: painel próprio, com a cor dele no brilho do canto e na borda, e o nome em letra redonda e
+/// degradê, como o nome do Calivix
+struct PainelGrupoAr<C: View>: View {
+    let nome: String
+    let quantas: Int
+    /// A posição do grupo na tela; nil = as transmissões sem grupo, num painel neutro
+    let posicao: Int?
+    let editar: (() -> Void)?
+    @ViewBuilder let conteudo: () -> C
+
+    var body: some View {
+        let forma = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let tom = posicao.map { coresGrupoAr[$0 % 3] } ?? Color(red: 0.39, green: 0.45, blue: 0.55)
+        let tom2 = posicao.map { coresGrupoAr[($0 + 1) % 3] } ?? Color(red: 0.80, green: 0.84, blue: 0.88)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nome).font(.system(posicao == nil ? .title2 : .title, design: .rounded).weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(LinearGradient(colors: [tom, tom2], startPoint: .leading, endPoint: .trailing))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(quantas == 1 ? "1 transmissão" : "\(quantas) transmissões").font(.caption).foregroundStyle(.white.opacity(0.6))
+                }
+                Spacer(minLength: 8)
+                if let editar {
+                    Button(action: editar) {
+                        Text("Editar").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 7).background(.white.opacity(0.1), in: Capsule()).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Editar o grupo \(nome)")
+                }
+            }
+            conteudo()
+        }
+        .padding(16)
+        .background {
+            forma.fill(Color(red: 0.059, green: 0.082, blue: 0.188).opacity(0.7))
+                .overlay { forma.fill(LinearGradient(colors: [tom.opacity(posicao == nil ? 0.10 : 0.24), .clear], startPoint: .topLeading, endPoint: .center)) }
+        }
+        .overlay { forma.strokeBorder(LinearGradient(colors: [tom.opacity(0.65), tom.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
     }
 }
 

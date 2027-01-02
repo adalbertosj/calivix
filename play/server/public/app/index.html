@@ -97,7 +97,10 @@ main{padding:6px calc(16px + var(--dir)) calc(40px + var(--baixo)) calc(16px + v
 .sub b{font-size:16px}.sub small{color:var(--fraco);font-size:12px}
 .sub.on{border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento)}.sub.on b{color:var(--acento)}
 .fontesAr{display:flex;flex-direction:column;align-items:center;gap:12px;padding:0 0 30px}
-.grupoAr{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}.tituloGrupo{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(520px,100%);margin-top:10px}.tituloGrupo h3{margin:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grupoAr{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(560px,100%);padding:18px 20px 20px;margin-bottom:22px;border-radius:24px;border:1px solid color-mix(in srgb,var(--cor) 42%,transparent);background:radial-gradient(120% 220px at 0 0,color-mix(in srgb,var(--cor) 20%,transparent),transparent),#0f1530b3}
+.grupoAr.solto{--cor:#64748b;--cor2:#cbd5e1}.tituloGrupo{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-bottom:4px}.tituloGrupo>div{min-width:0}
+.tituloGrupo h3{margin:0;font:800 28px/1.2 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;letter-spacing:-.2px;width:fit-content;max-width:100%;background:linear-gradient(90deg,var(--cor),var(--cor2));-webkit-background-clip:text;background-clip:text;color:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grupoAr.solto h3{font-size:22px}
+@media(max-width:520px){.grupoAr{padding:14px 12px 12px}.grupoAr .caixaAo{padding:16px}.tituloGrupo h3{font-size:25px}}
 .fonteAr h2{margin:0;font-size:18px}.fonteAr p{margin:6px 0 12px}
 /* 2.0.18: placas em uso por outros apps, numa lista que abre e fecha (como a lista alternante do Notion) */
 .presas{width:min(520px,100%)}.presas>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--fraco);font-size:14px;padding:6px 4px;border-radius:8px;-webkit-user-select:none;user-select:none}

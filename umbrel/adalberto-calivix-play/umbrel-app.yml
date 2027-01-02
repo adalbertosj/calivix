@@ -2,7 +2,7 @@ manifestVersion: 1
 id: adalberto-calivix-play
 category: media
 name: Calivix
-version: "2.0.65"
+version: "2.0.66"
 tagline: Seus vídeos, o Ao vivo das placas e as suas TVs, num app só
 description: >-
   Calivix junta, num app só, os seus vídeos, as placas de captura e o ajuste das suas TVs Android e Google TV.
@@ -43,7 +43,7 @@ description: >-
 
   Os vídeos ficam só no seu servidor; o app só lê as pastas, nunca altera nem apaga nada.
 releaseNotes: >-
-  No Ar: organize as placas e câmeras em grupos, como Casa e Estúdio. Toque em Novo grupo no fim da lista ou em Grupo no menu de cada transmissão. Os grupos valem para todos os seus aparelhos.
+  No Ar: cada grupo agora tem um painel próprio, com mais espaço, uma cor da marca e o nome em destaque. Ao renomear uma câmera de outro aplicativo, o Calivix mostra o nome original, que não muda por lá.
 developer: Adalberto
 website: https://github.com/adalbertosj/calivix
 submitter: Adalberto

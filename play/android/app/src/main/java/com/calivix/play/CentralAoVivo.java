@@ -207,7 +207,9 @@ public class CentralAoVivo extends Activity {
 
     interface AoNomear { void nome(String n); }
 
-    private void renomear(String fabrica, String atual, String nota, AoNomear ok) {
+    private void renomear(String fabrica, String atual, String nota, AoNomear ok) { renomear(fabrica, atual, nota, null, ok); }
+    /** origem: o aplicativo que compartilha a câmera (o nome de lá não muda), ou nulo nas placas */
+    private void renomear(String fabrica, String atual, String nota, String origem, AoNomear ok) {
         EditText e = new EditText(this);
         e.setText(atual); e.setSelectAllOnFocus(true); e.setSingleLine(true);
         e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -216,14 +218,14 @@ public class CentralAoVivo extends Activity {
         c.setPadding(dp(20), dp(8), dp(20), 0);
         c.addView(e);
         TextView n = new TextView(this);
-        n.setText(nota + " Nome de fábrica: " + fabrica + ".");
+        n.setText(nota + (origem != null ? " Em " + origem + ", ela continua como “" + fabrica + "”." : " Nome de fábrica: " + fabrica + "."));
         n.setPadding(0, dp(6), 0, 0);
         c.addView(n);
         new AlertDialog.Builder(this)
-            .setTitle("Nome da placa")
+            .setTitle(origem != null ? "Nome da câmera" : "Nome da placa")
             .setView(c)
             .setPositiveButton("Salvar", (d, i) -> ok.nome(e.getText().toString().trim()))
-            .setNeutralButton("Usar o de fábrica", (d, i) -> ok.nome(""))
+            .setNeutralButton(origem != null ? "Usar o original" : "Usar o de fábrica", (d, i) -> ok.nome(""))
             .setNegativeButton("Cancelar", null)
             .show();
     }
@@ -274,38 +276,22 @@ public class CentralAoVivo extends Activity {
         vistasQuadro.clear();
         java.util.List<JSONObject> soltas = minhasFontes();
         JSONArray gs = gruposAr();
-        boolean temGrupo = false;
+        int nGrupo = 0;
         for (int g = 0; g < gs.length(); g++) {
             String gid = gs.optJSONObject(g).optString("id"), gnome = gs.optJSONObject(g).optString("nome");
             java.util.List<JSONObject> dele = new java.util.ArrayList<>();
             for (JSONObject f : soltas) if (gid.equals(f.optString("grupo"))) dele.add(f);
             if (dele.isEmpty()) continue;
             soltas.removeAll(dele);
-            temGrupo = true;
-            LinearLayout cab = new LinearLayout(this);
-            cab.setGravity(Gravity.CENTER_VERTICAL);
-            cab.setPadding(0, dp(8), 0, dp(8));
-            TextView t = texto(gnome, 19, Color.WHITE);
-            t.setTypeface(Typeface.DEFAULT_BOLD); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            cab.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView ed = botao("Editar", false);
-            ed.setTag("grupo:" + gid);
-            ed.setContentDescription("Editar o grupo " + gnome);
-            ed.setOnClickListener(v -> editarGrupo(gid, gnome));
-            cab.addView(ed);
-            corpo.addView(cab, new LinearLayout.LayoutParams(-1, -2));
-            comecarGrade();
+            comecarGrade(painelGrupo(gnome, dele.size(), nGrupo++, v -> editarGrupo(gid, gnome), "grupo:" + gid));
             for (JSONObject f : dele) naGrade(cartaoAr(j, f));
             fecharGrade();
         }
-        if (temGrupo && !soltas.isEmpty()) {
-            TextView t = texto("Sem grupo", 19, Color.WHITE);
-            t.setTypeface(Typeface.DEFAULT_BOLD); t.setPadding(0, dp(8), 0, dp(8));
-            corpo.addView(t);
+        if (!soltas.isEmpty()) {
+            comecarGrade(nGrupo > 0 ? painelGrupo("Sem grupo", soltas.size(), -1, null, null) : corpo);
+            for (JSONObject f : soltas) naGrade(cartaoAr(j, f));
+            fecharGrade();
         }
-        comecarGrade();
-        for (JSONObject f : soltas) naGrade(cartaoAr(j, f));
-        fecharGrade();
         {
             TextView ad = botao("＋  Adicionar placa ou câmera" + (fora > 0 ? "  (" + fora + ")" : ""), naLista == 0);
             ad.setTag("adicionar");
@@ -585,12 +571,54 @@ public class CentralAoVivo extends Activity {
         }
     }
 
-    private void comecarGrade() {
-        int largura = getResources().getDisplayMetrics().widthPixels - dp(32);
+    // 2.0.66: cada grupo num painel, com uma das cores da marca (rosa, âmbar, ciano, na ordem da tela)
+    private static final int[] CORES_GRUPO = { 0xfff43f5e, 0xfff59e0b, 0xff22d3ee };
+    /** posicao -1: as transmissões sem grupo, num painel neutro. */
+    private LinearLayout painelGrupo(String nome, int quantas, int posicao, View.OnClickListener editar, String tag) {
+        int cor = posicao < 0 ? 0xff64748b : CORES_GRUPO[posicao % 3], cor2 = posicao < 0 ? 0xffcbd5e1 : CORES_GRUPO[(posicao + 1) % 3];
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(16), dp(16), dp(16), 0);
+        int rgb = cor & 0xffffff;
+        android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] { 0x38000000 | rgb, 0x0c000000 | rgb, 0x0c000000 | rgb });
+        f.setCornerRadius(dp(22));
+        f.setStroke(Math.max(1, dp(1)), 0x73000000 | rgb);
+        p.setBackground(f);
+        LinearLayout cab = new LinearLayout(this);
+        cab.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout nomes = new LinearLayout(this);
+        nomes.setOrientation(LinearLayout.VERTICAL);
+        // o nome em letra forte e degradê, como o nome do Calivix
+        TextView t = texto(nome, posicao < 0 ? 21 : 27, cor);
+        t.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.getPaint().setShader(new android.graphics.LinearGradient(0, 0, Math.max(1, t.getPaint().measureText(nome)), 0, cor, cor2, android.graphics.Shader.TileMode.CLAMP));
+        nomes.addView(t);
+        nomes.addView(texto(quantas == 1 ? "1 transmissão" : quantas + " transmissões", 13, 0xff94a3b8));
+        cab.addView(nomes, new LinearLayout.LayoutParams(0, -2, 1));
+        if (editar != null) {
+            TextView ed = botao("Editar", false);
+            ed.setTag(tag);
+            ed.setContentDescription("Editar o grupo " + nome);
+            ed.setOnClickListener(editar);
+            cab.addView(ed);
+        }
+        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(-1, -2);
+        lc.bottomMargin = dp(14);
+        p.addView(cab, lc);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6); lp.bottomMargin = dp(26);
+        corpo.addView(p, lp);
+        return p;
+    }
+
+    private void comecarGrade(LinearLayout onde) {
+        int largura = getResources().getDisplayMetrics().widthPixels - dp(onde == corpo ? 32 : 64);
         colunas = Math.max(1, largura / dp(300));
         grade = new LinearLayout(this);
         grade.setOrientation(LinearLayout.VERTICAL);
-        corpo.addView(grade, new LinearLayout.LayoutParams(-1, -2));
+        onde.addView(grade, new LinearLayout.LayoutParams(-1, -2));
         linhaGrade = null; coluna = 0;
     }
 
@@ -727,7 +755,7 @@ public class CentralAoVivo extends Activity {
         if (j.has("grupos")) m.getMenu().add(0, 4, 2, "Grupo");
         m.getMenu().add(0, 3, 3, "Tirar da lista");
         m.setOnMenuItemClickListener(it -> {
-            if (it.getItemId() == 1) renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", novo -> {
+            if (it.getItemId() == 1) renomear(f.optString("nomeOriginal"), f.optString("nome"), "O nome vale para todos os seus aparelhos.", f.has("origem") && !"Câmera de rede".equals(f.optString("origem")) ? f.optString("origem") : null, novo -> {
                 try { Api.pedir(this, "PATCH", "/api/aovivo/" + id, new JSONObject().put("nome", novo), r -> { assinaturaAr = ""; carregarAr(false); }, this::falhou); } catch (Exception ignore) {}
             });
             else if (it.getItemId() == 2) qualidade(this, j, f, r -> { assinaturaAr = ""; carregarAr(false); });

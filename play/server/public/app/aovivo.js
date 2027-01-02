@@ -39,11 +39,12 @@ const AoVivo = (() => {
     });
   }
   // janela de dar nome (vazio = volta ao nome de fábrica)
-  function renomear(original, atual, nota, salvarNome) {
-    janela(`<h2>Nome da placa</h2>
+  // origem: o aplicativo que compartilha a câmera (o nome de lá não muda)
+  function renomear(original, atual, nota, salvarNome, origem) {
+    janela(`<h2>${origem ? 'Nome da câmera' : 'Nome da placa'}</h2>
       <label class="campo"><span>Nome</span><input id="nomeAo" maxlength="60" value="${h(atual)}" placeholder="${h(original)}"></label>
-      <p class="fraco" style="font-size:13px">${h(nota)} Nome de fábrica: ${h(original)}.</p>
-      <div class="acoes"><button class="b" data-orig>Usar o de fábrica</button><button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Salvar</button></div>`, (cx, fecharJ) => {
+      <p class="fraco" style="font-size:13px">${h(nota)} ${origem ? `Em ${h(origem)}, ela continua como “${h(original)}”.` : `Nome de fábrica: ${h(original)}.`}</p>
+      <div class="acoes"><button class="b" data-orig>${origem ? 'Usar o original' : 'Usar o de fábrica'}</button><button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Salvar</button></div>`, (cx, fecharJ) => {
       const inp = cx.querySelector('#nomeAo');
       inp.focus(); inp.select();
       const ok = (v) => { fecharJ(); salvarNome(v.trim()); };
@@ -376,8 +377,11 @@ const AoVivo = (() => {
       // 2.0.65: em grupos, na ordem deles; no fim, as que não estão em nenhum
       const grupos = (j.grupos || []).map((g) => ({ ...g, fontes: naLista.filter((f) => f.grupo === g.id) })).filter((g) => g.fontes.length);
       const soltas = naLista.filter((f) => !grupos.some((g) => g.id === f.grupo));
-      const secoes = grupos.map((g) => `<section class="grupoAr"><div class="tituloGrupo"><h3>${h(g.nome)}</h3><button class="b" data-editargrupo="${h(g.id)}" aria-label="Editar o grupo ${h(g.nome)}">Editar</button></div>${g.fontes.map(cartao).join('')}</section>`).join('')
-        + (grupos.length && soltas.length ? `<section class="grupoAr"><div class="tituloGrupo"><h3>Sem grupo</h3></div>${soltas.map(cartao).join('')}</section>` : soltas.map(cartao).join(''));
+      // 2.0.66: cada grupo num painel, com uma das cores da marca (rosa, âmbar, ciano, na ordem da tela)
+      const quantas = (n) => `<span class="fraco">${n} ${n === 1 ? 'transmissão' : 'transmissões'}</span>`;
+      const CORES = ['#f43f5e', '#f59e0b', '#22d3ee'];
+      const secoes = grupos.map((g, i) => `<section class="grupoAr" style="--cor:${CORES[i % 3]};--cor2:${CORES[(i + 1) % 3]}"><div class="tituloGrupo"><div><h3>${h(g.nome)}</h3>${quantas(g.fontes.length)}</div><button class="b" data-editargrupo="${h(g.id)}" aria-label="Editar o grupo ${h(g.nome)}">Editar</button></div>${g.fontes.map(cartao).join('')}</section>`).join('')
+        + (grupos.length && soltas.length ? `<section class="grupoAr solto"><div class="tituloGrupo"><div><h3>Sem grupo</h3>${quantas(soltas.length)}</div></div>${soltas.map(cartao).join('')}</section>` : soltas.map(cartao).join(''));
       el.innerHTML = `<div class="fontesAr">${secoes || `<div class="vazio" style="padding:30px 20px"><p>Nada na sua lista ainda.</p><p class="fraco">Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.</p></div>`}
         <button class="b${naLista.length ? '' : ' p'}" data-adicionar>＋ Adicionar placa ou câmera${fora.length ? ` <span class="fraco">(${fora.length})</span>` : ''}</button>
         ${j.grupos && naLista.length > 1 ? '<button class="b" data-novogrupo>Novo grupo…</button>' : ''}
@@ -407,7 +411,7 @@ const AoVivo = (() => {
     renomear(f.nomeOriginal, f.nome, 'O nome vale para todos os seus aparelhos.', async (nome) => {
       try { await api('/api/aovivo/' + f.id, 'PATCH', { nome }); ultimaLista = ''; depois?.(); }
       catch (e) { aviso(e.message); }
-    });
+    }, f.origem === 'Câmera de rede' ? '' : f.origem);
   }
 
   // ---------- grupos (2.0.65): guardados no servidor, iguais em todos os aparelhos ----------
