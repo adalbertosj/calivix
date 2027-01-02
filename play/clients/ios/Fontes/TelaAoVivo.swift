@@ -47,14 +47,14 @@ struct AbaNoAr: View {
                 if !l.disponivel {
                     Vazio(texto: "A transmissão pelo servidor não está funcionando.", detalhe: l.motivo)
                 } else if l.fontes.isEmpty {
-                    Vazio(texto: "Nenhuma placa de captura ligada no servidor.", detalhe: "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.")
-                    Button("Usar câmeras do OmniView…") { adicionar = true }.botaoSistema(principal: true)
+                    Vazio(texto: "Nenhuma placa ou câmera no servidor.", detalhe: "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.")
+                    Button("Adicionar câmera…") { adicionar = true }.botaoSistema(principal: true)
                 } else {
                     let minhas = escolhidas
                     let naLista = l.fontes.filter { minhas.contains($0.id) }
                     let fora = l.fontes.filter { !minhas.contains($0.id) }
                     if naLista.isEmpty {
-                        Vazio(texto: "Nada na sua lista ainda.", detalhe: "Toque em Adicionar para escolher entre as placas ligadas no servidor e as câmeras do OmniView.").padding(.top, -30)
+                        Vazio(texto: "Nada na sua lista ainda.", detalhe: "Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.").padding(.top, -30)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)], spacing: 18) {
                         ForEach(naLista) { f in cartao(f, l) }
@@ -75,7 +75,7 @@ struct AbaNoAr: View {
             } else if let e = erro {
                 Vazio(texto: "Não deu para falar com o servidor.", detalhe: e)
             } else {
-                Vazio(texto: "Procurando placas ligadas no servidor…")
+                Vazio(texto: "Procurando placas e câmeras…")
             }
         }
         // a lista acompanha as placas (ligadas, desligadas, ocupadas) a cada 5 s
@@ -85,7 +85,9 @@ struct AbaNoAr: View {
                 try? await Task.sleep(for: .seconds(5))
             }
         }
-        .sheet(isPresented: $adicionar) { adicionarPlaca }
+        .sheet(isPresented: $adicionar) {
+            AdicionarAr(lista: lista, escolhidas: escolhidas, guardar: guardar, carregar: carregar) { adicionar = false }.environmentObject(estado)
+        }
         .sheet(item: $qualidade) { f in
             JanelaQualidade(fonte: f, qualidades: lista?.qualidades ?? []) { r in atualizar(r) }
                 .environmentObject(estado)
@@ -106,7 +108,7 @@ struct AbaNoAr: View {
     private func atualizar(_ f: FonteAr) {
         if let l = lista, let i = l.fontes.firstIndex(where: { $0.id == f.id }) {
             var fs = l.fontes; fs[i] = f
-            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs, omniview: l.omniview)
+            lista = ListaAr(disponivel: l.disponivel, motivo: l.motivo, qualidades: l.qualidades, fontes: fs, conexoes: l.conexoes, rede: l.rede)
         }
         if estado.noAr?.fonte.id == f.id { estado.noAr?.mudou(f) }
     }
@@ -152,85 +154,207 @@ struct AbaNoAr: View {
                     }
                 }
             Text(f.nome).font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(f.ocupada ? "Aberta por outro app do servidor. Se for o OmniView, adicione a câmera dele em Adicionar." : f.descricao(l.qualidades))
+            Text(f.ocupada ? emUsoAr : f.descricao(l.qualidades))
                 .font(.caption).foregroundStyle(Cor.fraco).lineLimit(2)
         }
         .contentShape(Rectangle())
         .onTapGesture { if !f.ocupada { estado.abrirNoAr(f, qualidades: l.qualidades) } }
         .opacity(f.ocupada ? 0.6 : 1)
     }
+}
 
-    private var adicionarPlaca: some View {
+private let emUsoAr = "Em uso por outro aplicativo do servidor. Se ele compartilhar câmeras, peça acesso em Adicionar."
+
+extension ListaAr {
+    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr], conexoes: [ConexaoAr]?, rede: [CameraRedeAr]) {
+        self.conexoes = conexoes; self.rede = rede
+        self.disponivel = disponivel; self.motivo = motivo; self.qualidades = qualidades; self.fontes = fontes
+    }
+}
+
+/// Adicionar: placas e câmeras fora da lista deste aparelho, aplicativos do servidor que compartilham câmeras,
+/// outro servidor e câmeras de rede
+struct AdicionarAr: View {
+    let lista: ListaAr?
+    let escolhidas: [String]
+    let guardar: ([String]) -> Void
+    let carregar: () async -> Void
+    let fechar: () -> Void
+    @EnvironmentObject var estado: Estado
+    @State private var aplicativos: [AplicativoAr]?
+    @State private var indo = false
+
+    var body: some View {
         NavigationStack {
             List {
-                let minhas = escolhidas
-                let fora = (lista?.fontes ?? []).filter { !minhas.contains($0.id) }
+                let fora = (lista?.fontes ?? []).filter { !escolhidas.contains($0.id) }
                 Section {
-                    if fora.isEmpty { Text("Todas as placas e câmeras já estão na sua lista.").foregroundStyle(Cor.fraco) }
+                    if fora.isEmpty {
+                        Text((lista?.fontes ?? []).isEmpty ? "Nenhuma placa ou câmera ligada no servidor." : "Todas as placas e câmeras já estão na sua lista.").foregroundStyle(Cor.fraco)
+                    }
                     ForEach(fora) { f in
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(f.nome).font(.headline)
-                                Text(f.ocupada ? "Em uso por outro app do servidor. Se for o OmniView, adicione a câmera dele nesta mesma lista." : f.descricao(lista?.qualidades ?? []))
-                                    .font(.caption).foregroundStyle(Cor.fraco)
+                                Text(f.ocupada ? emUsoAr : f.descricao(lista?.qualidades ?? [])).font(.caption).foregroundStyle(Cor.fraco)
                             }
                             Spacer()
                             if !f.ocupada { Button("Adicionar") { guardar(escolhidas + [f.id]) }.botaoSistema(principal: true) }
                         }
                         .opacity(f.ocupada ? 0.6 : 1)
                     }
-                } footer: { Text("Placas ligadas no servidor e câmeras do OmniView.") }
-                SecaoOmniView(situacao: lista?.omniview) { await carregar() }
+                }
+                if let conexoes = lista?.conexoes {
+                    let novos = (aplicativos ?? []).filter { a in !conexoes.contains { $0.id == a.id } }
+                    if !conexoes.isEmpty || !novos.isEmpty || aplicativos == nil {
+                        Section("Câmeras de outros aplicativos") {
+                            ForEach(conexoes) { c in conexao(c) }
+                            ForEach(novos) { a in
+                                LinhaAplicativoAr(app: a.app, servidor: a.servidor, detalhe: "Compartilha câmeras. Quem administra \(a.app) precisa aprovar.") {
+                                    Button("Pedir acesso") { fazer { _ = try await estado.api.pedirAcessoAr(a.id) } }.botaoSistema(principal: true).disabled(indo)
+                                }
+                            }
+                            if aplicativos == nil { Text("Procurando câmeras compartilhadas neste servidor…").font(.footnote).foregroundStyle(Cor.fraco) }
+                        }
+                    }
+                    if let rede = lista?.rede, !rede.isEmpty {
+                        Section("Câmeras de rede") {
+                            ForEach(rede) { r in
+                                LinhaAplicativoAr(app: r.nome, servidor: "", detalhe: r.endereco) {
+                                    Button("Remover", role: .destructive) { fazer { _ = try await estado.api.removerRedeAr(r.id) } }.buttonStyle(.borderless).disabled(indo)
+                                }
+                            }
+                        }
+                    }
+                    Section {
+                        NavigationLink { OutroServidorAr(aoMudar: carregar).environmentObject(estado) } label: { Label("Outro servidor", systemImage: "server.rack") }
+                        NavigationLink {
+                            NovaCameraRedeAr { id in guardar(escolhidas + [id]); await carregar() }.environmentObject(estado)
+                        } label: { Label("Câmera de rede", systemImage: "web.camera") }
+                    }
+                }
             }
             .navigationTitle("Adicionar").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto") { adicionar = false } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Pronto", action: fechar) } }
+            .task { aplicativos = (try? await estado.api.procurarAr()) ?? [] }
+            // acompanha as placas que ficam livres e os pedidos aprovados enquanto está aberta
             .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); await carregar() } }
         }
         .presentationDetents([.medium, .large])
     }
-}
 
-extension ListaAr {
-    init(disponivel: Bool, motivo: String?, qualidades: [QualidadeAr], fontes: [FonteAr], omniview: OmniViewAr?) {
-        self.omniview = omniview
-        self.disponivel = disponivel; self.motivo = motivo; self.qualidades = qualidades; self.fontes = fontes
-    }
-}
-
-/// Ligar o servidor do Calivix ao OmniView: endereço e código de um acesso criado lá (Ajustes › OmniView Elo)
-struct SecaoOmniView: View {
-    let situacao: OmniViewAr?
-    let aoMudar: () async -> Void
-    @EnvironmentObject var estado: Estado
-    @State private var url = ""
-    @State private var codigo = ""
-    @State private var indo = false
-
-    var body: some View {
-        if let s = situacao, s.conectado {
-            Section("OmniView") {
-                Text("Conectado a \(s.servidor ?? "OmniView") · \(s.cameras == 1 ? "1 câmera liberada" : "\(s.cameras ?? 0) câmeras liberadas")")
-                if let e = s.erro, !e.isEmpty { Text(e).font(.footnote).foregroundStyle(Cor.fraco) }
-                Button("Desconectar", role: .destructive) { fazer { _ = try await estado.api.desconectarOmniView() } }.disabled(indo)
+    private func conexao(_ c: ConexaoAr) -> some View {
+        let detalhe = c.estado == "pendente" ? "Aprove o pedido em \(c.app). Confira o código \(c.codigo ?? "")."
+            : !c.erro.isEmpty ? c.erro : c.cameras == 1 ? "1 câmera no No Ar" : "\(c.cameras) câmeras no No Ar"
+        return LinhaAplicativoAr(app: c.app, servidor: c.servidor, detalhe: detalhe) {
+            HStack {
+                if !["ligada", "pendente"].contains(c.estado) {
+                    Button("Pedir de novo") { fazer { _ = try await estado.api.pedirAcessoAr(c.id) } }.botaoSistema(principal: true)
+                }
+                Button(c.estado == "ligada" ? "Desconectar" : c.estado == "pendente" ? "Cancelar" : "Remover", role: .destructive) { fazer { _ = try await estado.api.desconectarAr(c.id) } }.buttonStyle(.borderless)
             }
-        } else if situacao != nil {
-            Section {
-                TextField("Endereço, ex.: http://192.168.0.10:8788", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Código do acesso", text: $codigo).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                Button(indo ? "Conectando…" : "Conectar") { fazer { _ = try await estado.api.conectarOmniView(url: url, codigo: codigo); codigo = "" } }
-                    .disabled(indo || url.isEmpty || codigo.isEmpty)
-            } header: { Text("Câmeras do OmniView") } footer: {
-                Text("No OmniView, abra Ajustes › OmniView Elo, crie um acesso com o nome Calivix, escolha as câmeras e traga o código para cá. Todos os aparelhos do seu Calivix vão poder ver essas câmeras.")
-            }
+            .disabled(indo)
         }
     }
 
     private func fazer(_ acao: @escaping () async throws -> Void) {
         indo = true
         Task {
-            do { try await acao(); await aoMudar() } catch { estado.mostrar(error) }
+            do { try await acao(); await carregar() } catch { estado.mostrar(error) }
             indo = false
         }
+    }
+}
+
+private struct LinhaAplicativoAr<B: View>: View {
+    let app: String
+    let servidor: String
+    let detalhe: String
+    @ViewBuilder let botoes: () -> B
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(servidor.isEmpty ? app : "\(app) · \(servidor)").font(.headline)
+                Text(detalhe).font(.caption).foregroundStyle(Cor.fraco)
+            }
+            Spacer()
+            botoes()
+        }
+    }
+}
+
+/// Câmeras compartilhadas por aplicativos de outro servidor: basta o endereço; o acesso é aprovado por lá
+struct OutroServidorAr: View {
+    let aoMudar: () async -> Void
+    @EnvironmentObject var estado: Estado
+    @Environment(\.dismiss) private var voltar
+    @State private var endereco = ""
+    @State private var achados: [AplicativoAr]?
+    @State private var indo = false
+
+    var body: some View {
+        List {
+            Section {
+                TextField("192.168.0.10", text: $endereco).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(procurar)
+                Button(indo ? "Procurando…" : "Procurar", action: procurar).disabled(indo || endereco.trimmingCharacters(in: .whitespaces).isEmpty)
+            } header: { Text("Endereço do servidor") } footer: { Text("O Calivix procura os aplicativos que compartilham câmeras nesse servidor.") }
+            if let l = achados {
+                Section {
+                    if l.isEmpty { Text("Nenhum aplicativo desse servidor está compartilhando câmeras. Veja se o compartilhamento está ligado nele.").foregroundStyle(Cor.fraco) }
+                    ForEach(l) { a in
+                        LinhaAplicativoAr(app: a.app, servidor: a.servidor, detalhe: a.estado == "ligada" ? "Já conectado." : "Quem administra \(a.app) precisa aprovar.") {
+                            if a.estado != "ligada" { Button("Pedir acesso") { pedir(a) }.botaoSistema(principal: true).disabled(indo) }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Outro servidor")
+    }
+    private func procurar() {
+        guard !indo else { return }
+        indo = true; achados = nil
+        Task { do { achados = try await estado.api.procurarAr(endereco) } catch { estado.mostrar(error) }; indo = false }
+    }
+    private func pedir(_ a: AplicativoAr) {
+        indo = true
+        Task { do { _ = try await estado.api.pedirAcessoAr(a.id); await aoMudar(); voltar() } catch { estado.mostrar(error) }; indo = false }
+    }
+}
+
+/// Câmera de rede de qualquer marca: ONVIF pelo endereço dela, ou o endereço RTSP completo
+struct NovaCameraRedeAr: View {
+    let aoAdicionar: (String) async -> Void
+    @EnvironmentObject var estado: Estado
+    @Environment(\.dismiss) private var voltar
+    @State private var endereco = ""
+    @State private var usuario = ""
+    @State private var senha = ""
+    @State private var nome = ""
+    @State private var indo = false
+
+    var body: some View {
+        List {
+            Section {
+                TextField("192.168.0.20 ou rtsp://…", text: $endereco).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Usuário", text: $usuario).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Senha", text: $senha)
+                TextField("Nome, ex.: Entrada", text: $nome)
+            } footer: { Text("Para câmeras com ONVIF, basta o endereço dela. Nas outras, use o endereço RTSP completo, que está no manual.") }
+            Button(indo ? "Testando a câmera…" : "Adicionar") {
+                indo = true
+                Task {
+                    do {
+                        let r = try await estado.api.adicionarRedeAr(["endereco": endereco, "usuario": usuario, "senha": senha, "nome": nome])
+                        if let id = r.nova { await aoAdicionar(id) }
+                        voltar()
+                    } catch { estado.mostrar(error) }
+                    indo = false
+                }
+            }
+            .disabled(indo || endereco.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .navigationTitle("Câmera de rede")
     }
 }
 

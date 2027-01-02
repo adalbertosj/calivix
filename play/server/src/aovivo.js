@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { criarOmniView } from './omniview.js';
+import { criarCameras } from './cameras.js';
 
 const GO2RTC = (process.env.GO2RTC_URL || 'http://host.docker.internal:8559').replace(/\/$/, '');
 const PORTA_API = Number(new URL(GO2RTC).port || 8559);
@@ -48,7 +48,7 @@ const DEGRAUS = [
 // O go2rtc só aceita transmissões com ffmpeg escritas no arquivo de configuração dele. Para não reiniciá-lo a cada
 // placa nova ou troca de qualidade, ele tem vagas fixas: cada vaga roda o comando que o servidor deixa em
 // vagas/<n>.cmd (e para sozinha quando o comando muda; quem estiver assistindo reconecta com o novo).
-// 2.0.62: 24 vagas (eram 8): além das placas, as câmeras do OmniView
+// 2.0.62: 24 vagas (eram 8): além das placas, as câmeras de outros aplicativos e as de rede
 const VAGAS = 24;
 const SCRIPT_VAGA = `#!/bin/sh
 # Gerado pelo Calivix: roda o ffmpeg da placa desta vaga (vagas/<n>.cmd); se o comando mudar, para.
@@ -66,7 +66,7 @@ antes=$(cksum < "$arq")
 # placa travada (2.0.39): a placa USB às vezes para de entregar quadros (o ffmpeg abre e fica esperando) e depois
 # responde "Resource busy" para sempre, derrubando a transmissão em todos os aparelhos até alguém tirar o cabo.
 # Se em 20 s nenhum quadro sair, reinicia a placa pela USB (no máximo a cada 2 min).
-# 2.0.63: "ocupada" só reinicia se ela travou aqui nos últimos 10 min; senão é outro app usando (OmniView…), e
+# 2.0.63: "ocupada" só reinicia se ela travou aqui nos últimos 10 min; senão é outro app usando, e
 # reiniciar derrubava a câmera nele.
 dev=$(sed -n 's/.*-f v4l2 .*-i \\(\\/dev\\/video[0-9]*\\).*/\\1/p' "$arq")
 prog="/config/vagas/$1.prog"; log="/config/vagas/$1.log"
@@ -118,14 +118,14 @@ case "$2" in
 ${DEGRAUS.map((d, i) => `  ${i + 1}) alt=${d.altura}; kb=${d.kbps};;`).join('\n')}
   *) exit 1;;
 esac
-# câmera do OmniView: os quadros passam nos horários deles (algumas não informam a taxa, e o ffmpeg os repetia)
+# câmera compartilhada ou de rede: os quadros passam nos horários deles (algumas não informam a taxa, e o ffmpeg os repetia)
 ritmo=""; grep -q '^node ' "/config/vagas/$1.cmd" && ritmo="-fps_mode passthrough"
 exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -rtsp_transport tcp -i "rtsp://127.0.0.1:${PORTA_RTSP}/vaga$1" \\
   -map 0:v -map 0:a? -vf "scale=-2:'min($alt,ih)':flags=bicubic" $ritmo \\
   -c:v libx264 -preset medium -tune zerolatency -profile:v high -pix_fmt yuv420p -g 30 -keyint_min 30 -bf 0 \\
   -b:v \${kb}k -maxrate \${kb}k -bufsize \${kb}k -c:a copy -f rtsp "$3"
 `;
-// 2.0.62: a câmera do OmniView em H.265 passa como ela é; só para o aparelho que não toca H.265 ao vivo ela é convertida
+// 2.0.62: a câmera compartilhada em H.265 passa como ela é; só para o aparelho que não toca H.265 ao vivo ela é convertida
 // para H.264, com qualidade alta, enquanto ele assiste.
 const SCRIPT_H264 = `#!/bin/sh
 # Gerado pelo Calivix: a câmera da vaga $1 em H.264, para aparelhos que não tocam H.265.
@@ -209,7 +209,8 @@ export function criarAoVivo({ dados, db, gravar }) {
   let senha = ler(arqSenha);
   if (!/^[\w-]{20,}$/.test(senha)) { senha = crypto.randomBytes(24).toString('base64url'); fs.writeFileSync(arqSenha, senha, { mode: 0o600 }); }
   const auth = 'Basic ' + Buffer.from('calivix:' + senha).toString('base64');
-  const omniview = criarOmniView({ dir });
+  // câmeras compartilhadas por outros aplicativos e câmeras de rede (2.0.64)
+  const cameras = criarCameras({ dir, portasProprias: [Number(process.env.PORT || 8798), PORTA_API, PORTA_WEBRTC], aoMudar: () => { cache.em = 0; } });
   const yaml = [
     '# Gerado pelo Calivix (aba Ao vivo › No Ar). Não edite: é refeito sempre que o servidor começa.',
     'api:',
@@ -291,11 +292,11 @@ export function criarAoVivo({ dados, db, gravar }) {
         if (usb && d && path.dirname(d) === usb) { som = { cartao: Number(c.slice(4)), nome: ler(path.join(SYS, 'class/sound', c, 'id')) }; break; }
       }
       formatos.sort((a, b) => ordemFormato(a.formato) - ordemFormato(b.formato));
-      fontes.push({ id, disp, nomeOriginal: produto, fabricante, som, formatos });
+      fontes.push({ id, disp, usb: info('serial') ? chave : null, nomeOriginal: produto, fabricante, som, formatos });
     }
     // fonte de teste (só com AOVIVO_TESTE=1): imagem e som gerados, para testar sem placa
     if (process.env.AOVIVO_TESTE === '1') fontes.push({ id: 'teste', disp: null, teste: true, nomeOriginal: 'Fonte de teste', fabricante: '', som: { cartao: -1 }, formatos: [{ formato: 'teste', modos: [{ w: 1920, h: 1080, fps: [30, 60] }] }] });
-    fontes.push(...await omniview.fontes());
+    fontes.push(...await cameras.fontes());
     cache = { em: Date.now(), fontes };
     try { escreverVagas(fontes); } catch (e) { console.log('Ao vivo: vagas: ' + e.message); }
     return fontes;
@@ -326,13 +327,14 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   function comando(fonte) {
     const aj = ajustesDe(fonte.id);
-    // câmera do OmniView: na Máxima, o vídeo passa sem comprimir de novo; nas outras, é convertido para a altura pedida
-    if (fonte.omni) {
+    // câmera compartilhada ou de rede: na Máxima, o vídeo passa sem comprimir de novo; nas outras, é convertido para a
+    // altura pedida (e também na Máxima, se os aparelhos não tocarem o formato dela)
+    if (fonte.cam) {
       const alvo = QUALIDADES_AO_VIVO[aj.qualidade] || QUALIDADES_AO_VIVO.maxima, m = fonte.medida;
-      const copia = alvo === QUALIDADES_AO_VIVO.maxima;
+      const copia = alvo === QUALIDADES_AO_VIVO.maxima && !fonte.converter;
       return {
-        src: `exec:node /config/omniview.mjs ${fonte.omni} ${copia ? 'copia' : `${alvo.altura}:${alvo.kbps}:${alvo.crf}`} ${aj.som && fonte.som ? 1 : 0} {output}`,
-        modo: { w: m?.w || 1920, h: m?.h || 1080, fps: m?.fps || 30, formato: 'omniview', saidaAltura: Math.min(m?.h || 1080, alvo.altura) },
+        src: `exec:node /config/camera.mjs ${fonte.id} ${copia ? 'copia' : `${alvo.altura}:${alvo.kbps}:${alvo.crf}`} ${aj.som && fonte.som ? 1 : 0} {output}`,
+        modo: { w: m?.w || 1920, h: m?.h || 1080, fps: m?.fps || 30, formato: 'camera', saidaAltura: Math.min(m?.h || 1080, alvo.altura) },
       };
     }
     const m = escolherModo(fonte, aj);
@@ -458,7 +460,7 @@ export function criarAoVivo({ dados, db, gravar }) {
         ds.map((_, i) => `-map '[o${i}]'` + (temSom ? ' -map 0:a' : '')).join(' '),
         gpu ? '-c:v hevc_vaapi -rc_mode VBR -tag:v hev1' : '-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -bf 0',
         taxas,
-        fonte.omni ? '-fps_mode passthrough' : '',
+        fonte.cam ? '-fps_mode passthrough' : '',
         // um quadro completo a cada segundo: cada pedaço começa nele
         `-force_key_frames 'expr:gte(t,n_forced*1)'`,
         temSom ? '-c:a aac -b:a 128k -ac 2' : '',
@@ -518,7 +520,7 @@ export function criarAoVivo({ dados, db, gravar }) {
     return { caminho, tipo };
   }
 
-  // 2.0.18: placas abertas por outro app do Umbrel (OmniView, EndoScope…): o vigia do go2rtc testa e o servidor
+  // 2.0.18: placas abertas por outro app do Umbrel: o vigia do go2rtc testa e o servidor
   // só lê. Testa de novo a cada 15 s as ocupadas e a cada 2 min as livres (numa câmera livre, o teste acende a
   // luz dela por um instante); as que o Calivix está transmitindo não são testadas.
   // 2.0.23: vale sempre o último resultado do teste, mesmo antigo (o teste novo corre por trás). Antes, depois de
@@ -529,7 +531,7 @@ export function criarAoVivo({ dados, db, gravar }) {
   function ocupadas(fontes, st) {
     const agora = Date.now(), pedir = [], res = new Set(), semTeste = [];
     for (const f of fontes) {
-      if (!f.disp || f.teste || f.omni || (st[nomeStream(f.id)]?.consumers || []).length) continue;
+      if (!f.disp || f.teste || f.cam || (st[nomeStream(f.id)]?.consumers || []).length) continue;
       const arq = path.join(dirSondar, path.basename(f.disp));
       let estado = '', idade = Infinity;
       try { idade = agora - fs.statSync(arq).mtimeMs; estado = ler(arq); } catch {}
@@ -551,23 +553,26 @@ export function criarAoVivo({ dados, db, gravar }) {
 
   async function lista() {
     let fontes;
-    try { fontes = await placas(); } catch (e) { return { disponivel: false, omniview: omniview.situacao(), motivo: 'O transmissor do servidor (go2rtc) não respondeu. Atualize ou reinicie o Calivix no servidor.', fontes: [] }; }
+    try { fontes = await placas(); } catch (e) { return { disponivel: false, ...cameras.situacao(), motivo: 'O transmissor do servidor (go2rtc) não respondeu. Atualize ou reinicie o Calivix no servidor.', fontes: [] }; }
     const st = await streams();
     const emUso = await ocupadasJa(fontes, st);
+    // placa em uso por um aplicativo que a compartilha: vale a câmera compartilhada, que funciona
+    const compartilhadas = new Set(fontes.filter((f) => f.cam && f.usb).map((f) => f.usb));
+    fontes = fontes.filter((f) => !(f.disp && f.usb && emUso.has(f.id) && compartilhadas.has(f.usb)));
     return {
       disponivel: true,
-      omniview: omniview.situacao(),
+      ...cameras.situacao(),
       qualidades: Object.entries(QUALIDADES_AO_VIVO).map(([id, q]) => ({ id, nome: q.nome })),
       fontes: fontes.map((f) => {
         const aj = ajustesDe(f.id);
         let modo = null;
         try { modo = comando(f).modo; } catch {}
-        if (f.omni && !f.medida) modo = null; // ainda não assistida: a resolução aparece depois da primeira vez
+        if (f.cam && !f.medida) modo = null; // ainda não assistida: a resolução aparece depois da primeira vez
         return {
           id: f.id, nome: A.nomes[f.id] || f.nomeOriginal, nomeOriginal: f.nomeOriginal, fabricante: f.fabricante,
           temSom: !!f.som, ajustes: aj, modo, niveis: niveis(modo, aj), ...resumoModos(f),
           assistindo: (st[nomeStream(f.id)]?.consumers || []).length, controle: A.controle[f.id] || null, ocupada: emUso.has(f.id),
-          ...(f.omni ? { origem: 'OmniView' } : {}),
+          ...(f.cam ? { origem: f.origem } : {}),
         };
       }),
     };
@@ -602,7 +607,7 @@ export function criarAoVivo({ dados, db, gravar }) {
   // Um quadro (JPEG) da imagem da placa agora: para descobrir qual aparelho está ligado no HDMI dela.
   async function quadro(id) {
     const f = await fonte(id);
-    if (f.omni) return omniview.quadro(f.mini || f.omni);
+    if (f.cam?.conexao) return cameras.quadro(f);
     if (!A.vagas[id]) throw Object.assign(new Error('Placa sem vaga no transmissor'), { status: 409 });
     const r = await g2('/api/frame.jpeg?src=' + nomeStream(id), { espera: 12000 });
     return Buffer.from(await r.arrayBuffer());
@@ -615,12 +620,12 @@ export function criarAoVivo({ dados, db, gravar }) {
     await garantir(f);
     const n = Number.isInteger(nivel) && nivel > 0 && nivel <= DEGRAUS.length ? nivel : 0;
     // vídeo em H.265 sem conversão, e o aparelho não disse que o toca: recebe a versão em H.264
-    const h264 = f.omni && f.codec !== 'h264' && ajustesDe(id).qualidade === 'maxima' && !/^a=rtpmap:\d+ H265\//im.test(oferta);
+    const h264 = f.cam && f.codec === 'h265' && !f.converter && ajustesDe(id).qualidade === 'maxima' && !/^a=rtpmap:\d+ H265\//im.test(oferta);
     try {
       const r = await g2(`/api/webrtc?src=${encodeURIComponent(nomeStream(id) + (n ? '_' + n : h264 ? '_h264' : ''))}`, { method: 'POST', headers: { 'content-type': 'application/sdp' }, body: oferta, espera: 15000 });
       return await r.text();
     } catch (e) {
-      if (f.omni) throw Object.assign(new Error('A câmera não respondeu no OmniView. Veja se ela aparece por lá e tente de novo.'), { status: 502 });
+      if (f.cam) throw Object.assign(new Error(f.cam.rede ? 'A câmera não respondeu. Veja se ela está ligada e tente de novo.' : `A câmera não respondeu em ${f.origem}. Veja se ela aparece por lá e tente de novo.`), { status: 502 });
       // erros do ffmpeg em palavras simples
       if (/Resource busy|Device or resource busy/i.test(e.message)) throw Object.assign(new Error('A placa está sendo usada por outro app do servidor. Feche o uso dela por lá e tente de novo.'), { status: 409 });
       if (/No such file|No such device/i.test(e.message)) { cache.em = 0; throw Object.assign(new Error('A placa foi desligada do servidor.'), { status: 404 }); }
@@ -641,11 +646,13 @@ export function criarAoVivo({ dados, db, gravar }) {
   }
 
   const refazer = async (r) => { cache.em = 0; await placas().catch(() => {}); return r; };
-  const omni = {
-    situacao: () => omniview.situacao(),
-    conectar: async (b) => refazer(await omniview.conectar(b)),
-    desconectar: () => refazer(omniview.desconectar()),
+  const origens = {
+    procurar: (b) => cameras.procurar(b),
+    conectar: (b) => cameras.conectar(b),
+    desconectar: (id) => refazer(cameras.desconectar(id)),
+    adicionarRede: async (b) => refazer(await cameras.adicionarRede(b)),
+    removerRede: (id) => refazer(cameras.removerRede(id)),
   };
 
-  return { omni, lista, alterar, webrtc, hls, quadro, continuo };
+  return { origens, lista, alterar, webrtc, hls, quadro, continuo };
 }

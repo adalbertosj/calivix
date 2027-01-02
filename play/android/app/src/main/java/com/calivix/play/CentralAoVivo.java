@@ -104,7 +104,7 @@ public class CentralAoVivo extends Activity {
         t.setPadding(dp(14), 0, dp(18), 0);
         topo.addView(t);
         chipMao = subAba(MAO, "Na Mão", "placa ligada nesta box");
-        chipAr = subAba(AR, "No Ar", "placas ligadas no servidor");
+        chipAr = subAba(AR, "No Ar", "placas e câmeras do servidor");
         topo.addView(chipMao);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.leftMargin = dp(10);
@@ -232,7 +232,7 @@ public class CentralAoVivo extends Activity {
     private final Runnable atualizarAr = () -> { if (visivel && AR.equals(sub)) carregarAr(false); };
 
     private void carregarAr(boolean primeira) {
-        if (primeira) vazio("Procurando placas ligadas no servidor…", null);
+        if (primeira) vazio("Procurando placas e câmeras…", null);
         Api.pedir(this, "GET", "/api/aovivo", null, j -> {
             if (!AR.equals(sub) || !visivel) return;
             ultimaAr = j;
@@ -256,7 +256,7 @@ public class CentralAoVivo extends Activity {
     private void mostrarAr(JSONObject j) {
         if (!j.optBoolean("disponivel")) { vazio("A transmissão pelo servidor não está funcionando.", j.optString("motivo", "")); return; }
         JSONArray fs = j.optJSONArray("fontes");
-        if (fs == null || fs.length() == 0) { vazio("Nenhuma placa de captura ligada no servidor.", "Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos."); return; }
+        if (fs == null) fs = new JSONArray();
         View focado = getCurrentFocus();
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         corpo.removeAllViews();
@@ -266,15 +266,15 @@ public class CentralAoVivo extends Activity {
         int naLista = 0, fora = 0;
         for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naLista++; else fora++;
         if (naLista == 0) {
-            TextView t = texto("Nenhuma placa na sua lista.", 17, Color.WHITE); t.setPadding(0, dp(10), 0, dp(4)); corpo.addView(t);
-            TextView d = texto("Use Adicionar placa para escolher entre as placas ligadas no servidor.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
+            TextView t = texto("Nada na sua lista ainda.", 17, Color.WHITE); t.setPadding(0, dp(10), 0, dp(4)); corpo.addView(t);
+            TextView d = texto("Use Adicionar para escolher entre as placas ligadas no servidor e as câmeras de outros aplicativos.", 14, 0xff94a3b8); d.setPadding(0, 0, 0, dp(14)); corpo.addView(d);
         }
         // 2.0.35: cartões com a miniatura do que está passando em cada placa, como no app do iPhone
         comecarGrade();
         for (int i = 0; i < fs.length(); i++) if (minhas.contains(fs.optJSONObject(i).optString("id"))) naGrade(cartaoAr(j, fs.optJSONObject(i)));
         fecharGrade();
-        if (fora > 0) {
-            TextView ad = botao("＋  Adicionar placa  (" + fora + ")", naLista == 0);
+        {
+            TextView ad = botao("＋  Adicionar placa ou câmera" + (fora > 0 ? "  (" + fora + ")" : ""), naLista == 0);
             ad.setTag("adicionar");
             ad.setOnClickListener(v -> abrirAdicionar());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -306,13 +306,96 @@ public class CentralAoVivo extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(listaAd);
         dialogoAd = new AlertDialog.Builder(this)
-            .setTitle("Adicionar placa")
+            .setTitle("Adicionar placa ou câmera")
             .setView(sv)
+            .setNeutralButton("Outro servidor…", (d, i) -> outroServidor())
             .setPositiveButton("Pronto", null)
             .create();
         dialogoAd.setOnDismissListener(d -> { dialogoAd = null; assinaturaAr = ""; if (ultimaAr != null) mostrarAr(ultimaAr); });
+        aplicativosAd = null;
         encherAdicionar();
         dialogoAd.show();
+        procurarAplicativos("", l -> { aplicativosAd = l; encherAdicionar(); });
+    }
+
+    // ---------- câmeras compartilhadas por outros aplicativos (docs/cameras-compartilhadas.md) ----------
+    private JSONArray aplicativosAd; // deste servidor; null enquanto procura
+    private interface Achados { void ok(JSONArray l); }
+
+    private static JSONObject corpoJson(String k, String v) {
+        JSONObject o = new JSONObject();
+        try { o.put(k, v); } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+        return o;
+    }
+    private void procurarAplicativos(String endereco, Achados a) {
+        Api.pedir(this, "POST", "/api/aovivo/procurar", corpoJson("endereco", endereco), j -> {
+            JSONArray l = j.optJSONArray("aplicativos");
+            a.ok(l != null ? l : new JSONArray());
+        }, (msg, st) -> {
+            a.ok(new JSONArray());
+            if (!endereco.isEmpty()) Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        });
+    }
+    private void pedirAcesso(String id) {
+        Api.pedir(this, "POST", "/api/aovivo/conexoes", corpoJson("id", id), j -> relerAr(), (msg, st) -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+    }
+    private void relerAr() { h.removeCallbacks(atualizarAr); assinaturaAr = ""; carregarAr(false); }
+
+    private void outroServidor() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint("192.168.0.10");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        new AlertDialog.Builder(this).setTitle("Endereço do servidor").setView(e)
+            .setPositiveButton("Procurar", (d, i) -> {
+                if (e.getText().toString().trim().isEmpty()) return;
+                Toast.makeText(this, "Procurando…", Toast.LENGTH_SHORT).show();
+                procurarAplicativos(e.getText().toString().trim(), this::escolherAplicativo);
+            })
+            .setNegativeButton("Cancelar", null).show();
+    }
+    private void escolherAplicativo(JSONArray l) {
+        if (isFinishing()) return;
+        if (l.length() == 0) { Toast.makeText(this, "Nenhum aplicativo desse servidor está compartilhando câmeras.", Toast.LENGTH_LONG).show(); return; }
+        String[] nomes = new String[l.length()];
+        for (int i = 0; i < nomes.length; i++) nomes[i] = nomeAplicativo(l.optJSONObject(i));
+        new AlertDialog.Builder(this).setTitle("Pedir acesso a")
+            .setItems(nomes, (d, i) -> { pedirAcesso(l.optJSONObject(i).optString("id")); abrirAdicionar(); })
+            .setNegativeButton("Cancelar", null).show();
+    }
+    private static String nomeAplicativo(JSONObject a) {
+        String s = a.optString("servidor");
+        return a.optString("app") + (s.isEmpty() ? "" : " · " + s);
+    }
+    /** Os pedidos e os aplicativos deste servidor, no fim da janela Adicionar. */
+    private void encherAplicativos() {
+        JSONArray cs = ultimaAr.optJSONArray("conexoes");
+        if (cs == null) return; // servidor antigo
+        java.util.Set<String> vistos = new java.util.HashSet<>();
+        for (int i = 0; i < cs.length(); i++) {
+            JSONObject c = cs.optJSONObject(i);
+            vistos.add(c.optString("id"));
+            String est = c.optString("estado"), erro = c.optString("erro");
+            int n = c.optInt("cameras");
+            String d = "pendente".equals(est) ? "Aprove o pedido em " + c.optString("app") + ". Confira o código " + c.optString("codigo") + "."
+                : !erro.isEmpty() ? erro : n == 1 ? "1 câmera no No Ar" : n + " câmeras no No Ar";
+            TextView t = texto(nomeAplicativo(c) + "\n" + d, 14, 0xff64748b);
+            t.setPadding(0, dp(8), 0, dp(8));
+            listaAd.addView(t);
+            if (!"pendente".equals(est) && !"ligada".equals(est)) botaoAcesso("Pedir de novo", c.optString("id"));
+        }
+        for (int i = 0; aplicativosAd != null && i < aplicativosAd.length(); i++) {
+            JSONObject a = aplicativosAd.optJSONObject(i);
+            if (!vistos.contains(a.optString("id"))) botaoAcesso("Pedir acesso às câmeras de " + nomeAplicativo(a), a.optString("id"));
+        }
+    }
+    private void botaoAcesso(String rotulo, String id) {
+        TextView b = botao(rotulo, true);
+        b.setTag("app:" + id);
+        b.setOnClickListener(v -> pedirAcesso(id));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(8);
+        listaAd.addView(b, lp);
     }
 
     private void encherAdicionar() {
@@ -320,7 +403,7 @@ public class CentralAoVivo extends Activity {
         View focado = dialogoAd != null && dialogoAd.getWindow() != null ? dialogoAd.getWindow().getCurrentFocus() : null;
         String focadoTag = focado != null && focado.getTag() != null ? focado.getTag().toString() : null;
         listaAd.removeAllViews();
-        TextView exp = texto("Placas ligadas no servidor e câmeras do OmniView. Para ligar o OmniView, use o Calivix no navegador, no Mac ou no iPhone.", 14, 0xff64748b);
+        TextView exp = texto("Placas ligadas no servidor e câmeras de outros aplicativos. Câmeras de rede são cadastradas no navegador, no Mac ou no iPhone.", 14, 0xff64748b);
         exp.setPadding(0, 0, 0, dp(10));
         listaAd.addView(exp);
         JSONArray fs = ultimaAr.optJSONArray("fontes");
@@ -345,7 +428,8 @@ public class CentralAoVivo extends Activity {
             lp.bottomMargin = dp(8);
             listaAd.addView(b, lp);
         }
-        if (n == 0) listaAd.addView(texto("Todas as placas do servidor já estão na sua lista.", 15, 0xff64748b));
+        if (n == 0) listaAd.addView(texto(fs == null || fs.length() == 0 ? "Nenhuma placa ou câmera ligada no servidor." : "Todas as placas e câmeras já estão na sua lista.", 15, 0xff64748b));
+        encherAplicativos();
         if (focadoTag != null) { View v = listaAd.findViewWithTag(focadoTag); if (v != null && v.isFocusable()) v.requestFocus(); }
     }
 

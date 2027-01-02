@@ -313,12 +313,12 @@ async function api(req, res, url) {
 
   // ao vivo pelo servidor ("No Ar"): placas de captura ligadas no Umbrel; nomes e qualidade valem para todos os aparelhos
   if (p === '/api/aovivo' && m === 'GET') return json(res, 200, await aoVivo.lista());
-  // câmeras do OmniView no No Ar: conectar com o código de um acesso criado lá (Ajustes › OmniView Elo) e desconectar
-  if (p === '/api/aovivo/omniview') {
-    if (m === 'GET') return json(res, 200, aoVivo.omni.situacao());
-    if (m === 'POST') return json(res, 200, await aoVivo.omni.conectar(await corpo(req)));
-    if (m === 'DELETE') return json(res, 200, await aoVivo.omni.desconectar());
-  }
+  // câmeras compartilhadas por outros aplicativos (docs/cameras-compartilhadas.md) e câmeras de rede
+  if (p === '/api/aovivo/procurar' && m === 'POST') return json(res, 200, await aoVivo.origens.procurar(await corpo(req)));
+  if (p === '/api/aovivo/conexoes' && m === 'POST') return json(res, 200, await aoVivo.origens.conectar(await corpo(req)));
+  if ((r = /^\/api\/aovivo\/conexoes\/([\w-]+)$/.exec(p)) && m === 'DELETE') return json(res, 200, await aoVivo.origens.desconectar(r[1]));
+  if (p === '/api/aovivo/rede' && m === 'POST') return json(res, 200, await aoVivo.origens.adicionarRede(await corpo(req)));
+  if ((r = /^\/api\/aovivo\/rede\/(\w+)$/.exec(p)) && m === 'DELETE') return json(res, 200, await aoVivo.origens.removerRede(r[1]));
   if ((r = /^\/api\/aovivo\/(\w+)$/.exec(p)) && m === 'PATCH') return json(res, 200, await aoVivo.alterar(r[1], await corpo(req)));
   // miniatura da placa: um quadro da imagem dela, renovado no máximo a cada minuto e guardado em disco (se a placa
   // não responder agora, vale o último). A aba Ao vivo dos apps mostra o que está passando, como as capturas das TVs.

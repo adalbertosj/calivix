@@ -16,7 +16,7 @@ struct FonteAr: Decodable, Identifiable, Hashable {
     let assistindo: Int
     let ocupada: Bool
     let maxF: Double
-    /// "OmniView" nas câmeras que vêm dele; nil nas placas do servidor
+    /// O aplicativo que compartilha a câmera, ou "Câmera de rede"; nil nas placas do servidor
     let origem: String?
 
     enum K: String, CodingKey { case id, nome, nomeOriginal, temSom, ajustes, modo, assistindo, ocupada, maxF, origem }
@@ -35,23 +35,31 @@ struct FonteAr: Decodable, Identifiable, Hashable {
     }
 }
 
-/// Ligação do servidor do Calivix com o OmniView (as câmeras dele aparecem no No Ar)
-struct OmniViewAr: Decodable, Hashable { let conectado: Bool; let servidor: String?; let cameras: Int?; let erro: String? }
+/// Aplicativo que compartilha câmeras com o Calivix (docs/cameras-compartilhadas.md).
+/// estado: pendente, ligada, recusada, vencida ou removida
+struct ConexaoAr: Decodable, Identifiable, Hashable { let id: String; let app: String; let servidor: String; let estado: String; let cameras: Int; let erro: String; let codigo: String? }
+struct CameraRedeAr: Decodable, Identifiable, Hashable { let id: String; let nome: String; let endereco: String }
+struct AplicativoAr: Decodable, Identifiable, Hashable { let id: String; let app: String; let servidor: String; let estado: String? }
+struct AplicativosAr: Decodable { let aplicativos: [AplicativoAr] }
+struct OrigensAr: Decodable { let conexoes: [ConexaoAr]; let rede: [CameraRedeAr]; let nova: String? }
 
 struct ListaAr: Decodable {
     let disponivel: Bool
     let motivo: String?
     let qualidades: [QualidadeAr]
     let fontes: [FonteAr]
-    var omniview: OmniViewAr? = nil
-    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes, omniview }
+    /// nil quando o servidor é antigo e não conhece as câmeras compartilhadas
+    var conexoes: [ConexaoAr]? = nil
+    var rede: [CameraRedeAr] = []
+    enum K: String, CodingKey { case disponivel, motivo, qualidades, fontes, conexoes, rede }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         disponivel = (try? c.decode(Bool.self, forKey: .disponivel)) ?? false
         motivo = try? c.decode(String.self, forKey: .motivo)
         qualidades = (try? c.decode([QualidadeAr].self, forKey: .qualidades)) ?? []
         fontes = (try? c.decode([FonteAr].self, forKey: .fontes)) ?? []
-        omniview = try? c.decode(OmniViewAr.self, forKey: .omniview)
+        conexoes = try? c.decode([ConexaoAr].self, forKey: .conexoes)
+        rede = (try? c.decode([CameraRedeAr].self, forKey: .rede)) ?? []
     }
 }
 
@@ -72,8 +80,15 @@ extension FonteAr {
 
 extension Api {
     func listaAr() async throws -> ListaAr { try await chamar("GET", "/api/aovivo", espera: 15) }
-    func conectarOmniView(url: String, codigo: String) async throws -> OmniViewAr { try await chamar("POST", "/api/aovivo/omniview", ["url": url, "codigo": codigo], espera: 20) }
-    func desconectarOmniView() async throws -> OmniViewAr { try await chamar("DELETE", "/api/aovivo/omniview") }
+    /// Aplicativos que compartilham câmeras: neste servidor (sem endereço) ou em outro
+    func procurarAr(_ endereco: String = "") async throws -> [AplicativoAr] {
+        let r: AplicativosAr = try await chamar("POST", "/api/aovivo/procurar", ["endereco": endereco], espera: 45)
+        return r.aplicativos
+    }
+    func pedirAcessoAr(_ id: String) async throws -> OrigensAr { try await chamar("POST", "/api/aovivo/conexoes", ["id": id], espera: 15) }
+    func desconectarAr(_ id: String) async throws -> OrigensAr { try await chamar("DELETE", "/api/aovivo/conexoes/\(id)") }
+    func adicionarRedeAr(_ corpo: [String: Any]) async throws -> OrigensAr { try await chamar("POST", "/api/aovivo/rede", corpo, espera: 45) }
+    func removerRedeAr(_ id: String) async throws -> OrigensAr { try await chamar("DELETE", "/api/aovivo/rede/\(id)") }
     func alterarAr(_ id: String, _ corpo: [String: Any]) async throws -> FonteAr { try await chamar("PATCH", "/api/aovivo/\(id)", corpo) }
 
     /// Oferta SDP deste aparelho → resposta SDP do go2rtc

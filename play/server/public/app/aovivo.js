@@ -125,7 +125,7 @@ const AoVivo = (() => {
     if (!sub) sub = pref.get('aovivo.sub', null) || (disponivel() ? 'mao' : 'ar');
     el.innerHTML = `<div class="subabas">
         <button class="sub ${sub === 'mao' ? 'on' : ''}" data-sub="mao"><b>Na Mão</b><small>placa ligada neste aparelho</small></button>
-        <button class="sub ${sub === 'ar' ? 'on' : ''}" data-sub="ar"><b>No Ar</b><small>placas ligadas no servidor</small></button>
+        <button class="sub ${sub === 'ar' ? 'on' : ''}" data-sub="ar"><b>No Ar</b><small>placas e câmeras do servidor</small></button>
       </div><div id="subAo"></div>`;
     el.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => { sub = b.dataset.sub; pref.set('aovivo.sub', sub); desenharAba(el); });
     const alvo = $('#subAo', el);
@@ -247,65 +247,109 @@ const AoVivo = (() => {
   const escolhidas = () => { try { const v = JSON.parse(localStorage.getItem(CHAVE_LISTA) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const guardarEscolhidas = (v) => { try { localStorage.setItem(CHAVE_LISTA, JSON.stringify([...new Set(v)])); } catch {} };
 
-  // janela "Adicionar placa": as placas do Umbrel que ainda não estão na lista; as presas por outro app ficam apagadas
+  const EM_USO = 'Em uso por outro aplicativo do servidor. Se ele compartilhar câmeras, peça acesso em Adicionar.';
+  // janela "Adicionar": as placas e câmeras que ainda não estão na lista, os aplicativos deste servidor que compartilham
+  // câmeras (formato aberto: docs/cameras-compartilhadas.md), outro servidor e câmeras de rede
   function adicionarAr(el) {
+    let apps = null, ultimo = '';
+    const plural = (n) => (n === 1 ? '1 câmera' : n + ' câmeras');
     const montar = (cx) => {
       const minhas = escolhidas();
       const fora = (NA.fontes || []).filter((f) => !minhas.includes(f.id));
-      cx.querySelector('#placasAd').innerHTML = fora.map((f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}" style="width:100%;box-sizing:border-box${f.ocupada ? ';opacity:.6' : ''}">
+      const conexoes = NA.conexoes || [], rede = NA.rede || [];
+      const novos = (apps || []).filter((a) => !conexoes.some((c) => c.id === a.id));
+      const titulo = (a) => h(a.app) + (a.servidor ? ` <span class="fraco">· ${h(a.servidor)}</span>` : '');
+      const estado = (c) => (c.estado === 'pendente' ? `Aprove o pedido em ${h(c.app)}. Confira o código <b>${h(c.codigo || '')}</b>.` : c.erro ? h(c.erro) : plural(c.cameras) + ' no No Ar');
+      const html = `<div class="fontesAr" style="padding:0">${fora.map((f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}" style="width:100%;box-sizing:border-box${f.ocupada ? ';opacity:.6' : ''}">
           <div class="nomeAr"><h2>${h(f.nome)}</h2></div>
-          <p class="fraco">${f.ocupada ? 'Em uso por outro app do servidor. Se for o OmniView, adicione a câmera dele nesta mesma lista.' : h(descricaoFonte(f))}</p>
+          <p class="fraco">${f.ocupada ? EM_USO.replace(' em Adicionar', ' abaixo') : h(descricaoFonte(f))}</p>
           ${f.ocupada ? '' : `<div class="linha"><button class="b p" data-ad="${h(f.id)}">Adicionar</button></div>`}
-        </div>`).join('') || '<p class="fraco">Todas as placas e câmeras já estão na sua lista.</p>';
+        </div>`).join('') || `<p class="fraco">${(NA.fontes || []).length ? 'Todas as placas e câmeras já estão na sua lista.' : 'Nenhuma placa ou câmera ligada no servidor.'}</p>`}
+        ${conexoes.length || novos.length ? '<h3 style="margin:8px 0 0">Câmeras de outros aplicativos</h3>' : ''}
+        ${conexoes.map((c) => `<div class="caixaAo fonteAr" style="width:100%;box-sizing:border-box"><div class="nomeAr"><h2>${titulo(c)}</h2></div><p class="fraco">${estado(c)}</p>
+          <div class="linha">${['ligada', 'pendente'].includes(c.estado) ? '' : `<button class="b p" data-pedir="${h(c.id)}">Pedir de novo</button>`}<button class="b" data-sair="${h(c.id)}">${c.estado === 'ligada' ? 'Desconectar' : c.estado === 'pendente' ? 'Cancelar pedido' : 'Remover'}</button></div></div>`).join('')}
+        ${novos.map((a) => `<div class="caixaAo fonteAr" style="width:100%;box-sizing:border-box"><div class="nomeAr"><h2>${titulo(a)}</h2></div><p class="fraco">Compartilha câmeras. Quem administra ${h(a.app)} precisa aprovar.</p>
+          <div class="linha"><button class="b p" data-pedir="${h(a.id)}">Pedir acesso</button></div></div>`).join('')}
+        ${rede.length ? `<h3 style="margin:8px 0 0">Câmeras de rede</h3>${rede.map((r) => `<div class="caixaAo fonteAr" style="width:100%;box-sizing:border-box"><div class="nomeAr"><h2>${h(r.nome)}</h2></div><p class="fraco">${h(r.endereco)}</p><div class="linha"><button class="b" data-tirarrede="${h(r.id)}">Remover do servidor</button></div></div>`).join('')}` : ''}
+        ${apps ? '' : '<p class="fraco">Procurando câmeras compartilhadas neste servidor…</p>'}</div>`;
+      if (html === ultimo) return; // não troca o botão que a pessoa está tocando
+      ultimo = html;
+      cx.querySelector('#placasAd').innerHTML = html;
+      const fazer = (b, f) => { b.onclick = async () => { b.disabled = true; try { await f(); await reler(); } catch (e) { aviso(e.message); b.disabled = false; } if (cx.isConnected) montar(cx); }; };
       cx.querySelectorAll('[data-ad]').forEach((b) => b.onclick = () => { guardarEscolhidas([...escolhidas(), b.dataset.ad]); ultimaLista = ''; desenharNoAr(el, true); montar(cx); });
+      cx.querySelectorAll('[data-pedir]').forEach((b) => fazer(b, () => api('/api/aovivo/conexoes', 'POST', { id: b.dataset.pedir })));
+      cx.querySelectorAll('[data-sair]').forEach((b) => fazer(b, () => api('/api/aovivo/conexoes/' + b.dataset.sair, 'DELETE')));
+      cx.querySelectorAll('[data-tirarrede]').forEach((b) => fazer(b, () => api('/api/aovivo/rede/' + b.dataset.tirarrede, 'DELETE')));
     };
+    const reler = async () => { const j = await api('/api/aovivo'); if (j?.fontes) NA = j; };
     janela(`<h2>Adicionar placa ou câmera</h2>
-      <p class="fraco" style="font-size:13px">Placas ligadas no servidor e câmeras do OmniView.</p>
-      <div id="placasAd" class="fontesAr" style="padding:0"></div>
-      <div class="acoes"><button class="b" data-omni>OmniView…</button><button class="b p" data-fechar>Pronto</button></div>`, (cx, fecharJ) => {
+      <div id="placasAd"></div>
+      <div class="acoes" style="flex-wrap:wrap"><button class="b" data-servidor>Outro servidor…</button><button class="b" data-rede>Câmera de rede…</button><button class="b p" data-fechar>Pronto</button></div>`, (cx, fecharJ) => {
       montar(cx);
       cx.querySelector('[data-fechar]').onclick = () => { fecharJ(); ultimaLista = ''; desenharNoAr(el, true); };
-      cx.querySelector('[data-omni]').onclick = () => { fecharJ(); omniviewAr(el); };
-      // a janela acompanha as placas que ficam livres ou presas enquanto está aberta
+      cx.querySelector('[data-servidor]').onclick = () => { fecharJ(); outroServidorAr(el); };
+      cx.querySelector('[data-rede]').onclick = () => { fecharJ(); cameraRedeAr(el); };
+      api('/api/aovivo/procurar', 'POST', {}).then((r) => { apps = r.aplicativos || []; }, () => { apps = []; }).then(() => { if (cx.isConnected) montar(cx); });
+      // a janela acompanha as placas que ficam livres ou presas e os pedidos aprovados enquanto está aberta
       const vigia = setInterval(async () => {
         if (!cx.isConnected) return clearInterval(vigia);
-        try { const j = await api('/api/aovivo'); if (j?.fontes) { NA = j; if (cx.isConnected) montar(cx); } } catch {}
+        try { await reler(); if (cx.isConnected) montar(cx); } catch {}
       }, 3000);
     });
   }
 
-  // câmeras do OmniView: o servidor do Calivix entra lá com o código de um acesso (Ajustes › OmniView Elo) e passa a
-  // mostrar aqui as câmeras liberadas nesse acesso
-  function omniviewAr(el) {
-    const o = NA.omniview || {};
-    const voltar = async () => { ultimaLista = ''; try { const j = await api('/api/aovivo'); if (j?.fontes) NA = j; } catch {} desenharNoAr(el, true); adicionarAr(el); };
-    if (o.conectado) {
-      return janela(`<h2>Câmeras do OmniView</h2>
-        <p>Conectado a <b>${h(o.servidor)}</b> · ${o.cameras === 1 ? '1 câmera liberada' : (o.cameras || 0) + ' câmeras liberadas'}</p>
-        ${o.erro ? `<p class="fraco">${h(o.erro)}</p>` : ''}
-        <p class="fraco" style="font-size:13px">Para mudar as câmeras, edite o acesso do Calivix no OmniView, em Ajustes › OmniView Elo.</p>
-        <div class="acoes"><button class="b" data-sair>Desconectar</button><button class="b p" data-fechar>Pronto</button></div>`, (cx, fecharJ) => {
-        cx.querySelector('[data-fechar]').onclick = () => { fecharJ(); voltar(); };
-        cx.querySelector('[data-sair]').onclick = async () => { try { await api('/api/aovivo/omniview', 'DELETE'); } catch (e) { return aviso(e.message); } fecharJ(); voltar(); };
-      });
-    }
-    janela(`<h2>Câmeras do OmniView</h2>
-      <p class="fraco" style="font-size:13px">No OmniView, abra Ajustes › OmniView Elo, crie um acesso com o nome Calivix, escolha as câmeras e traga o código para cá. Todos os aparelhos do seu Calivix vão poder ver essas câmeras.</p>
-      <div class="campo"><span>Endereço do OmniView</span><input id="omniUrl" placeholder="http://192.168.0.10:8788" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-      <div class="campo"><span>Código do acesso</span><input id="omniCod" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
-      <div class="acoes"><button class="b" data-fechar>Cancelar</button><button class="b p" data-ok>Conectar</button></div>`, (cx, fecharJ) => {
-      cx.querySelector('[data-fechar]').onclick = fecharJ;
-      const ok = cx.querySelector('[data-ok]');
+  // câmeras compartilhadas por aplicativos de outro servidor: basta o endereço; o acesso é aprovado por lá
+  function outroServidorAr(el) {
+    janela(`<h2>Câmeras de outro servidor</h2>
+      <p class="fraco" style="font-size:13px">Escreva o endereço do servidor. O Calivix procura os aplicativos que compartilham câmeras nele.</p>
+      <div class="campo"><span>Endereço</span><input id="srvEnd" placeholder="192.168.0.10" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div id="srvAchou"></div>
+      <div class="acoes"><button class="b" data-fechar>Voltar</button><button class="b p" data-ok>Procurar</button></div>`, (cx, fecharJ) => {
+      cx.querySelector('[data-fechar]').onclick = () => { fecharJ(); adicionarAr(el); };
+      const ok = cx.querySelector('[data-ok]'), caixa = cx.querySelector('#srvAchou'), campo = cx.querySelector('#srvEnd');
+      campo.onkeydown = (e) => { if (e.key === 'Enter' && !ok.disabled) ok.click(); };
       ok.onclick = async () => {
-        ok.disabled = true; ok.textContent = 'Conectando…';
-        try { await api('/api/aovivo/omniview', 'POST', { url: cx.querySelector('#omniUrl').value, codigo: cx.querySelector('#omniCod').value }); fecharJ(); voltar(); }
-        catch (e) { aviso(e.message); ok.disabled = false; ok.textContent = 'Conectar'; }
+        if (!campo.value.trim()) return campo.focus();
+        ok.disabled = true; ok.textContent = 'Procurando…'; caixa.innerHTML = '';
+        try {
+          const { aplicativos } = await api('/api/aovivo/procurar', 'POST', { endereco: campo.value });
+          caixa.innerHTML = aplicativos.map((a) => `<div class="caixaAo fonteAr" style="width:100%;box-sizing:border-box;margin-top:10px"><div class="nomeAr"><h2>${h(a.app)}${a.servidor ? ` <span class="fraco">· ${h(a.servidor)}</span>` : ''}</h2></div>
+            ${a.estado === 'ligada' ? '<p class="fraco">Já conectado.</p>' : `<div class="linha"><button class="b p" data-pedir="${h(a.id)}">Pedir acesso</button></div>`}</div>`).join('')
+            || '<p class="fraco">Nenhum aplicativo desse servidor está compartilhando câmeras. Veja se o compartilhamento está ligado nele.</p>';
+          caixa.querySelectorAll('[data-pedir]').forEach((b) => b.onclick = async () => {
+            b.disabled = true;
+            try { await api('/api/aovivo/conexoes', 'POST', { id: b.dataset.pedir }); const j = await api('/api/aovivo'); if (j?.fontes) NA = j; fecharJ(); adicionarAr(el); } catch (e) { aviso(e.message); b.disabled = false; }
+          });
+        } catch (e) { aviso(e.message); }
+        ok.disabled = false; ok.textContent = 'Procurar';
+      };
+    });
+  }
+
+  // câmera de rede de qualquer marca (ONVIF pelo endereço dela, ou o endereço RTSP completo)
+  function cameraRedeAr(el) {
+    janela(`<h2>Câmera de rede</h2>
+      <p class="fraco" style="font-size:13px">Para câmeras com ONVIF, basta o endereço dela. Nas outras, use o endereço RTSP completo, que está no manual.</p>
+      <div class="campo"><span>Endereço</span><input id="redeEnd" placeholder="192.168.0.20 ou rtsp://…" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="campo"><span>Usuário</span><input id="redeUsu" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></div>
+      <div class="campo"><span>Senha</span><input id="redeSen" type="password" autocomplete="new-password"></div>
+      <div class="campo"><span>Nome</span><input id="redeNome" maxlength="60" placeholder="Entrada"></div>
+      <div class="acoes"><button class="b" data-fechar>Voltar</button><button class="b p" data-ok>Adicionar</button></div>`, (cx, fecharJ) => {
+      cx.querySelector('[data-fechar]').onclick = () => { fecharJ(); adicionarAr(el); };
+      const ok = cx.querySelector('[data-ok]'), v = (q) => cx.querySelector(q).value;
+      ok.onclick = async () => {
+        if (!v('#redeEnd').trim()) return cx.querySelector('#redeEnd').focus();
+        ok.disabled = true; ok.textContent = 'Testando a câmera…';
+        try {
+          const r = await api('/api/aovivo/rede', 'POST', { endereco: v('#redeEnd'), usuario: v('#redeUsu'), senha: v('#redeSen'), nome: v('#redeNome') });
+          guardarEscolhidas([...escolhidas(), r.nova]); fecharJ(); ultimaLista = ''; desenharNoAr(el, true);
+        } catch (e) { aviso(e.message); ok.disabled = false; ok.textContent = 'Adicionar'; }
       };
     });
   }
 
   async function desenharNoAr(el, silencioso) {
-    if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas ligadas no servidor…</div>';
+    if (!silencioso) el.innerHTML = '<div class="vazio">Procurando placas e câmeras…</div>';
     let j;
     try { j = await api('/api/aovivo'); }
     catch (e) { if (!silencioso) el.innerHTML = `<div class="vazio"><p>Não deu para falar com o servidor.</p><p class="fraco">${h(e.message)}</p></div>`; return agendar(el); }
@@ -316,7 +360,7 @@ const AoVivo = (() => {
     if (silencioso && $('.modal')) return agendar(el); // não mexe na tela com uma janela aberta
     ultimaLista = assinatura;
     if (!j.disponivel) el.innerHTML = `<div class="vazio"><p>A transmissão pelo servidor não está funcionando.</p><p class="fraco">${h(j.motivo || '')}</p></div>`;
-    else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa de captura ligada no servidor.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p><button class="b p" data-omni>Usar câmeras do OmniView…</button></div>`;
+    else if (!j.fontes.length) el.innerHTML = `<div class="vazio"><p>Nenhuma placa ou câmera no servidor.</p><p class="fraco">Ligue a placa numa porta USB do servidor: ela aparece aqui sozinha, para todos os seus aparelhos.</p><button class="b p" data-adicionar>Adicionar câmera…</button></div>`;
     else {
       // 2.0.24: cada aparelho tem a sua lista de placas. No começo ela vem vazia; o botão "Adicionar placa" mostra as
       // placas do Umbrel e só deixa adicionar as que nenhum outro app está usando. Assim a lista não pisca mais com
@@ -326,17 +370,16 @@ const AoVivo = (() => {
       const fora = j.fontes.filter((f) => !minhas.includes(f.id));
       const cartao = (f) => `<div class="caixaAo fonteAr${f.ocupada ? ' presa' : ''}">
         <div class="nomeAr"><span class="ponto ${f.assistindo ? 'on' : ''}"></span><h2>${h(f.nome)}</h2></div>
-        <p class="fraco">${f.ocupada ? 'Aberta por outro app do servidor. Se for o OmniView, adicione a câmera dele em Adicionar.' : h(descricaoFonte(f))}</p>
+        <p class="fraco">${f.ocupada ? EM_USO : h(descricaoFonte(f))}</p>
         <div class="linha">${f.ocupada ? '' : `<button class="b p" data-ver="${h(f.id)}">Assistir</button>`}<button class="b" data-nome="${h(f.id)}">Renomear</button>${f.ocupada ? '' : `<button class="b" data-qual="${h(f.id)}">Qualidade</button>`}<button class="b" data-tirar="${h(f.id)}">Tirar da lista</button></div>
       </div>`;
-      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nada na sua lista ainda.</p><p class="fraco">Toque em Adicionar para escolher entre as placas ligadas no servidor e as câmeras do OmniView.</p></div>`}
+      el.innerHTML = `<div class="fontesAr">${naLista.map(cartao).join('') || `<div class="vazio" style="padding:30px 20px"><p>Nada na sua lista ainda.</p><p class="fraco">Toque em Adicionar para escolher entre as placas ligadas no servidor, câmeras de outros aplicativos e câmeras de rede.</p></div>`}
         <button class="b${naLista.length ? '' : ' p'}" data-adicionar>＋ Adicionar placa ou câmera${fora.length ? ` <span class="fraco">(${fora.length})</span>` : ''}</button>
         <p class="fraco" style="text-align:center;font-size:13px">A lista é só deste aparelho. Os nomes e a qualidade das placas valem para todos os seus aparelhos.</p></div>`;
-      const ad = $('[data-adicionar]', el);
-      if (ad) ad.onclick = () => adicionarAr(el);
       el.querySelectorAll('[data-tirar]').forEach((b) => b.onclick = () => { guardarEscolhidas(escolhidas().filter((x) => x !== b.dataset.tirar)); ultimaLista = ''; desenharNoAr(el, true); });
     }
-    el.querySelectorAll('[data-omni]').forEach((b) => b.onclick = () => omniviewAr(el));
+    const ad = $('[data-adicionar]', el);
+    if (ad) ad.onclick = () => adicionarAr(el);
     const achar = (id) => NA.fontes.find((f) => f.id === id);
     el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => abrirNoAr(achar(b.dataset.ver)));
     el.querySelectorAll('[data-nome]').forEach((b) => b.onclick = () => renomearAr(achar(b.dataset.nome), () => desenharNoAr(el, true)));
